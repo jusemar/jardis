@@ -54,14 +54,12 @@ before(async () => {
           titulo: "Campanha fictícia",
         })
         .returning();
-      await tx
-        .insert(mensagens)
-        .values({
-          conversaId: c.id,
-          contextoId: netviu,
-          papel: "usuario",
-          conteudo: "Segredo fictício da Netviu",
-        });
+      await tx.insert(mensagens).values({
+        conversaId: c.id,
+        contextoId: netviu,
+        papel: "usuario",
+        conteudo: "Segredo fictício da Netviu",
+      });
       return c.id;
     },
     app.db,
@@ -143,14 +141,12 @@ describe("isolamento entre empresas (RLS)", () => {
       comEscopo(
         { usuarioId: colaboradorNooo, contextoId: nooo },
         (tx) =>
-          tx
-            .insert(mensagens)
-            .values({
-              conversaId: conversaNetviu,
-              contextoId: nooo,
-              papel: "usuario",
-              conteudo: "x",
-            }),
+          tx.insert(mensagens).values({
+            conversaId: conversaNetviu,
+            contextoId: nooo,
+            papel: "usuario",
+            conteudo: "x",
+          }),
         app.db,
       ),
       /row-level security|foreign key/,
@@ -235,13 +231,11 @@ describe("papéis e auditoria", () => {
       comEscopo(
         { usuarioId: colaboradorNooo, contextoId: null },
         (tx) =>
-          tx
-            .insert(vinculosContexto)
-            .values({
-              usuarioId: colaboradorNooo,
-              contextoId: netviu,
-              papel: "administrador",
-            }),
+          tx.insert(vinculosContexto).values({
+            usuarioId: colaboradorNooo,
+            contextoId: netviu,
+            papel: "administrador",
+          }),
         app.db,
       ),
       /row-level security/,
@@ -265,13 +259,11 @@ describe("papéis e auditoria", () => {
     await comEscopo(
       { usuarioId: colaboradorNooo, contextoId: null },
       (tx) =>
-        tx
-          .insert(registrosAuditoria)
-          .values({
-            usuarioId: colaboradorNooo,
-            acao: "teste.isolamento",
-            resultado: "permitido",
-          }),
+        tx.insert(registrosAuditoria).values({
+          usuarioId: colaboradorNooo,
+          acao: "teste.isolamento",
+          resultado: "permitido",
+        }),
       app.db,
     );
     const vistoColaborador = await comEscopo(

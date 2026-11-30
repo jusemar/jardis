@@ -11,12 +11,19 @@ import {
 
 import { MODULOS_ADMIN } from "../constants/navegacao";
 
-// Estado REAL da fundação (Etapa 09). Atualize quando cada item mudar.
+// Estado REAL da fundação (Etapa 10). Atualize quando cada item mudar.
 const FUNDACAO = [
   { item: "Aplicação Next.js (App Router)", estado: "Instalada e testada" },
-  { item: "Autenticação (Better Auth)", estado: "Preparada; não configurada" },
-  { item: "Banco PostgreSQL + Drizzle", estado: "Planejado" },
-  { item: "Integração com OpenJarvis", estado: "Planejada" },
+  { item: "Autenticação (Better Auth)", estado: "Funcional" },
+  {
+    item: "Banco PostgreSQL + Drizzle (RLS por contexto)",
+    estado: "Funcional",
+  },
+  {
+    item: "Conversa com o OpenJarvis (texto e voz)",
+    estado: "Funcional, modo seguro sem ferramentas",
+  },
+  { item: "Memória de longo prazo e Obsidian", estado: "Próxima etapa" },
 ] as const;
 
 export function VisaoGeral() {
@@ -63,7 +70,7 @@ export function VisaoGeral() {
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {MODULOS_ADMIN.filter((m) => m.slug).map(
-            ({ slug, rotulo, descricao, icone: Icone }) => (
+            ({ slug, rotulo, descricao, icone: Icone, operacional }) => (
               <Link
                 key={slug}
                 href={`/admin/${slug}`}
@@ -76,7 +83,11 @@ export function VisaoGeral() {
                     <CardDescription>{descricao}</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <Badge variant="aviso">Planejado</Badge>
+                    {operacional ? (
+                      <Badge variant="outline">Funcional</Badge>
+                    ) : (
+                      <Badge variant="aviso">Planejado</Badge>
+                    )}
                   </CardContent>
                 </Card>
               </Link>

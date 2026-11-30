@@ -47,22 +47,18 @@ export async function criarUsuario(
 ) {
   const id = `teste-${randomUUID()}`;
   criados.push(id);
-  await admin.db
-    .insert(user)
-    .values({
-      id,
-      name: `Fictício ${id.slice(6, 12)}`,
-      email: `${id}@exemplo.invalid`,
-    });
+  await admin.db.insert(user).values({
+    id,
+    name: `Fictício ${id.slice(6, 12)}`,
+    email: `${id}@exemplo.invalid`,
+  });
   await admin.db.insert(perfisPlataforma).values({ usuarioId: id, papel });
   for (const v of vinculos) {
-    await admin.db
-      .insert(vinculosContexto)
-      .values({
-        usuarioId: id,
-        contextoId: await idContexto(v.slug),
-        papel: v.papel,
-      });
+    await admin.db.insert(vinculosContexto).values({
+      usuarioId: id,
+      contextoId: await idContexto(v.slug),
+      papel: v.papel,
+    });
   }
   return id;
 }

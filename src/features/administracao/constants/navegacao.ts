@@ -19,6 +19,8 @@ export type ModuloAdmin = {
   /** Tela equivalente na interface do OpenJarvis. */
   equivalenteOpenJarvis: string;
   icone: LucideIcon;
+  /** true = módulo funcional (Etapa 10: Conversas). */
+  operacional?: boolean;
 };
 
 export const MODULOS_ADMIN: readonly ModuloAdmin[] = [
@@ -35,6 +37,7 @@ export const MODULOS_ADMIN: readonly ModuloAdmin[] = [
     descricao: "Histórico e acompanhamento das conversas com o Jardis.",
     equivalenteOpenJarvis: "Chat",
     icone: MessageSquare,
+    operacional: true,
   },
   {
     slug: "agentes",

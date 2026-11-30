@@ -1,0 +1,63 @@
+"use server";
+
+import { registrarAuditoria } from "@/features/auditoria/lib/registrar-auditoria";
+import {
+  AcessoNegadoErro,
+  exigirContexto,
+} from "@/features/contextos/lib/exigir-contexto";
+
+import { ErroVoz, transcrever } from "../lib/servico-voz";
+import { filtrarTranscricao } from "../lib/tratamento-texto";
+
+const TAMANHO_MAXIMO = 3 * 1024 * 1024; // ~3 MB (bem acima de 60 s de Opus)
+const TIPOS = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+} as const;
+
+export type ResultadoTranscricao =
+  { ok: true; texto: string } | { ok: false; erro: string };
+
+/** Recebe o áudio gravado no navegador e devolve o texto em PT-BR (Faster-Whisper local). */
+export async function transcreverAudio(
+  dados: FormData,
+): Promise<ResultadoTranscricao> {
+  const contexto = String(dados.get("contexto") ?? "");
+  const audio = dados.get("audio");
+  try {
+    const acesso = await exigirContexto(contexto, "conversas:usar");
+    if (!(audio instanceof Blob) || audio.size === 0)
+      return { ok: false, erro: "Nenhum áudio recebido." };
+    if (audio.size > TAMANHO_MAXIMO)
+      return { ok: false, erro: "Áudio longo demais." };
+    const tipo = audio.type.split(";")[0] as keyof typeof TIPOS;
+    if (!(tipo in TIPOS))
+      return { ok: false, erro: "Formato de áudio não suportado." };
+
+    const inicio = Date.now();
+    const { texto } = await transcrever(audio, TIPOS[tipo]);
+    const filtrado = filtrarTranscricao(texto);
+    await registrarAuditoria({
+      usuarioId: acesso.usuarioId,
+      contextoId: acesso.contexto.id,
+      acao: "voz.transcricao",
+      resultado: "permitido",
+      detalhes: {
+        bytes: audio.size,
+        duracaoMs: Date.now() - inicio,
+        descartada: !filtrado,
+      },
+    });
+    if (!filtrado)
+      return { ok: false, erro: "Não entendi. Tente falar de novo." };
+    return { ok: true, texto: filtrado };
+  } catch (erro) {
+    if (erro instanceof AcessoNegadoErro)
+      return { ok: false, erro: "Acesso negado a este contexto." };
+    if (erro instanceof ErroVoz)
+      return { ok: false, erro: "Serviço de voz indisponível." };
+    console.error("[voz] transcrição", erro);
+    return { ok: false, erro: "Falha na transcrição." };
+  }
+}

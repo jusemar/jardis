@@ -1,6 +1,6 @@
 # Inventário de recursos do Jardis
 
-> Atualizado nas Etapas 06 e 07 (2026-11-29). **Regra:** nunca marque como ✅ algo que não foi testado.
+> Atualizado nas Etapas 06, 07 (2026-11-29), 08, 09 e 10 (2026-11-30). **Regra:** nunca marque como ✅ algo que não foi testado.
 
 ## Legenda
 
@@ -83,9 +83,10 @@
 
 | Recurso | Situação |
 |---|---|
-| Next.js + Tailwind + shadcn/ui + Drizzle + Better Auth + PostgreSQL | 📋🛠️ |
+| Next.js + Tailwind + shadcn/ui + TanStack Query + Drizzle + Better Auth + PostgreSQL | ✅ Etapa 10 (ver §13) |
 | Home pública (esfera 3D, voz) | 📋🛠️ ver `HOME-PUBLICA.md` |
-| Áreas pessoal e empresarial, central de comando, administração | 📋🛠️ |
+| Painel: login, Conversas (texto e voz) por contexto | ✅ Etapa 10 · demais módulos 📋 |
+| Áreas pessoal e empresarial, central de comando | 📋🛠️ |
 | Fila de tarefas, workers, retomada | 📋🛠️ |
 | Agentes comerciais Nooo / Netviu | 📋🛠️ (não iniciados) |
 | Protótipo visual Vite em `/home/junior/jardis` | Migrado para Next.js e removido na Etapa 09 (backup em `~/jardes-stack/backups/etapa09-prototipo-vite-20261130-192330/`) |
@@ -326,3 +327,25 @@ dependente de um provedor de dados autorizado pela empresa atendida; persona de 
 | Scripts e evidências | `~/jardes-stack/tests/obsidian/` (gerador, cliente, inspeção, projeção do KG, `resultados.jsonl`, `evidencias/`) |
 | Removidos | Bancos dos servidores de teste, benchmarks de 2.000 notas (WSL e NTFS), pastas do teste do observador, scripts temporários do Windows |
 | OpenJarvis e stack principal | **Nenhuma alteração.** A stack principal estava parada no início e continua parada; Ollama iniciado e encerrado pela etapa |
+
+## 13. Etapa 10: fundação funcional
+
+| Recurso | Situação | Evidência |
+|---|---|---|
+| Git local do Jardis (`main`, sem remoto) | ✅ | commits `1e6147b` (Etapa 09), `a1c2350`, `330d4c0` e seguintes |
+| PostgreSQL exclusivo (`jardis-postgres-local`, pgvector/pg17, 127.0.0.1:55434) | ✅ | imagem já existente; volume próprio (~74 MB) |
+| Migrations Drizzle `0000_fundacao`, `0001_isolamento_rls` | ✅ | aplicadas em `jardis_desenvolvimento` e `jardis_testes` |
+| RLS por contexto + papéis + auditoria | ✅ | 19 testes de integração |
+| Better Auth (login, sessão, sem cadastro público, limite, auditoria de entrada) | ✅ | e2e + testes HTTP |
+| Configuração do proprietário sem senha padrão | ✅ testado no banco de testes; 🟠 **o proprietário real ainda precisa rodá-la** |
+| Executor OpenJarvis do Jardis (:8740, home própria, agente `simple`) | ✅ | banner + logs sem ferramentas |
+| Conversa real por texto (qwen3.5:2b) | ✅ | 0,4–3,3 s nos testes |
+| Voz: microfone → Whisper PT-BR → resposta → Kokoro `pf_dora`, interrupção, barge-in, aviso | ✅ (navegador headless com microfone simulado) · 🟠 microfone real: teste manual |
+| Indisponibilidade do motor e recuperação | ✅ | e2e |
+| Inicialização centralizada (`scripts/jardis-iniciar.sh`/`parar`/`status`) | ✅ | ~49 s do zero (com build) |
+| Delegações entre empresas | 🟠 tabela e RLS prontos; sem regra de negócio |
+| Cadastro de usuários pelo painel, memória/Obsidian, ferramentas, agentes comerciais | 📋 |
+
+Consumo medido (tudo do Jardis ligado, modelo e Whisper carregados): executor ~1,8 GB de RSS, `llama-server` ~1,1 GB,
+Next.js ~0,16 GB, PostgreSQL ~40 MB; VRAM total 4,98 de 6 GB (inclui o Windows); RAM do WSL disponível ~3,7 GB de 9,7 GB
+(com os outros projetos ativos). Disco: código 4,2 MB, `node_modules` 840 MB, `.next` 414 MB, banco ~74 MB, executor 0,3 MB.

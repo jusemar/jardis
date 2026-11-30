@@ -55,3 +55,11 @@
 3. **Memória:** própria do Jardis. O vault Markdown mantido pelo agente (padrão do Matheus) vira a visão legível no Obsidian.
 4. **Segurança:** EgressGuard + sandbox + aprovações ligadas à ação. A trava do Matheus é referência de UX, não de isolamento.
 5. **Não utilizar:** app de Mac (exclusivo do macOS), dependência do Zernio e rótulos de serviços pessoais do autor.
+
+## 4. Situação na Etapa 10
+
+- **Voz:** feito como recomendado: STT/TTS do OpenJarvis (executor do Jardis) + experiência de conversa inspirada no Matheus,
+  na seção Conversas do painel Next.js.
+- **Motor:** OpenJarvis atrás do contrato `MotorInteligencia` do Jardis (`src/features/motores`). O Claude Code continua só
+  como candidato futuro (exige API paga ou modelo mais capaz).
+

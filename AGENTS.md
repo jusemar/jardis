@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08 e 09. Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09 e 10. Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -119,6 +119,12 @@ Detalhes nestes documentos:
     única aplicação web própria (Home pública + painel administrativo), na raiz deste diretório. Serviços de terceiros
     (OpenJarvis, Jarvis do Matheus etc.) podem usar outras tecnologias. A arquitetura tecnológica de referência é a da
     **Nooo** (inspecionada só em leitura na Etapa 09; ver `docs/APLICACAO-WEB.md` §2).
+25. **Executor OpenJarvis do Jardis** (`~/jardes-stack/jardis-executor/home`, :8740): agente `simple`, sem memória, sem traces e
+    sem ferramentas úteis. Atenção (Etapa 10): `jarvis serve` lê o agente de `[server] agent`, e `[tools] enabled = []` significa
+    "ferramentas padrão" (inclui `web_search`). Confira sempre o banner e os logs. Ferramentas só com executor por empresa.
+26. **Dados por contexto** sempre via `exigirContexto()` + `comEscopo()` (RLS). O navegador nunca fala com motor, voz ou banco.
+27. **Git local:** commits pequenos por bloco; nunca versionar `.env.local`, bancos, vaults, modelos ou logs. Sem remoto/GitHub sem autorização.
+    Testes automatizados usam só o banco `jardis_testes` com dados fictícios.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -126,9 +132,8 @@ Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod, PostgreSQL,
 Better Auth e TanStack Query (quando aplicável). O OpenJarvis segue como infraestrutura de
 inteligência e agentes, e a **interface original dele é preservada** (sem redesign).
 
-Estado real (Etapa 09): Next.js 15.5.20 (App Router), React 19.1.0, TypeScript 5.9 (strict), Tailwind CSS 4,
-shadcn/ui (new-york), Zod 4 e Better Auth 1.3 (só o cookie no middleware) **instalados e em uso**. PostgreSQL, Drizzle ORM
-e TanStack Query **ainda não instalados** (entram com a primeira funcionalidade com dados). Mesmas versões da Nooo.
+Estado real (Etapa 10): **toda a stack obrigatória está em uso** — Next.js 15.5.20, React 19.1.0, TypeScript 5.9 strict,
+Tailwind 4, shadcn/ui, TanStack Query 5, PostgreSQL 17 (Docker, exclusivo) + Drizzle 0.44 com RLS, Better Auth 1.3, Zod 4.
 Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `docs/APLICACAO-WEB.md`.
 
 ## 5. Ambiente local atual (resumo)
@@ -136,7 +141,10 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | Item | Valor |
 |---|---|
 | Stack local | `/home/junior/jardes-stack/` (ver `README.md` lá) |
-| Aplicação web própria (Next.js) | `/home/junior/jardis` · http://localhost:5720 (Home) e http://localhost:5720/admin (painel, bloqueado sem autenticação) · `scripts/web-iniciar.sh [dev\|dev-admin]` / `web-status.sh` / `web-parar.sh` (não fica ligada) |
+| **Jardis (tudo)** | `scripts/jardis-iniciar.sh` / `jardis-status.sh` / `jardis-parar.sh` → http://localhost:5720/admin (login) · Home: http://localhost:5720 |
+| Aplicação web própria (Next.js) | `/home/junior/jardis` (Git local `main`) · só a web: `scripts/web-iniciar.sh [dev]` / `web-parar.sh` |
+| PostgreSQL do Jardis | container `jardis-postgres-local` (pgvector/pg17), 127.0.0.1:55434, bancos `jardis_desenvolvimento` e `jardis_testes`; credenciais aleatórias em `.env.local` |
+| Executor OpenJarvis do Jardis | 127.0.0.1:8740, home `~/jardes-stack/jardis-executor/home` (conversa + voz; sem ferramentas) |
 | Protótipo Vite antigo | **Migrado e removido** na Etapa 09. Backup: `~/jardes-stack/backups/etapa09-prototipo-vite-20261130-192330/` |
 | Interface OpenJarvis | http://localhost:5710 |
 | API OpenJarvis | http://127.0.0.1:8710 (somente local) |
@@ -160,6 +168,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 07 | Pendências da 06 (limpeza, reinício, validação); regra permanente de limpeza; auditoria, instalação isolada e avaliação do Jarvis do Matheus (cérebro local via Ollama, voz local via OpenJarvis); comparativo dos motores; ROADMAP reordenado | Concluída e aprovada (voz testada pelo proprietário) |
 | 08 | Obsidian oficial instalado; vault fictício por empresa; conector Obsidian nativo testado; 12 testes de aprendizado automático; isolamento por executor; KG nativo × grafo visual; arquitetura de memória recomendada | Concluída; falta o teste manual do proprietário no Obsidian |
 
-| 09 | Correção da arquitetura: protótipo Vite migrado para Next.js (stack da Nooo); aplicação única com Home pública e estrutura do painel administrativo protegido; Vite proibido; regras 20–24 | Implementada e testada; **aguarda o teste manual do proprietário** |
+| 09 | Correção da arquitetura: protótipo Vite migrado para Next.js (stack da Nooo); aplicação única com Home pública e estrutura do painel administrativo protegido; Vite proibido; regras 20–24 | Concluída e aprovada pelo proprietário |
+| 10 | Fundação funcional: Git, PostgreSQL + Drizzle + RLS, Better Auth, contextos fictícios, executor OpenJarvis + adaptador, Conversas por texto e voz, inicialização centralizada; regras 25–27 | Implementada e testada; **aguarda o teste manual do proprietário** |
 
-Próxima etapa: **somente após a validação manual da Etapa 09**, integração dos recursos de inteligência (ver `docs/ROADMAP.md`).
+Próxima etapa: **somente após a validação manual da Etapa 10** e com autorização (sugestão: conhecimento e memória; ver `docs/ROADMAP.md`).

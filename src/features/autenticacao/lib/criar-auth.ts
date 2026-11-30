@@ -3,8 +3,14 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 
-import type { BancoJardis } from "@/db/connection";
-import { account, session, user, verification } from "@/db/schema";
+import { type BancoJardis, comEscopo } from "@/db/connection";
+import {
+  account,
+  registrosAuditoria,
+  session,
+  user,
+  verification,
+} from "@/db/schema";
 
 export const PREFIXO_COOKIE = "jardis";
 
@@ -43,6 +49,28 @@ export function criarAuth(db: BancoJardis) {
       customRules: { "/sign-in/email": { window: 60, max: 5 } },
     },
     advanced: { cookiePrefix: PREFIXO_COOKIE },
+    // Auditoria de entradas no painel (sem IP completo, sem token, sem senha).
+    databaseHooks: {
+      session: {
+        create: {
+          after: async (nova) => {
+            await comEscopo(
+              { usuarioId: nova.userId, contextoId: null },
+              (tx) =>
+                tx.insert(registrosAuditoria).values({
+                  usuarioId: nova.userId,
+                  acao: "autenticacao.entrada",
+                  resultado: "permitido",
+                  detalhes: { navegador: (nova.userAgent ?? "").slice(0, 80) },
+                }),
+              db,
+            ).catch((e) =>
+              console.error("[auditoria] entrada", (e as Error).message),
+            );
+          },
+        },
+      },
+    },
     telemetry: { enabled: false },
   });
 }

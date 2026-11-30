@@ -273,3 +273,14 @@ validação, resolução de entidade e PostgreSQL, que é a fonte oficial. Markd
 projeções derivadas, idempotentes e reconstruíveis. O desenho completo está em `OBSIDIAN.md` §9. A injeção automática de
 memória desligada (`context_from_memory = false`) continua **provisória**: a recuperação automática por entidade e por
 empresa é requisito da fase 7.
+
+## 18. Persistência das conversas (Etapa 10)
+
+- O histórico de conversas passou a ser gravado no **PostgreSQL do Jardis** (`conversas`, `mensagens`), fonte canônica, com
+  `contexto_id` em cada linha e RLS (só o próprio usuário, só no contexto ativo). Inclui respostas com erro ou interrompidas.
+- **Nada é aprendido automaticamente** nesta etapa: o modelo não grava fatos, não escreve no Obsidian e não tem ferramentas de memória.
+  O executor do OpenJarvis do Jardis roda sem memória (`memory.db` vazio, conferido) e sem traces.
+- O "contexto da conversa" é o histórico da própria conversa (até 20 mensagens / 12 mil caracteres), entregue pelo Jardis a cada pedido.
+- Preservado para a próxima etapa: PostgreSQL canônico → projeção Markdown/Obsidian **por empresa**, BM25 + tsvector + pgvector
+  (a extensão já existe na imagem do banco, ainda não habilitada), grafo de conhecimento e SQLite do OpenJarvis só como auxiliar.
+  O vault de demonstração não é usado como memória de empresas.

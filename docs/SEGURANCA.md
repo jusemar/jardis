@@ -1,6 +1,6 @@
 # Segurança do Jardis
 
-> Regras permanentes + estado real das proteções. Atualizado nas Etapas 06, 07 (2026-11-29) e 08 (2026-11-30).
+> Regras permanentes + estado real das proteções. Atualizado nas Etapas 06, 07 (2026-11-29), 08 e 10 (2026-11-30).
 
 ## 1. Regras permanentes
 
@@ -35,7 +35,8 @@
 | `HF_HUB_OFFLINE=1` (sem downloads automáticos de modelos) | ✅ Etapa 05 |
 | `BoundaryGuard` nativo | ⚠️ existe no código, mas **nenhum builder o instancia** nesta revisão; o EgressGuard cobre essa função |
 | Servidor HTTP aprova chamadas de ferramenta automaticamente | ⚠️ limitação nativa; por isso as ferramentas perigosas estão desligadas |
-| Cofre de credenciais por tenant, RBAC, RLS | 📋 planejado |
+| RBAC (papéis no banco + catálogo de permissões) e RLS por contexto na plataforma Jardis | ✅ testado (Etapa 10: 19 testes de integração + 27 ponta a ponta) |
+| Cofre de credenciais por tenant | 📋 planejado |
 
 ## 3. Incidente da Etapa 04 e correção da Etapa 05
 
@@ -173,3 +174,40 @@ Detalhes em `OBSIDIAN.md` §6 e §8.
 - [ ] Nenhum motor com `bypassPermissions` ou equivalente acessando dados reais sem sandbox.
 - [ ] Vault/Obsidian separado por empresa (ou exportação filtrada por delegação); nenhum vault com várias empresas reais.
 - [ ] Escrita de conhecimento só por código (patch por campo/seção), sem o modelo reescrever arquivos.
+
+## 3.5 Plataforma Jardis e executor OpenJarvis (Etapa 10)
+
+**Incidente durante a implementação (dados fictícios, corrigido):** o primeiro teste do executor do Jardis rodou com o agente
+`orchestrator` e **executou `web_search`** (a consulta "Carla Fictícia" foi ao DuckDuckGo, sob o EgressGuard). Causas comprovadas
+no código do OpenJarvis:
+1. `jarvis serve` lê o agente de `[server] agent` (padrão `orchestrator`), **não** de `[agent] default_agent`;
+2. `[tools] enabled = []` significa **"ferramentas padrão"** (think, calculator, web_search), não "nenhuma".
+
+**Correção:** `[server] agent = "simple"` (agente sem chamada de ferramentas) + `[tools] enabled = ["think"]` (lista explícita,
+só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`, nenhuma chamada de ferramenta nos logs,
+`memory.db` vazio. A linha do incidente ficou em `~/jardes-stack/jardis-executor/home/egress_audit.jsonl` (só hash).
+**Regra:** toda configuração de executor deve ser conferida pelo banner e pelos logs, nunca só pelo arquivo.
+
+| Controle | Situação |
+|---|---|
+| Executor do Jardis: home própria, agente `simple`, sem memória/traces/telemetria, 127.0.0.1:8740 | ✅ testado |
+| Navegador nunca fala com motor, voz ou banco (só com o servidor Next.js) | ✅ por construção (URLs só no servidor, `cors_origins = []`) |
+| Prompt com **só** o contexto ativo e **só** o histórico da conversa atual | ✅ por código (`montarPromptSistema`, `enviarMensagem`) |
+| Sessão validada no servidor (layout, ações, rotas) + cookie HttpOnly | ✅ testado (sessão encerrada e cookie forjado negados) |
+| Sem cadastro público; senha ≥ 12; 5 tentativas/min no login | ✅ testado (sign-up 400; 429 após 5 erros) |
+| Origem estrangeira em escrita (`/api/*`) recusada (CSRF/login CSRF) | ✅ testado (403). O Better Auth sozinho aceitava o login de outra origem sem cookie |
+| RLS: conversas só do próprio usuário, no contexto ativo, com vínculo ativo; papel da aplicação sem BYPASSRLS | ✅ 14 testes |
+| Auditoria só de inserção, sem conteúdo de mensagem | ✅ testado (0 ocorrências de conteúdo) |
+| Limites: 4.000 caracteres, 1 pedido simultâneo e 20/min por usuário, 120 s | ✅ por código |
+| Agente ≤ usuário (`capacidadesDoAgente`) | ✅ testes unitários |
+
+**Riscos residuais (honestos):**
+- Um único executor atende todos os contextos. É aceitável **só porque** ele não tem ferramentas, memória nem traces (o Jardis
+  entrega o contexto a cada pedido). Antes de habilitar qualquer ferramenta, conhecimento ou dado real: **executor por empresa**
+  (ADR-001) e política do EgressGuard por empresa.
+- O RLS confia no `app.usuario_id` definido pelo servidor: protege contra erros de filtro na aplicação, não contra um servidor comprometido.
+- Prompt injection: sem ferramentas não há ação possível, mas o modelo 2B pode ser induzido a dizer inverdades. A interface mostra
+  só o que foi realmente respondido.
+- O limite de pedidos e a interrupção ficam em memória do processo (uma instância local). Em produção, mover para o banco/fila.
+- Abortar a espera não para a geração já iniciada no Ollama (a GPU termina o pedido).
+- Os logs do executor (`~/jardes-stack/logs/jardis-executor.log`) registram rotas e tempos, não o conteúdo.

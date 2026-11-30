@@ -1,142 +1,157 @@
 # Aplicação web própria do Jardis (Next.js)
 
-> Criado na Etapa 09 (2026-11-30). Situação: **implementada e testada localmente; aguarda o teste manual do proprietário.**
+> Criado na Etapa 09 (2026-11-30) e atualizado na Etapa 10 (2026-11-30).
+> Situação: **fundação funcional testada localmente** (autenticação, banco com isolamento por contexto, conversa real
+> por texto e voz); aguarda o teste manual do proprietário.
 > Regra permanente: **Vite não é permitido na aplicação própria do Jardis, inclusive para prototipação.** Existe uma
-> única aplicação web própria, em Next.js, na raiz de `/home/junior/jardis`.
+> única aplicação web própria, em Next.js, na raiz de `/home/junior/jardis` (Git local, sem remoto).
 
-## 1. Escopo
+## 1. Escopo e serviços
 
-| Parte | Tecnologia | Observação |
+| Parte | Tecnologia | Papel |
 |---|---|---|
-| **Aplicação web própria** (Home pública + painel administrativo) | Next.js (stack da Nooo) | Este documento |
-| OpenJarvis (API :8710, interface original :5710) | Python + React/Vite do próprio projeto | Serviço de terceiro, preservado. A obrigatoriedade do Next.js **não** se aplica |
-| Jarvis do Matheus (:8790) | Python + página própria | Serviço de terceiro, isolado (`JARVIS-MATHEUS.md`) |
-| Ollama, Faster-Whisper, Kokoro, Obsidian | Serviços especializados | Integração futura sempre **pelo servidor** do Next.js, nunca direto do navegador |
+| **Aplicação web própria** (Home pública + painel) | Next.js (stack da Nooo) | Identidade, contextos, permissões, histórico, auditoria, orquestração |
+| **PostgreSQL do Jardis** | `pgvector/pgvector:pg17` em Docker (`jardis-postgres-local`, 127.0.0.1:55434, volume `jardis-postgres-local-dados`) | Fonte canônica (usuários, contextos, conversas, auditoria) |
+| **Executor OpenJarvis do Jardis** | OpenJarvis existente (mesma `.venv`), **home própria** `~/jardes-stack/jardis-executor/home`, 127.0.0.1:8740 | Motor de conversa segura + voz (Whisper/Kokoro). Sem ferramentas, sem memória, sem traces |
+| Ollama + `qwen3.5:2b` | Existente (127.0.0.1:11434) | Modelo local, compartilhado |
+| OpenJarvis principal (:8710/:5710) | Existente | **Não é usado pelo Jardis**; continua disponível para testes técnicos |
+| Jarvis do Matheus (:8790) | Existente, isolado | **Não é dependência**: ideias e trechos (MIT) foram incorporados ao código do Jardis |
+| Obsidian / vault fictício | Existente | Não usado nesta etapa (próxima etapa: conhecimento) |
 
 ## 2. Referência tecnológica: Nooo (inspecionada só em leitura)
 
-Conferido diretamente no código de `~/nuu` (`package.json`, `node_modules/*/package.json`, configurações e `src/`), sem
-alterar nada. Nenhum dado, credencial, regra comercial ou funcionalidade da Nooo foi copiado.
-
-| Item | Nooo (real) | Jardis (Etapa 09) |
+| Item | Nooo (real) | Jardis (Etapa 10) |
 |---|---|---|
-| Next.js | 15.5.20, App Router (`src/app`) | 15.5.20, App Router ✅ |
-| React | 19.1.0 | 19.1.0 ✅ |
-| TypeScript | 5.9, `strict`, alias `@/*` → `src/*` | 5.9, `strict`, mesmo alias ✅ |
-| Tailwind CSS | 4 (`@tailwindcss/postcss`, `tw-animate-css`) + `tailwind.config.ts` legado | 4 (`@tailwindcss/postcss`, `tw-animate-css`), sem config legado ✅ |
-| shadcn/ui | `components.json` new-york, `rsc: true`, lucide, `src/components/ui` | Igual ✅ (button, card, badge) |
-| Zod | 4 | 4 ✅ (validação do ambiente) |
-| Better Auth | 1.3, adaptador Drizzle, `getSessionCookie` no middleware de `/admin` | 1.3, `getSessionCookie` no middleware ✅. Servidor e banco **não configurados** |
-| TanStack Query | 5 (`providers/react-query.tsx`) | **Não instalado** (sem dados no cliente ainda) |
-| Drizzle ORM / PostgreSQL | Drizzle 0.44 + `pg` (local, Docker `nooo-postgres-local`) e `@neondatabase/serverless` (Neon em produção) | **Não instalados** (sem banco nesta etapa) |
-| Formulários | React Hook Form + Zod | Não há formulários ainda |
-| Gerenciador | npm (`package-lock.json` v3) | npm ✅ |
-| Organização | Feature-based: `src/app` só rotas; `src/features/<dominio>/{components/{admin,store},actions,queries,hooks,schemas,lib,types,constants}`; `src/components/ui`; `src/lib`; `src/db` (regras em `~/nuu/regras.md`) | Mesmo padrão ✅ |
-| Lint/formatação | ESLint 9 (`next/core-web-vitals`, `next/typescript`, `simple-import-sort`), Prettier + `prettier-plugin-tailwindcss` | Igual ✅ |
-| Segurança | Middleware de `/admin` (cookie) + validação de sessão e permissão no layout do servidor; scripts que impedem tocar produção sem querer | Mesmo padrão em duas camadas ✅ (ver §5) |
-| Build | `typescript.ignoreBuildErrors: true` e `eslint.ignoreDuringBuilds: true` (dívida histórica) | **Não copiado:** o Jardis falha o build com erro de tipo ou lint |
-| Publicação | Vercel (`vercel.json`, `.vercel/`), banco Neon | Produção do Jardis ainda **não definida** (ARQUITETURA §9) |
-
-**Divergências para decisão do proprietário** (nenhuma foi resolvida por conta própria):
-
-1. **Hospedagem e banco de produção:** a Nooo usa Vercel + Neon. Os documentos do Jardis dizem "hospedagem externa a
-   definir" e "PostgreSQL novo e exclusivo". Os workers persistentes e a fila no PostgreSQL (ARQUITETURA §4) não rodam
-   em funções serverless da Vercel. Decidir antes da etapa de banco/publicação.
-2. **Direção visual da Home:** o protótipo migrado é **escuro**. `HOME-PUBLICA.md` pede fundo **claro**, o texto "Olá, eu sou
-   Jardis" e a esfera reativa. O design não foi reformulado (exigência da Etapa 09). A animação definitiva está com o proprietário.
+| Next.js / React / TypeScript | 15.5.20 / 19.1.0 / 5.9 strict | Igual ✅ |
+| Tailwind / shadcn/ui | 4 / new-york, RSC | Igual ✅ (button, card, badge, input, textarea, label, select) |
+| TanStack Query | 5, `useQuery`/`useMutation` chamando `queries/` e `actions/`, chaves centralizadas | Igual ✅ (`features/conversas/hooks`, `constants/chaves-query.ts`) |
+| Drizzle + PostgreSQL | Drizzle 0.44 + `pg`; PostgreSQL local em Docker no desenvolvimento | Igual ✅ (banco **exclusivo** do Jardis) |
+| Better Auth | 1.3, adaptador Drizzle, `getSessionCookie` no middleware, sessão validada no layout | Igual ✅ |
+| Zod / React Hook Form | 4 / RHF + Zod | Igual ✅ (formulário de entrada, ações) |
+| Organização | `src/features/<dominio>/{actions,queries,hooks,schemas,lib,types,constants,components}` | Igual ✅ |
+| Scripts | `tsx` com `NODE_OPTIONS=--conditions=react-server` | Igual ✅ |
+| Build | `ignoreBuildErrors: true` (dívida histórica) | **Não copiado**: build falha com erro de tipo ou lint |
+| Produção | Vercel + Neon | **Pendente de decisão do proprietário** (nada provisionado) |
 
 ## 3. Estrutura de diretórios
 
 ```
 /home/junior/jardis
-├── AGENTS.md · README.md · docs/            # documentação permanente (inalterada em estrutura)
-├── package.json · package-lock.json         # npm; sem Vite
-├── next.config.ts                           # cabeçalhos de segurança; X-Robots-Tag noindex no /admin
-├── tsconfig.json · eslint.config.mjs · .prettierrc.json · .prettierignore · postcss.config.mjs · components.json
-├── .env.example                             # só JARDIS_ADMIN_PREVIEW_LOCAL (sem credenciais)
-├── scripts/web-iniciar.sh · web-parar.sh · web-status.sh · web-comum.sh
+├── AGENTS.md · README.md · docs/
+├── drizzle/                         # migrations versionadas (0000_fundacao, 0001_isolamento_rls)
+├── drizzle.config.ts · next.config.ts · tsconfig.json · eslint.config.mjs · components.json
+├── scripts/
+│   ├── jardis-iniciar.sh · jardis-parar.sh · jardis-status.sh   # inicialização centralizada
+│   ├── jardis-banco.sh · jardis-executor.sh · jardis-configurar-ambiente.sh · jardis-comum.sh
+│   ├── web-iniciar.sh · web-parar.sh · web-status.sh · web-comum.sh
+│   ├── db-migrar.ts · semear-contextos.ts · configurar-proprietario.ts · lib-banco-admin.ts
+├── testes/integracao/               # node:test (RLS, papéis, auditoria, agente ≤ usuário)
+├── testes/e2e/                      # navegador real (playwright-core) + fala fictícia (WAV gerado pelo Kokoro)
 └── src/
-    ├── middleware.ts                        # 1ª barreira do /admin (cookie do Better Auth)
-    ├── app/
-    │   ├── (publico)/layout.tsx             # layout RAIZ público (estilos do protótipo)
-    │   ├── (publico)/page.tsx               # "/"  → Home pública
-    │   ├── (admin)/layout.tsx · admin.css   # layout RAIZ administrativo (Tailwind + shadcn/ui)
-    │   ├── (admin)/admin/entrar/page.tsx    # "/admin/entrar" (pública; sem formulário falso)
-    │   └── (admin)/admin/(painel)/          # PROTEGIDO: layout.tsx valida acesso no servidor
-    │       ├── page.tsx                     # "/admin" → Visão geral
-    │       └── [modulo]/page.tsx            # "/admin/<modulo>" (só os de MODULOS_ADMIN; outros → 404)
-    ├── features/
-    │   ├── home/components/                 # componentes migrados do protótipo
-    │   ├── home/constants/demo-data.ts      # dados fictícios (idênticos ao protótipo)
-    │   ├── home/styles/                     # CSS do protótipo (idênticos byte a byte)
-    │   └── administracao/{components,constants,lib}
-    ├── components/ui/                       # shadcn/ui: button, card, badge
-    ├── constants/marca.ts                   # MARCA = "Jardis"
-    └── lib/{utils.ts, ambiente.ts}          # cn() e leitura do ambiente com Zod
+    ├── middleware.ts                # cookie de sessão + recusa de origem estrangeira
+    ├── db/{connection.ts, schema.ts, tables/}        # comEscopo(): usuário e contexto por transação (RLS)
+    ├── app/(publico)/               # Home pública (inalterada desde a Etapa 09)
+    ├── app/(admin)/admin/entrar     # login (Better Auth)
+    ├── app/(admin)/admin/(painel)/  # protegido: visão geral, conversas, módulos planejados
+    ├── app/api/auth/[...all]        # rotas do Better Auth
+    ├── app/api/voz/{aviso, mensagens/[id]}           # áudio (Kokoro) autenticado
+    ├── features/autenticacao        # auth, permissões, formulário, obterAcesso()
+    ├── features/contextos           # exigirContexto(), contextos de demonstração
+    ├── features/auditoria           # registrarAuditoria()
+    ├── features/motores             # contrato MotorInteligencia, adaptador OpenJarvis, limites, prompt
+    ├── features/voz                 # serviço de voz, transcrição, tratamentos do Matheus (MIT)
+    ├── features/conversas           # ações, consultas, hooks, componentes da seção Conversas
+    ├── features/home · administracao
+    ├── components/ui · providers/react-query.tsx · constants · lib
 ```
 
-**Dois layouts raiz** (`(publico)` e `(admin)`): o CSS global do protótipo (seletores como `header`, `h2`, `dialog`) não vaza
-para o painel, e o Tailwind do painel não altera a Home. A navegação entre as duas áreas recarrega a página inteira.
+## 4. Banco de dados
 
-## 4. Migração do protótipo Vite
-
-| Protótipo (Vite) | Next.js | Adaptação |
+| Tabela | Conteúdo | RLS |
 |---|---|---|
-| `Core.tsx` + `core.css` | `features/home/components/nucleo-orquestracao.tsx` + `styles/core.css` | `'use client'`; `useId()` filtrado para caracteres válidos em `url(#id)` (o React 19.1 gera `«»`) |
-| `Demo.tsx` + `demo.css` + `demo-data.ts` | `demonstracoes.tsx` + `styles/demo.css` + `constants/demo-data.ts` | `'use client'`; caminhos de import |
-| `Office.tsx` + `office.css` | `ambiente-virtual.tsx` + `styles/office.css` | `'use client'`; carregado por `next/dynamic` com `ssr: false` (antes `React.lazy` + `Suspense`) |
-| `main.tsx` + `style.css` | `home-publica.tsx` (Server Component), `cabecalho-publico.tsx` (Client: menu e diálogo), `logo.tsx`, `styles/home.css` | `document.title` e `<meta>` → `metadata`/`viewport` do Next |
-| `brand.ts` (`'Jardes'`) | `constants/marca.ts` (`'Jardis'`) | Nome oficial (AGENTS.md §1) |
-| `index.html`, `vite.config.ts`, `eslint.config.js`, `dist/`, `node_modules/` | removidos | Backup verificado (abaixo) |
+| `user`, `session`, `account`, `verification` | Better Auth | não (só o servidor acessa) |
+| `contextos` | `pessoal`, `nooo`, `netviu`, `vincis` (todos `ficticio = true`) | vê com vínculo; proprietário administra |
+| `perfis_plataforma` | papel na plataforma: `proprietario` · `usuario_autorizado` (visitante = sem conta) | vê o próprio; proprietário administra |
+| `vinculos_contexto` | usuário × contexto, papel `administrador` · `colaborador` | vê os próprios; proprietário administra |
+| `delegacoes` | prestador → cliente, escopos explícitos, inativa por padrão (preparada, sem uso) | só proprietário |
+| `conversas`, `mensagens` | histórico canônico por contexto | **só do próprio usuário, só no contexto ativo, só com vínculo ativo** |
+| `registros_auditoria` | ação, recurso, resultado, metadados técnicos (nunca conteúdo) | todos inserem; só o proprietário lê; ninguém altera/apaga |
 
-- Os quatro arquivos CSS e `demo-data.ts` são **idênticos byte a byte** aos originais (`.prettierignore` os protege).
-- O Three.js (núcleo e ambiente virtual), as animações, as interações e os dados fictícios foram mantidos. Nenhuma animação nova foi criada.
-- **Backup do protótipo:** `~/jardes-stack/backups/etapa09-prototipo-vite-20261130-192330/` (`jardis-antes-etapa09.tar.gz`,
-  SHA-256 por arquivo, restauração testada). Para recuperar: `tar -xzf jardis-antes-etapa09.tar.gz -C <pasta-vazia>`.
+- Papéis do PostgreSQL: `jardis_migracao` (dono, aplica migrations) e `jardis_app` (aplicação, **sem BYPASSRLS**).
+- Bancos: `jardis_desenvolvimento` (uso) e `jardis_testes` (testes automatizados).
+- `comEscopo({usuarioId, contextoId}, fn)` faz `set_config('app.usuario_id'/'app.contexto_id', …, true)` por transação.
+- Funções `SECURITY DEFINER`: `jardis_eh_proprietario()` e `jardis_tem_vinculo(contexto)` (só confiam no usuário da sessão).
+- Credenciais geradas aleatoriamente em `.env.local` (600, fora do Git) por `scripts/jardis-configurar-ambiente.sh`.
 
-## 5. Painel administrativo e segurança
+## 5. Autenticação e autorização
 
-- Estrutura e tokens visuais inspirados na interface original do OpenJarvis: barra lateral de 260 px, neutros zinc,
-  destaque ciano, claro por padrão e escuro pela preferência do sistema. A navegação espelha a do OpenJarvis
-  (Dashboard → Visão geral, Chat → Conversas, Agents → Agentes, Data Sources → Fontes de dados, Logs → Registros, Settings → Configurações).
-- **Nenhum módulo é operacional.** Cada tela mostra "Planejado · não operacional" e não exibe nem simula dados.
-- **Proteção em duas camadas (fail-closed):**
-  1. `src/middleware.ts`: sem cookie de sessão do Better Auth, redireciona para `/admin/entrar`.
-  2. `(painel)/layout.tsx` → `avaliarAcessoAdmin()` (servidor, `force-dynamic`): enquanto o Better Auth não estiver
-     configurado, **nega sempre**, mesmo com um cookie forjado.
-- **Pré-visualização local** (`JARDIS_ADMIN_PREVIEW_LOCAL=1`): exibe a estrutura do painel com uma faixa de aviso. É aceita
-  **somente** com `next dev` **e** host `localhost`/`127.0.0.1`. Em `next build`/`next start` é ignorada (testado).
-- Cabeçalhos: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` (câmera e
-  localização bloqueadas; microfone liberado para a voz futura), `X-Robots-Tag: noindex` no `/admin`; sem `X-Powered-By`.
-- Bind somente em `127.0.0.1:5720`. Nenhuma credencial é lida. A Home não contém links nem dados administrativos.
+- Better Auth, e-mail e senha, **sem cadastro público** (`disableSignUp`), senha ≥ 12, 5 tentativas/min no login, sessão de 12 h,
+  cookie `jardis.session_token` (HttpOnly), entradas auditadas.
+- **Conta do proprietário:** `npm run proprietario:configurar` (pede e-mail, nome e senha sem eco; recusa se já houver
+  proprietário; vincula o proprietário a todos os contextos). Não há senha padrão.
+- Camadas: middleware (cookie + origem) → layout (`obterAcesso()`: sessão + perfil ativo) → cada ação/rota (`exigirContexto(slug,
+  permissão)`: vínculo + permissão) → PostgreSQL (RLS).
+- Catálogo de permissões em `features/autenticacao/constants/permissoes.ts`; papéis no banco.
+- **Agente ≤ usuário:** `capacidadesDoAgente(pedidas, permissõesDoUsuário)` = interseção. Nesta etapa a única capacidade é `conversar`.
+- Ainda **não existe** tela para cadastrar outros usuários (só por script/teste). Visitantes públicos não acessam o painel.
 
-## 6. Comandos
+## 6. Motores de inteligência
+
+- Contrato `MotorInteligencia` (`verificarSaude`, `conversar`, `capacidades`) + `registro-motores.ts`. Outros motores entram
+  implementando o contrato; a escolha por contexto/custo fica para depois.
+- **Adaptador OpenJarvis** → executor do Jardis (`/v1/chat/completions`, `qwen3.5:2b`). O Jardis envia: instruções de sistema
+  com **só o contexto ativo**, e o histórico **só da conversa atual** (até 20 mensagens / 12 mil caracteres).
+- Limites: 4.000 caracteres por mensagem, 1 pedido por vez e 20 por minuto por usuário, 120 s de tempo-limite, interrupção.
+- Erros (indisponível, tempo esgotado, interrompido, resposta inválida) viram mensagem clara, **gravada no histórico** e auditada.
+
+## 7. Voz
+
+```
+Navegador (MediaRecorder Opus) → Server Action transcreverAudio → executor /v1/speech/transcribe (Faster-Whisper small, GPU, pt)
+ → filtro de alucinações (Matheus) → enviarMensagem(origem "voz") → motor → resposta gravada
+ → <audio> /api/voz/mensagens/{id} → executor /v1/speech/synthesize (Kokoro pf_dora, CPU)
+```
+
+Estados exibidos: **Disponível, Escutando** (com medidor de nível), **Processando** (Transcrevendo / Pensando), **Respondendo**,
+**Interrompido**, **Erro**. Interrupção: botão ■, tecla Esc ou começar a falar (barge-in). Espaço segurado fora do campo = falar.
+Aviso falado "Um instante." se a resposta de voz passar de 1,5 s.
+
+## 8. Recursos do Jarvis do Matheus incorporados (MIT, atribuídos no código)
+
+| Recurso | Como entrou no Jardis |
+|---|---|
+| Estados visuais (ouvindo, entendendo, trabalhando, falando) | `IndicadorEstado` com os 6 estados exigidos |
+| Interrupção imediata da fala e barge-in | `useVoz.pararFala`, botão/Esc, gravar interrompe a fala |
+| Aviso rápido de processamento | `/api/voz/aviso` ("Um instante.", sintetizado uma vez) |
+| Push-to-talk com espaço | atalho na seção Conversas (além do clique no microfone, que funciona no celular) |
+| Filtro de alucinações do Whisper | `filtrarTranscricao` (adaptado de `transcrever`) |
+| Limpeza de texto para fala | `limparParaFala` (adaptado de `limpar_para_fala`) |
+| **Não incorporados** | Servidor Python, Claude Code em `bypassPermissions`, trava por lista negra, ElevenLabs, Zernio, atalhos de mercado/redes, esfera (Home é outra etapa) |
+
+## 9. Comandos
 
 ```bash
 cd /home/junior/jardis
-scripts/web-iniciar.sh            # produção local: next build + next start → http://localhost:5720
-scripts/web-iniciar.sh dev        # desenvolvimento (next dev)
-scripts/web-iniciar.sh dev-admin  # desenvolvimento + pré-visualização local do painel
-scripts/web-status.sh             # está rodando?
-scripts/web-parar.sh              # encerra só a aplicação web do Jardis
+scripts/jardis-iniciar.sh            # sobe banco, Ollama, executor e web (produção local) → http://localhost:5720/admin
+scripts/jardis-iniciar.sh dev        # idem, com a aplicação em modo desenvolvimento
+scripts/jardis-status.sh             # estado de cada serviço
+scripts/jardis-parar.sh              # desliga só o que é do Jardis (--manter-banco para manter o PostgreSQL)
+npm run proprietario:configurar      # uma única vez: conta do proprietário
 ```
 
-Os scripts usam o Node isolado `~/jardes-stack/toolchains/nvm/versions/node/v22.23.5` (o `nvm.sh` não existe nessa pasta,
-então o binário é usado diretamente pelo `PATH`). Log: `~/jardes-stack/logs/jardis-web.log`.
-Validação manual: `npm run typecheck`, `npm run lint`, `npm run build` (com o mesmo `PATH`).
+Manutenção: `npm run db:gerar` (nova migration), `npm run db:migrar`, `npm run db:semear`, `npm run testes:integracao`.
+Teste ponta a ponta: ver o cabeçalho de `testes/e2e/conversas.e2e.ts` (precisa de um proprietário fictício no `jardis_testes`).
 
-## 7. Convenções
+## 10. Convenções
 
-- `src/app` só contém `page.tsx`, `layout.tsx` e afins. Lógica e UI ficam em `src/features/<dominio>` (padrão da Nooo).
-- Server Components por padrão. `'use client'` só com estado, eventos ou APIs do navegador (WebGL, `<dialog>`, `IntersectionObserver`).
-- Componentes de UI novos vêm do shadcn/ui (`src/components/ui`). Variantes com `class-variance-authority`.
-- Nomes de arquivos em português, kebab-case. Código novo usa o nome **Jardis**.
-- Zod em toda entrada externa. Segredos nunca com prefixo `NEXT_PUBLIC_`.
-- O build falha com erro de TypeScript ou de lint (não use `ignoreBuildErrors`).
-- Os estilos do protótipo ficam como CSS próprio até uma decisão de redesign do proprietário.
+- `src/app` só tem rotas; lógica em `src/features/<dominio>` (padrão Nooo). Leitura em `queries/`, escrita em `actions/`.
+- Toda operação por contexto passa por `exigirContexto()` **e** `comEscopo()`. Nunca consultar `conversas`/`mensagens` sem escopo.
+- O navegador nunca fala com o motor, a voz ou o banco: só com o servidor do Jardis.
+- Nada de credencial, caminho local ou dado de outro contexto em prompts, logs ou auditoria.
+- Mudança de esquema = arquivo Drizzle + migration versionada (`drizzle/`); RLS em migration `--custom`.
+- Commits pequenos e por bloco; `.env.local` nunca vai para o Git.
 
-## 8. Próxima etapa (somente com autorização, após o teste manual)
+## 11. Próxima etapa (somente com autorização)
 
-Integração dos recursos de inteligência pelo servidor do Next.js: banco PostgreSQL exclusivo + Drizzle, configuração do
-Better Auth com papéis por empresa, TanStack Query no painel e a camada de adaptação para o OpenJarvis (ADR-001).
-Antes disso, o proprietário precisa decidir as divergências do §2.
+Conhecimento e memória (PostgreSQL canônico → projeção Markdown/Obsidian por empresa, BM25/tsvector/pgvector, grafo),
+gestão de usuários pelo painel e, depois, as prioridades comerciais da Nooo (`ROADMAP.md`).

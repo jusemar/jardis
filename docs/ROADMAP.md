@@ -1,6 +1,6 @@
 # Roadmap do Jardis
 
-> Atualize ao concluir cada etapa. Ordem das fases corrigida na Etapa 07 (2026-11-29); Etapas 08 e 09 em 2026-11-30.
+> Atualize ao concluir cada etapa. Ordem das fases corrigida na Etapa 07 (2026-11-29); Etapas 08, 09 e 10 em 2026-11-30.
 > **Metodologia permanente:** uma nova sessão de desenvolvimento para cada grande etapa, com a documentação
 > deste diretório atualizada ao final, para preservar o contexto e economizar tokens.
 
@@ -21,7 +21,7 @@
 | 3 | **Obsidian**: instalação, avaliação e integração | 08 | ✅ **Concluída** (Obsidian 1.15.1 oficial, vault fictício, conector nativo e aprendizado avaliados; `OBSIDIAN.md`). Falta o teste manual do proprietário |
 | 4 | Consolidação dos recursos reaproveitáveis | 09 (proposta) | ⏳ Pendente (**próxima recomendada**). Insumos prontos: `COMPARATIVO-MOTORES.md`, `OBSIDIAN.md` §9 |
 | 5 | Validação final da arquitetura híbrida (ADR-001) | 10 (proposta) | 🟠 **Parcial**: evidências da Etapa 06 (executores isolados, sem multi-tenancy nativo) e da Etapa 07 (Claude Code como segundo motor via stream-json). Faltam a PoC do adaptador com fila e os testes de isolamento |
-| 6 | Fundação da plataforma própria Jardis com Next.js | 09 (correção) + 11 (proposta) | 🟠 **Parcial**: a Etapa 09 corrigiu a arquitetura (Vite → Next.js, stack da Nooo), com Home e estrutura do painel protegido (`APLICACAO-WEB.md`). Faltam banco, Better Auth configurado e TanStack Query |
+| 6 | Fundação da plataforma própria Jardis com Next.js | 09 + 10 | ✅ **Funcional localmente** (Etapa 10): banco exclusivo com RLS, Better Auth, contextos, conversa real por texto e voz pelo painel, inicialização centralizada (`APLICACAO-WEB.md`). Falta o teste manual do proprietário |
 | 7 | Construção da memória híbrida própria | 12 (proposta) | ⏳ Pendente |
 | 8 | Agentes de compras, cotações, negociações, preços e catálogo da **Nooo** | 13 (proposta) | ⏳ Pendente |
 | 9 | Agentes de marketing da **Netviu** (para Nooo, Vincis e ela mesma) | 14 (proposta) | ⏳ Pendente |
@@ -35,6 +35,7 @@
 | 05 | Documentação permanente (este diretório + AGENTS.md); EgressGuard; voz local (Faster-Whisper small na GPU + Kokoro PT-BR na CPU); diagnóstico de latência | 2026-11-29 |
 | 06 | Investigação da memória (causa comprovada; correção por configuração), indicador de relevância, EgressGuard tolerante a variações, testes A–J, auditoria de recursos nativos, PoC de executores isolados, ADR-001 | 2026-11-29 |
 | 07 | Pendências da Etapa 06 (limpeza de 459 MiB, reinício, validação); auditoria, instalação isolada e avaliação do Jarvis do Matheus com cérebro local (Claude Code → Ollama) e voz local (Whisper/Kokoro do OpenJarvis); `JARVIS-MATHEUS.md`, `COMPARATIVO-MOTORES.md` | 2026-11-29 |
+| 10 | Fundação funcional: Git local; PostgreSQL exclusivo + Drizzle + RLS; Better Auth; contextos Pessoal/Nooo/Netviu/Vincis (fictícios); executor OpenJarvis do Jardis + adaptador; Conversas por texto e voz (Whisper/Kokoro, recursos do Matheus); inicialização centralizada | 2026-11-30 |
 | 09 | Correção e consolidação da arquitetura: protótipo Vite migrado para Next.js 15.5 (mesma stack da Nooo); aplicação única com Home pública (`/`) e estrutura do painel administrativo protegido (`/admin`); Vite proibido; regras 20–24 no AGENTS.md; `APLICACAO-WEB.md` | 2026-11-30 |
 | 08 | Obsidian oficial instalado (winget, escopo do usuário); vault fictício por empresa em `C:\Users\Junior\Jardis-Vaults\Jardis`; conector Obsidian nativo testado (leitura, BM25, sincronização, lacunas); 12 testes de aprendizado; isolamento por executor; KG nativo × grafo do Obsidian; arquitetura de memória recomendada; `OBSIDIAN.md` | 2026-11-30 |
 
@@ -46,7 +47,8 @@
 - [ ] Etapa 06: repetir o teste "Comercial Horizonte" pelo chat, perguntando "segundo sua memória…" (a Etapa 07 repetiu um equivalente pela API: ✅).
 - [x] Etapa 07: Jarvis do Matheus testado manualmente pelo proprietário: comunicação por voz **funcionou** (aprovado na abertura da Etapa 08).
 - [ ] Etapa 08: abrir o vault no Obsidian, ver o grafo e fazer uma correção manual (instruções em `OBSIDIAN.md` §11).
-- [ ] Etapa 09: testar a Home e o painel em http://localhost:5720 (desktop e celular) e decidir as divergências de `APLICACAO-WEB.md` §2.
+- [x] Etapa 09: Home e painel testados e aprovados pelo proprietário.
+- [ ] Etapa 10: configurar a conta (`npm run proprietario:configurar`), entrar em http://localhost:5720/admin e conversar por texto e voz (microfone real).
 
 ## Próximas fases em detalhe (dependem de autorização)
 
@@ -85,3 +87,22 @@
 n8n, novos modelos de linguagem, serviços pagos (ElevenLabs, Zernio, API da Anthropic),
 publicação ou exposição à internet, integração definitiva dos motores e agentes comerciais.
 (A migração do protótipo para Next.js foi autorizada e feita na Etapa 09.)
+
+## Prioridades comerciais (registradas na Etapa 10; ainda NÃO iniciadas)
+
+**1ª prioridade — Nooo (compras e catálogo):**
+1. Pesquisa real de fornecedores e identificação de contatos.
+2. Cadastro automático de fornecedores e contatos.
+3. Solicitação de cotações, acompanhamento e comparação de propostas.
+4. Negociação dentro de limites autorizados.
+5. Atualização de preços e disponibilidade na Nooo, **inclusive de produtos vendidos sem estoque próprio** (independe de comprar).
+6. Compras somente mediante autorização humana.
+
+**Depois:** marketing da Netviu (para Nooo, Vincis e ela mesma).
+
+**Tecnologias candidatas (só avaliação futura, sem instalação, contratação ou aprovação):** Zernio (métricas de redes sociais;
+serviço externo pago, citado no Jarvis do Matheus).
+
+**Próxima etapa sugerida (depende de autorização):** conhecimento e memória (PostgreSQL → projeção Markdown/Obsidian por
+empresa, BM25/tsvector/pgvector, grafo), gestão de usuários no painel e executor por empresa antes de qualquer ferramenta.
+

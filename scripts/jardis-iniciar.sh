@@ -28,7 +28,8 @@ npm run -s db:semear >/dev/null && ok "contextos de demonstração conferidos"
 
 echo "3/5 Ollama"
 if curl -fs -m 2 http://127.0.0.1:11434/api/version >/dev/null; then
-  ok "Ollama já ativo (reaproveitado; não será parado pelo Jardis)"
+  if [[ -f "$JARDIS_OLLAMA_MARCA" ]]; then ok "Ollama já ativo (iniciado antes pelo Jardis)"
+  else ok "Ollama já ativo (de outro processo: reaproveitado e não será parado pelo Jardis)"; fi
 else
   "$JARDIS_STACK/bin/ollama-start.sh" >/dev/null && touch "$JARDIS_OLLAMA_MARCA" && ok "Ollama iniciado"
 fi

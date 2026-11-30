@@ -264,3 +264,11 @@ Mediana dos 15 turnos: **8,2 s** (1,8 s a 300 s). Com Claude Sonnet na nuvem, o 
 3. Use só o vault fictício. Não aponte `JARVIS_PASTA` para pastas reais: o Claude Code roda sem pedir permissão.
 4. Para restaurar o vault depois de testar:
    `git -C ~/jardes-stack/jarvis-matheus/vault-teste checkout -- . && git -C ~/jardes-stack/jarvis-matheus/vault-teste clean -fdq`.
+
+## 12. Incorporação ao Jardis (Etapa 10)
+
+Sem rodar o servidor do Matheus: as ideias e dois trechos (MIT, com atribuição no código) foram reescritos em TypeScript na
+aplicação do Jardis. Estados visuais, interrupção imediata e barge-in, aviso rápido falado, push-to-talk com espaço, filtro de
+alucinações do Whisper e limpeza de texto para fala. Detalhes: `APLICACAO-WEB.md` §8. A instalação original em
+`~/jardes-stack/jarvis-matheus/` foi preservada sem alterações (branch `jardis-local` em `365de29`).
+

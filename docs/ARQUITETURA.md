@@ -1,6 +1,6 @@
 # Arquitetura do Jardis
 
-> Situação: **documento de diretrizes** (Etapa 05, atualizado nas Etapas 06, 07, 08 e 09). Descreve a arquitetura-alvo e o que existe hoje.
+> Situação: **documento de diretrizes** (Etapa 05, atualizado nas Etapas 06, 07, 08, 09 e 10). Descreve a arquitetura-alvo e o que existe hoje.
 > **Direção preferencial em validação:** Proposta C, ver [ADR-001](adr/ADR-001-proposta-c-arquitetura-hibrida.md).
 > Itens marcados como *planejado* ainda não existem.
 
@@ -24,8 +24,8 @@
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Interfaces                                                           │
-│  • Plataforma Jardis (Next.js) — Home pública + estrutura do painel   │
-│    administrativo [testado local, Etapa 09]; demais áreas [planejado] │
+│  • Plataforma Jardis (Next.js) — Home pública + painel com login e   │
+│    Conversas (texto e voz) [testado local, Etapa 10]; demais [plan.]  │
 │  • Interface original do OpenJarvis (React/Vite, :5710)  [instalado] │
 │  • Jarvis do Matheus: esfera + voz push-to-talk (:8790)   [avaliado] │
 │  • Voz: navegador → STT → agente → TTS                [testado local]│
@@ -134,7 +134,7 @@ Essa regra vale para banco, memória, vault Obsidian, grafo, agentes, permissõe
 | Auditoria | Registro imutável de ações, autorizações e acessos (o audit nativo usa Merkle) |
 | Backup e recuperação | `pg_dump` agendado, backup do vault Markdown e teste periódico de restauração |
 
-## 5. Plataforma web própria *(fundação implementada na Etapa 09; ver `APLICACAO-WEB.md`)*
+## 5. Plataforma web própria *(fundação funcional na Etapa 10; ver `APLICACAO-WEB.md`)*
 
 - Stack obrigatória: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod,
   PostgreSQL, Drizzle ORM, Better Auth e TanStack Query.
@@ -146,7 +146,9 @@ Essa regra vale para banco, memória, vault Obsidian, grafo, agentes, permissõe
 - **Etapa 09:** o protótipo Vite foi migrado para uma aplicação Next.js única (stack e organização da Nooo), na raiz de
   `/home/junior/jardis`: Home pública em `/` e painel administrativo protegido em `/admin` (só estrutura, módulos não operacionais).
 - **Vite é proibido na aplicação própria do Jardis, inclusive para prototipação.**
-- Instalados: Next.js, React, TypeScript, Tailwind, shadcn/ui, Zod, Better Auth (cookie). Pendentes: PostgreSQL, Drizzle, TanStack Query.
+- **Etapa 10:** toda a stack obrigatória em uso (PostgreSQL exclusivo em Docker + Drizzle + RLS, Better Auth, TanStack Query).
+  Camada própria de motores (`features/motores`) com adaptador OpenJarvis para um **executor do Jardis** (home própria, sem
+  ferramentas). A voz usa o Whisper/Kokoro desse executor. Detalhes: `APLICACAO-WEB.md` §4–§8.
 
 ## 6. Voz *(testado localmente; ver INVENTARIO)*
 

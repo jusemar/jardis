@@ -1,0 +1,199 @@
+# Arquitetura do Jardis
+
+> Situação: **documento de diretrizes** (Etapa 05, atualizado nas Etapas 06, 07, 08 e 09). Descreve a arquitetura-alvo e o que existe hoje.
+> **Direção preferencial em validação:** Proposta C, ver [ADR-001](adr/ADR-001-proposta-c-arquitetura-hibrida.md).
+> Itens marcados como *planejado* ainda não existem.
+
+## 1. Princípios
+
+1. **Modular e substituível.** Cada camada (interface, API, orquestração, modelos, memória, filas)
+   tem fronteiras claras e pode ser trocada sem reescrever as outras.
+2. **Simples primeiro.** Um monólito modular com um banco PostgreSQL e workers no mesmo código-base
+   atende o MVP. Microserviços, Kubernetes e filas distribuídas só entram quando a medição mostrar
+   necessidade.
+3. **Nativo primeiro, sem dependência.** O OpenJarvis é um **motor de execução** e fornecedor de
+   recursos (agentes, ferramentas, skills, MCP, voz), acessado por uma camada de adaptação. O Jardis é
+   dono de usuários, empresas, permissões, memória permanente, dados oficiais, orçamento e regras
+   comerciais, e pode usar outros motores no futuro (ADR-001).
+4. **Segurança por construção.** Isolamento por empresa no banco, credenciais em cofre, bloqueios
+   determinísticos de saída (EgressGuard) e autorização humana para ações irreversíveis.
+5. **Tarefas independem do navegador.** Todo trabalho longo roda no servidor, com estado persistido.
+
+## 2. Visão em camadas
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Interfaces                                                           │
+│  • Plataforma Jardis (Next.js) — Home pública + estrutura do painel   │
+│    administrativo [testado local, Etapa 09]; demais áreas [planejado] │
+│  • Interface original do OpenJarvis (React/Vite, :5710)  [instalado] │
+│  • Jarvis do Matheus: esfera + voz push-to-talk (:8790)   [avaliado] │
+│  • Voz: navegador → STT → agente → TTS                [testado local]│
+├──────────────────────────────────────────────────────────────────────┤
+│ API Jardis (Next.js route handlers / servidor Node)        [planejado]│
+│  Better Auth · Zod · RBAC por empresa · orçamento · auditoria        │
+├──────────────────────────────────────────────────────────────────────┤
+│ Orquestração e execução                                              │
+│  • OpenJarvis (agentes, ferramentas, scheduler, memória) [instalado] │
+│  • Claude Code (via Jarvis do Matheus; stream-json)       [avaliado] │
+│  • Fila de tarefas + workers (estado no PostgreSQL)        [planejado]│
+│  • Roteador de modelos (local ↔ externo, por custo/tarefa) [planejado]│
+├──────────────────────────────────────────────────────────────────────┤
+│ Dados                                                                │
+│  • PostgreSQL + Drizzle: dados estruturados oficiais,      [planejado]│
+│    tenants, usuários, tarefas, auditoria; pgvector         [planejado]│
+│  • SQLite/BM25 do OpenJarvis (memória local de testes)   [testado]   │
+│  • Markdown/Obsidian (inspeção e correção; vault fictício)  [testado]│
+│    escrita automática via PostgreSQL → projeção Markdown   [planejado]│
+├──────────────────────────────────────────────────────────────────────┤
+│ Modelos                                                              │
+│  • Ollama + qwen3.5:2b (local, dev)                      [testado]   │
+│  • Faster-Whisper small (STT) · Kokoro (TTS)             [testado]   │
+│  • Modelos maiores/externos em produção          [planejado/depende] │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## 3. Multiempresa (multi-tenant)
+
+**Modelo:** uma infraestrutura compartilhada, com isolamento lógico.
+
+- Tenants iniciais: `pessoal`, `nooo`, `netviu`, `vincis`. Criar um tenant é inserir registros,
+  sem duplicar a infraestrutura.
+- Toda tabela de negócio tem `tenant_id` (NOT NULL) e é protegida por **Row-Level Security** no
+  PostgreSQL, além do filtro na aplicação (defesa em profundidade).
+- Cada tenant tem: identidade, usuários e papéis, agentes habilitados, configurações, credenciais
+  (cofre, chave por tenant), base de conhecimento, memória operacional, histórico de atividades,
+  políticas de autonomia, limites de orçamento, integrações, estratégias e objetivos.
+- **Agentes e ferramentas são reutilizáveis** (código compartilhado), mas cada execução carrega o
+  contexto de um único tenant: memória, credenciais e dados nunca se misturam.
+- **Papéis:** administrador geral (acesso conforme permissão explícita e auditado), administrador do
+  tenant, membro, visitante público.
+- **Visitante público:** só conversa controlada na Home. Sem memória privada, sem credenciais, sem
+  ferramentas privilegiadas e sem dados empresariais. Usa um agente próprio com ferramentas mínimas
+  e limite de taxa.
+- **Testes de isolamento entre empresas** são obrigatórios antes de qualquer dado real: tentar ler,
+  buscar e citar dados de outro tenant por API, por agente e por memória.
+
+### Como o OpenJarvis se encaixa (validado na Etapa 06)
+
+Fatos comprovados no código e em provas de conceito (detalhes no ADR-001):
+
+- O OpenJarvis **não tem multi-tenancy**. O estado é global **por processo/home** (`OPENJARVIS_HOME`
+  resolvido na importação; auditoria, telemetria, persona, política do EgressGuard e barramento de eventos).
+- Memória, pasta permitida e banco podem ser configurados **por executor** (`[tools.storage] db_path`,
+  `security.allowed_dirs`). Dois executores no mesmo processo não misturaram memória (PoC).
+- Executores podem ser criados sob demanda (SDK em ~0,1 s; processo novo em ~7 s) e compartilham o mesmo Ollama.
+
+**Direção (Proposta C, em validação):** executores isolados sob demanda, com um pool de workers fixado
+por empresa ou nível de sensibilidade, atrás de uma fila persistente no PostgreSQL. Instâncias
+dedicadas só quando justificadas. Isso **substitui** a recomendação provisória da Etapa 05
+("uma instância por empresa"), que continua aceitável só como solução temporária.
+
+### Organização das empresas e delegação de serviços
+
+| Organização | Natureza | Responsabilidades |
+|---|---|---|
+| **Nooo** | Comércio eletrônico | Produtos, catálogo, fornecedores, cotações, compras, negociações, monitoramento de preços, disponibilidade, vendas |
+| **Netviu** | Tecnologia, desenvolvimento e serviços | Desenvolvimento de software, tecnologia, **marketing** (departamento próprio) e prestação de serviços a outras empresas |
+| **Vincis** | Contabilidade e consultoria empresarial | Serviços contábeis e de consultoria |
+| **Jardis** | Plataforma de IA | Coordena agentes, conhecimento, ferramentas e atividades autorizadas; atende também contextos pessoais |
+
+**Relação correta:**
+- O **departamento de marketing pertence à Netviu**.
+- Nooo, Vincis e a própria Netviu **contratam ou autorizam** serviços da Netviu. No futuro, outras empresas poderão contratar também.
+- Os agentes de marketing da Netviu trabalham **para a empresa atendida**, dentro de uma
+  **delegação explícita** (escopo, período, orçamento, aprovações).
+- Campanhas, estratégias, identidade visual, conteúdos e resultados ficam **associados à empresa atendida** (`tenant_id` da cliente), com a Netviu registrada como prestadora (`provider_tenant_id`).
+- A delegação de marketing **não concede** acesso a finanças, fornecedores, negociações ou outros
+  conhecimentos privados da empresa atendida. Cada recurso exige escopo próprio.
+
+Modelo de dados sugerido (planejado):
+- `tenants`.
+- `service_contracts`: prestadora, cliente, serviço, status, período.
+- `delegations`: contrato, escopos permitidos, como `marketing:campaigns`, `marketing:brand`, `catalog:read`.
+- Toda leitura de agente de prestadora passa por `delegations`.
+
+Essa regra vale para banco, memória, vault Obsidian, grafo, agentes, permissões, integrações e interface.
+
+## 4. Escalabilidade e execução de tarefas *(planejado)*
+
+| Requisito | Abordagem inicial |
+|---|---|
+| Tarefas independentes do navegador | Tabela `tasks` no PostgreSQL + worker(s) do mesmo código-base |
+| Filas e assincronia | Fila sobre PostgreSQL (`SELECT … FOR UPDATE SKIP LOCKED`). Redis/BullMQ só se a carga exigir |
+| Agendamento | Agendamento próprio no worker do Jardis (o `jarvis scheduler` nativo executou apenas em simulação nos testes da Etapa 06) |
+| Persistência e retomada | Estado e passos da tarefa persistidos; checkpoints por passo |
+| Tentativas controladas | `attempts`, `max_attempts` e backoff exponencial por tarefa |
+| Idempotência | `idempotency_key` por ação externa; nenhuma ação repetida após retomada |
+| Cancelar e pausar | Campo de estado verificado entre passos; ação em andamento termina ou é abortada com segurança |
+| Concorrência | Limites por tenant, por agente e por modelo (a GPU local suporta 1 inferência por vez) |
+| Distribuição de carga | Mais workers; modelos externos para picos |
+| Roteamento de modelos | Regras por tarefa, custo, privacidade e latência (local quando o dado é sensível) |
+| Custos | Orçamento por tenant, custo registrado por chamada, bloqueio ao atingir o limite |
+| Observabilidade | Traces e telemetria nativos do OpenJarvis + logs estruturados + métricas por tenant |
+| Auditoria | Registro imutável de ações, autorizações e acessos (o audit nativo usa Merkle) |
+| Backup e recuperação | `pg_dump` agendado, backup do vault Markdown e teste periódico de restauração |
+
+## 5. Plataforma web própria *(fundação implementada na Etapa 09; ver `APLICACAO-WEB.md`)*
+
+- Stack obrigatória: Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod,
+  PostgreSQL, Drizzle ORM, Better Auth e TanStack Query.
+- Áreas separadas: **Home pública**, **Área pessoal**, **Área empresarial**, **Central de comando**
+  (tarefas, agentes, aprovações, custos) e **Administração geral**.
+- A plataforma conversa com o OpenJarvis pela API compatível com OpenAI (`/v1/chat/completions`) e
+  pelas rotas de voz (`/v1/speech/*`), sempre pelo servidor e nunca direto do navegador.
+- A interface original do OpenJarvis continua disponível para testes e administração técnica.
+- **Etapa 09:** o protótipo Vite foi migrado para uma aplicação Next.js única (stack e organização da Nooo), na raiz de
+  `/home/junior/jardis`: Home pública em `/` e painel administrativo protegido em `/admin` (só estrutura, módulos não operacionais).
+- **Vite é proibido na aplicação própria do Jardis, inclusive para prototipação.**
+- Instalados: Next.js, React, TypeScript, Tailwind, shadcn/ui, Zod, Better Auth (cookie). Pendentes: PostgreSQL, Drizzle, TanStack Query.
+
+## 6. Voz *(testado localmente; ver INVENTARIO)*
+
+```
+Navegador (MediaRecorder WebM/Opus) → POST /v1/speech/transcribe (Faster-Whisper, GPU)
+ → /v1/chat/completions (agente orchestrator + qwen3.5:2b, GPU)
+ → POST /v1/speech/synthesize (Kokoro pf_dora, CPU) → <audio> no navegador
+```
+
+Medições da Etapa 05 (6 turnos seguidos pela API, mediana): STT ~1,0 s, resposta ~3,1–4,2 s,
+TTS ~0,6 s por segundo de áudio. Total ~6 s em respostas curtas e ~12 s em respostas médias.
+
+Evoluções planejadas:
+- síntese por frase, para tocar a primeira frase enquanto o resto é gerado;
+- respostas curtas no modo voz;
+- agente de voz com menos ferramentas;
+- interrupção ao falar por cima (barge-in) na plataforma própria.
+
+## 7. Motores de execução avaliados (Etapa 07)
+
+| Motor | Como o Jardis falaria com ele | Situação |
+|---|---|---|
+| OpenJarvis | API OpenAI-compatível (`/v1/chat/completions`), SDK `Jarvis(...)`, rotas de voz | ✅ testado (Etapas 04–07) |
+| Claude Code | Processo `claude -p --input-format stream-json --output-format stream-json`, hooks `PreToolUse`, `CLAUDE_CONFIG_DIR` por executor | ✅ testado na Etapa 07 com o Ollama local (via Jarvis do Matheus) |
+
+- O Claude Code aceita qualquer endpoint compatível com a API da Anthropic. Com o Ollama, rodou o qwen3.5:2b **sem custo**
+  (exige contexto ≥ 16k; usamos um alias de 32k). Com modelos Claude, exige **API paga** para atender usuários: a assinatura
+  pessoal não é infraestrutura do Jardis.
+- Um executor Claude Code = um processo (100–212 MB de RAM) com configuração, sessão e pasta próprias: encaixa no modelo de
+  executores isolados da Proposta C, com o `JardisEngineAdapter` traduzindo tarefas, contexto autorizado e política de ferramentas.
+- O Jarvis do Matheus em si **não** é motor: é uma camada de voz/interface. Seus recursos de experiência de voz serão
+  reimplementados na interface Next.js (ver `COMPARATIVO-MOTORES.md`).
+
+## 8. Conhecimento e Obsidian (Etapa 08)
+
+- **Fluxo-alvo:** o modelo **propõe** fatos (JSON validado); o código resolve a entidade e grava no **PostgreSQL** (fonte
+  oficial, com histórico e proveniência). O Markdown/Obsidian, o BM25, o pgvector, o tsvector, o KG e o SQLite do motor
+  são **projeções** derivadas e reconstruíveis via *outbox*. Desenho completo em `OBSIDIAN.md` §9.
+- **Correções do proprietário** no Obsidian voltam ao PostgreSQL com prioridade (`revisado_por: proprietario`).
+- **Isolamento:** o Obsidian não tem controle de acesso. Em produção, um vault (ou exportação) por empresa. O teste da
+  Etapa 08 confirmou que o isolamento só é confiável com **executor por empresa** (índice e `allowed_dirs` próprios).
+- **Local (desenvolvimento):** vault no NTFS (`C:\Users\Junior\Jardis-Vaults\`), porque o Windows não recebe avisos
+  de alteração de arquivos do ext4 do WSL. A leitura pelo WSL fica ~100× mais lenta, o que é aceitável para vaults pequenos.
+
+## 9. Ambientes
+
+| Ambiente | Onde | Uso |
+|---|---|---|
+| Desenvolvimento e testes | Este PC (WSL2 Ubuntu 20.04, GTX 1660 SUPER 6 GB) | Somente local, `127.0.0.1` |
+| Produção | Hospedagem externa (a definir) | Não criada. Exige etapa e autorização próprias |

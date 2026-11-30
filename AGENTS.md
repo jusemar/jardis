@@ -1,0 +1,165 @@
+# AGENTS.md — Diretrizes permanentes do projeto Jardis
+
+> Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
+> Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08 e 09. Atualize-o sem apagar o histórico.
+> **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
+
+## 1. Identidade
+
+- O nome oficial e definitivo da plataforma é **Jardis**.
+- Não use "Jardes", "Jards" ou "Jarvis" para nomear a nossa plataforma.
+- Preserve os nomes de terceiros, especialmente **OpenJarvis** (infraestrutura de agentes que usamos) e
+  **Jarvis do Matheus** (projeto de terceiros avaliado na Etapa 07, `docs/JARVIS-MATHEUS.md`).
+- **Não renomeie diretórios existentes** só por causa do nome: `~/jardes-stack/` e os scripts
+  `jardes-*.sh` mantêm o nome antigo de propósito, porque configurações e caminhos dependem dele.
+  O nome novo vale para código, documentação e interface novos.
+
+## 2. O que é o Jardis
+
+O Jardis é uma plataforma de IA agêntica, multiusuário e multiempresa, que atua como assistente
+pessoal e empresarial. Ela é uma inteligência central que:
+
+- entende objetivos, planeja, coordena agentes especializados e escolhe ferramentas e modelos;
+- executa tarefas de forma autônoma **dentro das permissões**, acompanha o que está em andamento e
+  continua o trabalho mesmo com o navegador fechado;
+- recupera conhecimento anterior, aprende com experiências e registra descobertas sozinha;
+- comunica resultados por voz e por texto e pede autorização quando necessário.
+
+Empresas iniciais, além de um **ambiente pessoal** independente. Novas empresas entram sem duplicar a infraestrutura.
+
+| Empresa | Natureza e responsabilidades |
+|---|---|
+| **Nooo** | E-commerce: produtos, catálogo, fornecedores, cotações, compras, negociações, preços, disponibilidade, vendas |
+| **Netviu** | Tecnologia, desenvolvimento e serviços. **O departamento de marketing é da Netviu**, que presta o serviço à Nooo, à Vincis e a si mesma |
+| **Vincis** | Contabilidade e consultoria empresarial |
+
+**Delegação:**
+- Nooo e Vincis **contratam ou autorizam** a Netviu.
+- O conteúdo produzido pertence à empresa atendida.
+- A autorização de marketing não dá acesso a finanças, fornecedores ou negociações.
+- Nunca represente a Nooo ou a Vincis como donas do marketing.
+
+**Direção arquitetural preferencial (em validação):** Proposta C. O Jardis é a plataforma; o OpenJarvis
+é um motor de execução substituível. Ver [docs/adr/ADR-001-proposta-c-arquitetura-hibrida.md](docs/adr/ADR-001-proposta-c-arquitetura-hibrida.md).
+O OpenJarvis e o Jarvis do Matheus são **fornecedores de recursos**; o Jardis não fica dependente de nenhum deles.
+
+Detalhes nestes documentos:
+
+| Documento | Assunto |
+|---|---|
+| [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | Arquitetura, multiempresa, escalabilidade, stack obrigatória |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Etapas concluídas e próximas, prioridades comerciais |
+| [docs/MEMORIA-E-APRENDIZADO.md](docs/MEMORIA-E-APRENDIZADO.md) | Memória, Obsidian, fontes oficiais, proveniência, aprendizado |
+| [docs/SEGURANCA.md](docs/SEGURANCA.md) | Regras de segurança, EgressGuard, isolamento, credenciais |
+| [docs/HOME-PUBLICA.md](docs/HOME-PUBLICA.md) | Diretrizes visuais e de produto da Home pública |
+| [docs/INVENTARIO-DE-RECURSOS.md](docs/INVENTARIO-DE-RECURSOS.md) | O que está instalado, testado, parcial ou planejado; auditoria de recursos nativos |
+| [docs/JARVIS-MATHEUS.md](docs/JARVIS-MATHEUS.md) | Auditoria, instalação isolada e avaliação do Jarvis do Matheus (Etapa 07) |
+| [docs/COMPARATIVO-MOTORES.md](docs/COMPARATIVO-MOTORES.md) | OpenJarvis × Jarvis do Matheus e estratégia de reaproveitamento por recurso |
+| [docs/APLICACAO-WEB.md](docs/APLICACAO-WEB.md) | Aplicação web própria em Next.js: arquitetura consolidada, estrutura, convenções, comandos e referência Nooo (Etapa 09) |
+| [docs/OBSIDIAN.md](docs/OBSIDIAN.md) | Obsidian, vault fictício, conector nativo, testes de aprendizado e arquitetura recomendada da memória (Etapa 08) |
+| [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR) |
+
+## 3. Regras de trabalho para agentes de desenvolvimento
+
+1. **Uma etapa por vez.** Execute somente o que a etapa autorizada pede. Não avance sem autorização.
+2. **Honestidade de status.** Sempre diferencie: *instalado*, *testado*, *parcialmente funcional*,
+   *planejado*, *depende de serviço externo* e *exige desenvolvimento próprio*. Nunca apresente algo
+   planejado como concluído. Use as legendas de `docs/INVENTARIO-DE-RECURSOS.md`.
+3. **Aproveite o nativo primeiro.** Use os mecanismos do OpenJarvis antes de escrever código próprio.
+   Alterações no OpenJarvis vão em commits pequenos na branch local `jardes-local`, com testes,
+   e são registradas em `docs/INVENTARIO-DE-RECURSOS.md`.
+4. **Sem complexidade antecipada.** Nada de microserviços, Kubernetes ou filas distribuídas antes
+   que a demanda real exija. Prefira módulos substituíveis.
+5. **O local é só desenvolvimento e testes.** A produção será hospedada externamente. Nunca exponha
+   serviços locais à internet: sem túnel (`jarvis tunnel`), sem bind fora de `127.0.0.1` e sem
+   alterar o firewall.
+6. **Dados fictícios em testes.** Nunca use dados reais de Nooo, Netviu, Vincis ou do proprietário.
+7. **Preserve os outros projetos.** Não altere `~/jaa`, `~/nuu`, `~/vincis2`, `~/netviu`, os bancos
+   `jaa-postgres-local` e `nooo-postgres-local`, o Node padrão do nvm (`~/.nvm`, padrão v22.17.1),
+   o Python do sistema, o `.wslconfig`, os drivers ou o Ubuntu.
+8. **Credenciais.** Não leia, não exiba e não copie credenciais existentes. Credenciais futuras ficam
+   no cofre e isoladas por empresa (veja `docs/SEGURANCA.md`).
+9. **Sem custos.** Não contrate serviços e não use APIs pagas sem autorização explícita.
+10. **Downloads.** Não baixe novos modelos de linguagem sem autorização. O ambiente do Jardis usa
+    `HF_HUB_OFFLINE=1`. Atenção: a suíte completa de testes do OpenJarvis baixa datasets de benchmark
+    (vários GB); rode só os diretórios necessários e sempre com `HF_HUB_OFFLINE=1`.
+11. **nvm.** Nunca rode `nvm ls-remote` ou `nvm install` com o `NVM_DIR` padrão. Isso reescreve os
+    aliases LTS de `~/.nvm` e quebra o Node padrão dos outros projetos (incidente da Etapa 04).
+    O Jardis usa `NVM_DIR=~/jardes-stack/toolchains/nvm`.
+12. **Encerre o que você iniciou.** Ao final, pare só os processos que a própria tarefa iniciou.
+    Nunca encerre processos de outros projetos.
+13. **Configurações aprovadas.** A voz (`[speech]`: Whisper `small` na GPU, Kokoro `pf_dora`) foi
+    aprovada pelo proprietário. Não altere sem pedido. A memória usa `context_from_memory = false` e
+    `[memory] enabled = false` por causa comprovada (Etapa 06). Não religue sem novo teste.
+14. **Evidência antes de aprovar.** Uma confirmação verbal do agente ("salvei na memória") não é
+    evidência: confira o banco, as traces e os logs. (Etapa 07: o agente disse "Arquivo apagado" sem executar nada.)
+15. **Limpeza ao concluir cada tarefa.** Ao concluir cada tarefa, o agente deverá remover arquivos, bancos de dados,
+    registros fictícios e demais recursos temporários criados exclusivamente para testes, desde que não sejam
+    necessários para reprodução, auditoria ou recuperação. Deverá preservar os dados reais, os conhecimentos
+    válidos, os backups necessários e os scripts reutilizáveis. Também deverá encerrar somente os processos
+    temporários iniciados pela própria execução, preservando os demais projetos e serviços que já estavam ativos.
+16. **Projetos de terceiros isolados.** O Jarvis do Matheus fica em `~/jardes-stack/jarvis-matheus/` com Python,
+    configuração do Claude Code (`CLAUDE_CONFIG_DIR`), porta (8790), logs e vault próprios. Nunca o aponte para pastas
+    com dados reais: ele roda o Claude Code em `bypassPermissions`. Alterações nele vão na branch local `jardis-local`.
+17. **Assinaturas não são infraestrutura.** Não use a assinatura pessoal do Claude Code (nem de outro serviço) para
+    atender usuários do Jardis nem presuma que seja ilimitada. Testes com o Claude Code usam o Ollama local.
+18. **Conhecimento é escrito por código.** O modelo de linguagem propõe fatos; código valida, resolve a entidade e grava
+    (PostgreSQL → projeção Markdown). Nunca deixe o modelo reescrever notas inteiras (duplicatas, pastas inventadas e perda
+    de dados mascarados como `[REDACTED]` comprovadas na Etapa 08). Correções do proprietário no Obsidian têm prioridade.
+19. **Vault de teste só fictício.** O vault `C:\Users\Junior\Jardis-Vaults\Jardis` é demonstrativo. O Obsidian não tem controle
+    de acesso: com dados reais, um vault (ou exportação) por empresa. Sem plugins comunitários, Sync ou Publish sem autorização.
+
+20. **Determinações do proprietário são requisitos obrigatórios** (Etapa 09). Não substitua tecnologias, referências,
+    componentes ou requisitos sem autorização. Não tome decisões arquiteturais que contrariem decisões aprovadas.
+21. **Conflito entre requisitos:** interrompa a implementação afetada e peça esclarecimento ao proprietário.
+22. **Sem ampliação de escopo por iniciativa própria.** Antes de executar, confira as instruções e a documentação.
+23. **Conferência antes de entregar:** confira individualmente cada requisito e informe explicitamente os não cumpridos.
+24. **Vite é proibido na aplicação própria do Jardis, inclusive para prototipação.** Next.js é obrigatório e existe uma
+    única aplicação web própria (Home pública + painel administrativo), na raiz deste diretório. Serviços de terceiros
+    (OpenJarvis, Jarvis do Matheus etc.) podem usar outras tecnologias. A arquitetura tecnológica de referência é a da
+    **Nooo** (inspecionada só em leitura na Etapa 09; ver `docs/APLICACAO-WEB.md` §2).
+
+## 4. Stack obrigatória da plataforma própria (web)
+
+Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod, PostgreSQL, Drizzle ORM,
+Better Auth e TanStack Query (quando aplicável). O OpenJarvis segue como infraestrutura de
+inteligência e agentes, e a **interface original dele é preservada** (sem redesign).
+
+Estado real (Etapa 09): Next.js 15.5.20 (App Router), React 19.1.0, TypeScript 5.9 (strict), Tailwind CSS 4,
+shadcn/ui (new-york), Zod 4 e Better Auth 1.3 (só o cookie no middleware) **instalados e em uso**. PostgreSQL, Drizzle ORM
+e TanStack Query **ainda não instalados** (entram com a primeira funcionalidade com dados). Mesmas versões da Nooo.
+Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `docs/APLICACAO-WEB.md`.
+
+## 5. Ambiente local atual (resumo)
+
+| Item | Valor |
+|---|---|
+| Stack local | `/home/junior/jardes-stack/` (ver `README.md` lá) |
+| Aplicação web própria (Next.js) | `/home/junior/jardis` · http://localhost:5720 (Home) e http://localhost:5720/admin (painel, bloqueado sem autenticação) · `scripts/web-iniciar.sh [dev\|dev-admin]` / `web-status.sh` / `web-parar.sh` (não fica ligada) |
+| Protótipo Vite antigo | **Migrado e removido** na Etapa 09. Backup: `~/jardes-stack/backups/etapa09-prototipo-vite-20261130-192330/` |
+| Interface OpenJarvis | http://localhost:5710 |
+| API OpenJarvis | http://127.0.0.1:8710 (somente local) |
+| Ollama | 127.0.0.1:11434, modelo `qwen3.5:2b` (+ alias `jardis-jm-qwen3.5-2b-32k`, mesmos pesos, contexto de 32k, usado pelo Jarvis do Matheus) |
+| Obsidian | 1.15.1 (Windows, usuário). Vault fictício: `C:\Users\Junior\Jardis-Vaults\Jardis` (`/mnt/c/...`); recriar com `~/jardes-stack/tests/obsidian/gerar_vault.py --recriar` |
+| OpenJarvis de teste (Obsidian) | `~/jardes-stack/teste-obsidian/serve.sh start\|stop [netviu]` (portas 8730/8731; não fica ligado) |
+| Jarvis do Matheus | http://localhost:8790 · `~/jardes-stack/jarvis-matheus/bin/jarvis-matheus-start.sh` / `-status.sh` / `-stop.sh` (não fica ligado por padrão) |
+| Iniciar / estado / parar | `~/jardes-stack/bin/jardes-start.sh` / `jardes-status.sh` / `jardes-stop.sh` |
+| Hardware | i5-8500, ~20 GB de RAM (WSL limitado a 10 GB), GTX 1660 SUPER com 6 GB |
+
+## 6. Histórico de etapas
+
+| Etapa | Conteúdo | Situação |
+|---|---|---|
+| 01 | Auditoria de hardware (somente leitura) | Concluída |
+| 02 | Auditoria de armazenamento e plano de ambiente | Concluída |
+| 03 | Limpeza autorizada (jogos, Kali com backup, caches) | Concluída |
+| 04 | OpenJarvis + Ollama + qwen3.5:2b local, interface original | Concluída |
+| 05 | Documentação permanente, correção de segurança (EgressGuard), voz local | Concluída; voz aprovada pelo proprietário |
+| 06 | Memória (causa comprovada e correção por configuração), indicador de relevância, EgressGuard tolerante, auditoria de recursos nativos, ADR-001 | Concluída; stack reiniciada e validada na Etapa 07 |
+| 07 | Pendências da 06 (limpeza, reinício, validação); regra permanente de limpeza; auditoria, instalação isolada e avaliação do Jarvis do Matheus (cérebro local via Ollama, voz local via OpenJarvis); comparativo dos motores; ROADMAP reordenado | Concluída e aprovada (voz testada pelo proprietário) |
+| 08 | Obsidian oficial instalado; vault fictício por empresa; conector Obsidian nativo testado; 12 testes de aprendizado automático; isolamento por executor; KG nativo × grafo visual; arquitetura de memória recomendada | Concluída; falta o teste manual do proprietário no Obsidian |
+
+| 09 | Correção da arquitetura: protótipo Vite migrado para Next.js (stack da Nooo); aplicação única com Home pública e estrutura do painel administrativo protegido; Vite proibido; regras 20–24 | Implementada e testada; **aguarda o teste manual do proprietário** |
+
+Próxima etapa: **somente após a validação manual da Etapa 09**, integração dos recursos de inteligência (ver `docs/ROADMAP.md`).

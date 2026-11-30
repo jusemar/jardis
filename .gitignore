@@ -1,0 +1,33 @@
+# Dependências e builds
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Credenciais e configuração local (NUNCA versionar)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+
+# Bancos, dados locais, vaults, modelos e logs
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+dados-locais/
+vaults/
+*.gguf
+*.safetensors
+*.onnx
+logs/
+*.log
+npm-debug.log*
+
+# Artefatos de testes
+test-results/
+playwright-report/

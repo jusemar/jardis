@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Tokens do painel administrativo, adaptados da interface original do
+ * OpenJarvis (neutros zinc, destaque ciano; claro por padrão e escuro pela
+ * preferência do sistema). Variáveis no formato do shadcn/ui.
+ */
+:root {
+  --background: #f9f9f9;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --primary: #0891b2;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #09090b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #e4e4e7;
+  --accent-foreground: #09090b;
+  --border: rgba(0, 0, 0, 0.08);
+  --ring: #0891b2;
+  --sidebar: rgba(250, 250, 250, 0.85);
+  --warning: #ca8a04;
+  --radius: 0.75rem;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0b;
+    --foreground: #ededef;
+    --card: #121214;
+    --card-foreground: #ededef;
+    --primary: #22d3ee;
+    --primary-foreground: #070b11;
+    --secondary: #18181b;
+    --secondary-foreground: #ededef;
+    --muted: #121214;
+    --muted-foreground: #8d8d93;
+    --accent: #18181b;
+    --accent-foreground: #ededef;
+    --border: rgba(255, 255, 255, 0.09);
+    --ring: #22d3ee;
+    --sidebar: rgba(12, 12, 14, 0.72);
+    --warning: #f5a524;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-warning: var(--warning);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}

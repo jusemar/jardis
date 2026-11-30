@@ -10,11 +10,23 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { MARCA } from "@/constants/marca";
+import { BotaoSair } from "@/features/autenticacao/components/botao-sair";
 import { cn } from "@/lib/utils";
 
 import { MODULOS_ADMIN } from "../constants/navegacao";
 
-export function BarraLateral() {
+const ROTULO_PAPEL = {
+  proprietario: "Proprietário",
+  usuario_autorizado: "Usuário autorizado",
+} as const;
+
+export function BarraLateral({
+  usuario,
+  totalContextos,
+}: {
+  usuario: { nome: string; papel: keyof typeof ROTULO_PAPEL };
+  totalContextos: number;
+}) {
   const caminho = usePathname();
   const [aberta, setAberta] = useState(false);
 
@@ -90,8 +102,14 @@ export function BarraLateral() {
           })}
         </nav>
 
-        <div className="text-muted-foreground border-t px-4 py-3 text-xs">
-          Autenticação: <span className="text-warning">pendente</span>
+        <div className="text-muted-foreground space-y-2 border-t px-4 py-3 text-xs">
+          <p>
+            <span className="text-foreground block truncate text-sm">
+              {usuario.nome}
+            </span>
+            {ROTULO_PAPEL[usuario.papel]} · {totalContextos} contexto(s)
+          </p>
+          <BotaoSair />
         </div>
       </aside>
     </>

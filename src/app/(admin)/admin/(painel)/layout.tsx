@@ -1,30 +1,42 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { AvisoPreviewLocal } from "@/features/administracao/components/aviso-preview-local";
 import { BarraLateral } from "@/features/administracao/components/barra-lateral";
-import { avaliarAcessoAdmin } from "@/features/administracao/lib/acesso-admin";
+import { registrarAuditoria } from "@/features/auditoria/lib/registrar-auditoria";
+import { obterAcesso } from "@/features/autenticacao/queries/obter-acesso";
+import { ProvedorReactQuery } from "@/providers/react-query";
 
 // A verificação de acesso precisa rodar em TODA requisição: nada aqui é pré-renderizado.
 export const dynamic = "force-dynamic";
 
-// Layout PROTEGIDO do painel: toda tela abaixo dele passa pela verificação
-// de acesso no servidor. Sem acesso → /admin/entrar.
+// Layout PROTEGIDO do painel: sessão do Better Auth validada no servidor
+// + perfil ativo na plataforma. Sem isso → /admin/entrar.
 export default async function LayoutPainel({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const acesso = avaliarAcessoAdmin((await headers()).get("host"));
-  if (!acesso.permitido) redirect(`/admin/entrar?motivo=${acesso.motivo}`);
+  const acesso = await obterAcesso();
+  if (!acesso.permitido) {
+    if (acesso.motivo === "sem_permissao") {
+      await registrarAuditoria({
+        usuarioId: null,
+        contextoId: null,
+        acao: "painel.acesso_negado",
+        resultado: "negado",
+      });
+    }
+    redirect(`/admin/entrar?motivo=${acesso.motivo}`);
+  }
 
   return (
-    <div className="flex min-h-dvh">
-      <BarraLateral />
-      <main className="flex min-w-0 flex-1 flex-col">
-        {acesso.modo === "preview-local" && <AvisoPreviewLocal />}
-        {children}
-      </main>
-    </div>
+    <ProvedorReactQuery>
+      <div className="flex min-h-dvh">
+        <BarraLateral
+          usuario={{ nome: acesso.usuario.nome, papel: acesso.papel }}
+          totalContextos={acesso.contextos.length}
+        />
+        <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+      </div>
+    </ProvedorReactQuery>
   );
 }

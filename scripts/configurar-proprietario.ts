@@ -14,6 +14,10 @@ import {
   user,
   vinculosContexto,
 } from "@/db/schema";
+import {
+  SENHA_MAXIMA,
+  SENHA_MINIMA,
+} from "@/features/autenticacao/constants/senha";
 import { criarAuth } from "@/features/autenticacao/lib/criar-auth";
 
 import { alvoDosArgumentos, bancoAdmin } from "./lib-banco-admin";
@@ -23,8 +27,11 @@ const esquema = z.object({
   nome: z.string().trim().min(2, "Nome muito curto.").max(100),
   senha: z
     .string()
-    .min(12, "A senha precisa de pelo menos 12 caracteres.")
-    .max(128),
+    .min(
+      SENHA_MINIMA,
+      `A senha precisa de pelo menos ${SENHA_MINIMA} caracteres.`,
+    )
+    .max(SENHA_MAXIMA),
 });
 
 /** Lê uma linha; com `oculta`, não ecoa o que é digitado (terminal interativo). */
@@ -60,7 +67,10 @@ async function lerEntradas() {
   }
   const email = await perguntar("E-mail do proprietário: ");
   const nome = await perguntar("Nome: ");
-  const senha = await perguntar("Senha (mín. 12 caracteres): ", true);
+  const senha = await perguntar(
+    `Senha (mín. ${SENHA_MINIMA} caracteres): `,
+    true,
+  );
   const confirmacao = await perguntar("Repita a senha: ", true);
   return { email, nome, senha, confirmacao };
 }
@@ -110,15 +120,13 @@ async function main() {
       const todos = await tx
         .select({ id: contextos.id, slug: contextos.slug })
         .from(contextos);
-      await tx
-        .insert(vinculosContexto)
-        .values(
-          todos.map((c) => ({
-            usuarioId: novo.id,
-            contextoId: c.id,
-            papel: "administrador" as const,
-          })),
-        );
+      await tx.insert(vinculosContexto).values(
+        todos.map((c) => ({
+          usuarioId: novo.id,
+          contextoId: c.id,
+          papel: "administrador" as const,
+        })),
+      );
       await tx
         .update(contextos)
         .set({ donoUsuarioId: novo.id })

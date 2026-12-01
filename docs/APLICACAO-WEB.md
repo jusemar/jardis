@@ -85,9 +85,9 @@
 
 ## 5. Autenticação e autorização
 
-- Better Auth, e-mail e senha, **sem cadastro público** (`disableSignUp`), senha ≥ 12, 5 tentativas/min no login, sessão de 12 h,
+- Better Auth, e-mail e senha, **sem cadastro público** (`disableSignUp`), senha ≥ 8, 5 tentativas/min no login, sessão de 12 h,
   cookie `jardis.session_token` (HttpOnly), entradas auditadas.
-- **Conta do proprietário:** `npm run proprietario:configurar` (pede e-mail, nome e senha sem eco; recusa se já houver
+- **Conta do proprietário:** `npm run proprietario:configurar` (pede e-mail, nome e senha sem eco, mínimo de 8 caracteres; recusa se já houver
   proprietário; vincula o proprietário a todos os contextos). Não há senha padrão.
 - Camadas: middleware (cookie + origem) → layout (`obterAcesso()`: sessão + perfil ativo) → cada ação/rota (`exigirContexto(slug,
   permissão)`: vínculo + permissão) → PostgreSQL (RLS).

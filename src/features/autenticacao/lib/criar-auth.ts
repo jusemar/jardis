@@ -12,6 +12,8 @@ import {
   verification,
 } from "@/db/schema";
 
+import { SENHA_MAXIMA, SENHA_MINIMA } from "../constants/senha";
+
 export const PREFIXO_COOKIE = "jardis";
 
 function obrigatoria(nome: string) {
@@ -38,8 +40,8 @@ export function criarAuth(db: BancoJardis) {
       enabled: true,
       // Ninguém se cadastra sozinho: contas são criadas pelo procedimento do proprietário.
       disableSignUp: true,
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: SENHA_MINIMA,
+      maxPasswordLength: SENHA_MAXIMA,
     },
     session: { expiresIn: 60 * 60 * 12, updateAge: 60 * 60 },
     rateLimit: {

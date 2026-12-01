@@ -194,7 +194,7 @@ só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`,
 | Navegador nunca fala com motor, voz ou banco (só com o servidor Next.js) | ✅ por construção (URLs só no servidor, `cors_origins = []`) |
 | Prompt com **só** o contexto ativo e **só** o histórico da conversa atual | ✅ por código (`montarPromptSistema`, `enviarMensagem`) |
 | Sessão validada no servidor (layout, ações, rotas) + cookie HttpOnly | ✅ testado (sessão encerrada e cookie forjado negados) |
-| Sem cadastro público; senha ≥ 12; 5 tentativas/min no login | ✅ testado (sign-up 400; 429 após 5 erros) |
+| Sem cadastro público; senha ≥ 8 (era 12 até 2026-12-01, alterado a pedido do proprietário); 5 tentativas/min no login | ✅ testado (sign-up 400; 429 após 5 erros) |
 | Origem estrangeira em escrita (`/api/*`) recusada (CSRF/login CSRF) | ✅ testado (403). O Better Auth sozinho aceitava o login de outra origem sem cookie |
 | RLS: conversas só do próprio usuário, no contexto ativo, com vínculo ativo; papel da aplicação sem BYPASSRLS | ✅ 14 testes |
 | Auditoria só de inserção, sem conteúdo de mensagem | ✅ testado (0 ocorrências de conteúdo) |

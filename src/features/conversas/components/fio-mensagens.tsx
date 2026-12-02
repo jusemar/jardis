@@ -19,10 +19,12 @@ export function FioMensagens({
   aoOuvir: (id: string) => void;
 }) {
   const fim = useRef<HTMLDivElement>(null);
-  useEffect(
-    () => fim.current?.scrollIntoView({ block: "end" }),
-    [mensagens.length, pendente],
-  );
+  // Corpo com chaves de propósito: nos navegadores atuais (Chrome/Edge 158+) scrollIntoView()
+  // devolve uma Promise, e um efeito que devolve algo que não é função derruba o React
+  // ("TypeError: ... is not a function" ao rodar a limpeza do efeito).
+  useEffect(() => {
+    fim.current?.scrollIntoView({ block: "end" });
+  }, [mensagens.length, pendente]);
 
   if (!mensagens.length && !pendente) {
     return (

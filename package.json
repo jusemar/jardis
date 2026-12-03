@@ -17,6 +17,7 @@
     "db:migrar": "tsx scripts/db-migrar.ts desenvolvimento",
     "db:migrar:testes": "tsx scripts/db-migrar.ts testes",
     "db:semear": "NODE_OPTIONS=--conditions=react-server tsx scripts/semear-contextos.ts",
+    "conhecimento": "NODE_OPTIONS=--conditions=react-server tsx scripts/conhecimento.ts",
     "proprietario:configurar": "NODE_OPTIONS=--conditions=react-server tsx scripts/configurar-proprietario.ts",
     "testes:integracao": "NODE_OPTIONS=--conditions=react-server tsx --test --test-concurrency=1 testes/integracao/*.testes.ts",
     "testes:unidade": "tsx --tsconfig tsconfig.testes.json --test testes/unidade/*.testes.ts"

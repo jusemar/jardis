@@ -104,17 +104,32 @@
 - Limites: 4.000 caracteres por mensagem, 1 pedido por vez e 20 por minuto por usuário, 120 s de tempo-limite, interrupção.
 - Erros (indisponível, tempo esgotado, interrompido, resposta inválida) viram mensagem clara, **gravada no histórico** e auditada.
 
-## 7. Voz
+## 7. Voz (comunicação progressiva — correção de desempenho da Etapa 10)
 
 ```
-Navegador (MediaRecorder Opus) → Server Action transcreverAudio → executor /v1/speech/transcribe (Faster-Whisper small, GPU, pt)
- → filtro de alucinações (Matheus) → enviarMensagem(origem "voz") → motor → resposta gravada
- → <audio> /api/voz/mensagens/{id} → executor /v1/speech/synthesize (Kokoro pf_dora, CPU)
+Microfone (VAD no navegador: calibra o ruído, detecta início e fim da fala; silêncio não é enviado)
+ → Server Action transcreverAudio → executor /v1/speech/transcribe (Faster-Whisper small, GPU, pt,
+   hotwords "Jardis" + Silero VAD nativos) → POST /api/conversas/fluxo (NDJSON)
+ → motor em fluxo (stream nativo do OpenJarvis com o agente simple) → texto em tempo real
+ → SegmentadorFala (1º segmento curto, depois frases) → Kokoro pf_dora por segmento, em ordem
+ → navegador toca o 1º segmento (Web Audio) enquanto os seguintes são sintetizados
 ```
 
-Estados exibidos: **Disponível, Escutando** (com medidor de nível), **Processando** (Transcrevendo / Pensando), **Respondendo**,
-**Interrompido**, **Erro**. Interrupção: botão ■, tecla Esc ou começar a falar (barge-in). Espaço segurado fora do campo = falar.
-Aviso falado "Um instante." se a resposta de voz passar de 1,5 s.
+- **Causa da demora de 36,6 s (comprovada por partes):** carregamento do Kokoro e do Whisper no 1º uso (~10–20 s),
+  síntese da resposta INTEIRA antes de tocar (≈ 0,56 s por segundo de áudio; 317 caracteres ≈ 9–15 s) e o aviso
+  "Um instante" disputando a mesma fila de síntese. O modelo não era o gargalo (1º token em ~0,2 s).
+- **Correções:** aquecimento da voz e do modelo ao subir o executor e enquanto a seção está aberta; resposta em fluxo e
+  fala por segmentos; aviso "Um instante" removido; respostas faladas curtas (prompt + `max_tokens` 260); dica "Jardis"
+  na transcrição (12/12 acertos × 3/12 sem); VAD com fim automático (0,8 s de silêncio) e descarte do silêncio.
+- **Reprodução automática:** o `AudioContext` é criado/retomado no gesto do usuário (clique no microfone, Enter, "Ouvir"),
+  como exigem Chrome e Edge. Validado no Chrome 158 e no Edge 158 do Windows.
+- **Estados:** Disponível, Escutando ("Pode falar" / "Ouvindo sua fala"), Processando (Transcrevendo / Pensando /
+  Preparando a voz), Respondendo, Interrompido, Erro. Silêncio volta a "Disponível · Nenhuma fala detectada" (sem erro).
+- **Interrupção:** ■, Esc ou começar a falar (barge-in) param o áudio na hora, cancelam a geração e os segmentos pendentes.
+  O segmento que o Kokoro já estiver sintetizando termina no servidor (não é interrompível), mas não é tocado.
+- **Texto:** a resposta também aparece em tempo real; mensagens de texto só falam com "Ouvir respostas de texto" ligado
+  ou pelo botão "Ouvir" (também em conversas antigas, por segmentos).
+- **Markdown seguro** (`react-markdown`, sem HTML, sem imagens, links só http/https em nova aba).
 
 ## 8. Recursos do Jarvis do Matheus incorporados (MIT, atribuídos no código)
 
@@ -122,8 +137,8 @@ Aviso falado "Um instante." se a resposta de voz passar de 1,5 s.
 |---|---|
 | Estados visuais (ouvindo, entendendo, trabalhando, falando) | `IndicadorEstado` com os 6 estados exigidos |
 | Interrupção imediata da fala e barge-in | `useVoz.pararFala`, botão/Esc, gravar interrompe a fala |
-| Aviso rápido de processamento | `/api/voz/aviso` ("Um instante.", sintetizado uma vez) |
-| Push-to-talk com espaço | atalho na seção Conversas (além do clique no microfone, que funciona no celular) |
+| Aviso rápido de processamento | **Removido** na correção de voz da Etapa 10: disputava a síntese com a resposta e mascarava a latência |
+| Push-to-talk com espaço | atalho na seção Conversas (segurar = modo manual; o clique no microfone usa detecção automática do fim da fala) |
 | Filtro de alucinações do Whisper | `filtrarTranscricao` (adaptado de `transcrever`) |
 | Limpeza de texto para fala | `limparParaFala` (adaptado de `limpar_para_fala`) |
 | **Não incorporados** | Servidor Python, Claude Code em `bypassPermissions`, trava por lista negra, ElevenLabs, Zernio, atalhos de mercado/redes, esfera (Home é outra etapa) |

@@ -349,3 +349,28 @@ dependente de um provedor de dados autorizado pela empresa atendida; persona de 
 Consumo medido (tudo do Jardis ligado, modelo e Whisper carregados): executor ~1,8 GB de RSS, `llama-server` ~1,1 GB,
 Next.js ~0,16 GB, PostgreSQL ~40 MB; VRAM total 4,98 de 6 GB (inclui o Windows); RAM do WSL disponível ~3,7 GB de 9,7 GB
 (com os outros projetos ativos). Disco: código 4,2 MB, `node_modules` 840 MB, `.next` 414 MB, banco ~74 MB, executor 0,3 MB.
+
+## 14. Etapa 10: correção e otimização da voz (2026-12-02)
+
+Causa da demora de 36,6 s (comprovada por partes, dados fictícios): Kokoro e Whisper carregados no 1º uso (~10–20 s),
+resposta inteira sintetizada antes de tocar (Kokoro na CPU ≈ 0,56 s por segundo de áudio) e o aviso "Um instante"
+disputando a mesma fila de síntese. Modelo: 1º token em 0,2–0,5 s (não era o gargalo).
+
+| Medida (navegador real) | Antes | Depois |
+|---|---|---|
+| Voz, resposta curta: fim da fala → áudio | 3,1–3,4 s (8,6 s a frio) | 3,8 / 3,9 / 5,1 s (mín/mediana/máx), já aquecido |
+| Voz, resposta média/longa | 10,8–17,3 s | 4,3–5,1 s (medianas 4,3–4,9 s) |
+| Voz no Chrome 158 / Edge 158 do Windows (pergunta média) | — | 5,4–6,1 s / 5,3–6,0 s |
+| "Ouvir" resposta longa: clique → áudio | 8,3–10,4 s | 2,6–4,5 s (Windows: 3,0–3,9 s) |
+| Texto: primeiro trecho visível | só ao final | 0,2–1,7 s |
+| OpenJarvis original, mesmo fluxo (referência) | curta 4,9 s · média 32–55 s · longa 137–191 s | — |
+
+- Sob carga alta da CPU (outros processos: editor, outra sessão, servidores de outros projetos) os tempos sobem
+  (rodada com carga ~5 em 6 núcleos: medianas 5,2–9,3 s), porque o Kokoro roda na CPU.
+- Consumo (tudo ligado, modelo e voz carregados): VRAM 4,88 de 6 GB; executor ~1,8–2,1 GB de RAM, ~2,4 núcleos durante
+  síntese; llama-server ~2,2 GB; Next.js ~0,2 GB; RAM do WSL disponível ~2,3 GB.
+- Reconhecimento do nome com `hotwords` nativo: 12/12 (sem dica: 3/12), sem trocar "jardim" legítimo.
+- Idioma: 0/100 respostas com outros alfabetos antes e 0/100 depois (problema real, mas raro); respostas suspeitas são
+  marcadas (`idiomaSuspeito`) e os caracteres são removidos só da fala.
+- Qualidade sonora da fala segmentada: **depende do teste manual do proprietário**.
+

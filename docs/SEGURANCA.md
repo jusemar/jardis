@@ -211,3 +211,11 @@ só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`,
 - O limite de pedidos e a interrupção ficam em memória do processo (uma instância local). Em produção, mover para o banco/fila.
 - Abortar a espera não para a geração já iniciada no Ollama (a GPU termina o pedido).
 - Os logs do executor (`~/jardes-stack/logs/jardis-executor.log`) registram rotas e tempos, não o conteúdo.
+
+## 3.6 Voz progressiva e formatação (correção da Etapa 10)
+
+- `/api/conversas/fluxo` e `/api/voz/mensagens/[id]` passam pelas mesmas regras de `iniciarTurno`/`exigirContexto`
+  (sessão, vínculo, permissão, limites, RLS); colaborador da Nooo pedindo a Netviu → recusado (testado).
+- Markdown das respostas: `react-markdown` com `skipHtml` (HTML vira texto), imagens bloqueadas (sem carregamento remoto),
+  links só `http(s)` com `rel="noopener noreferrer nofollow"`. Testado contra `<img onerror>`, `<script>` e `javascript:`.
+- O áudio continua 100% local (Whisper e Kokoro no executor). Nenhuma API externa de voz.

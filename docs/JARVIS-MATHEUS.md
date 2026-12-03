@@ -272,3 +272,7 @@ aplicação do Jardis. Estados visuais, interrupção imediata e barge-in, aviso
 alucinações do Whisper e limpeza de texto para fala. Detalhes: `APLICACAO-WEB.md` §8. A instalação original em
 `~/jardes-stack/jarvis-matheus/` foi preservada sem alterações (branch `jardis-local` em `365de29`).
 
+## 13. Ajuste na correção de voz da Etapa 10
+
+O aviso falado "Um instante" foi **removido** do Jardis: disputava a fila de síntese do Kokoro com a resposta (parte
+da demora de 36,6 s) e o proprietário pediu para não mascarar a latência. Os demais recursos incorporados continuam.

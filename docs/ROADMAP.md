@@ -48,7 +48,8 @@
 - [x] Etapa 07: Jarvis do Matheus testado manualmente pelo proprietário: comunicação por voz **funcionou** (aprovado na abertura da Etapa 08).
 - [ ] Etapa 08: abrir o vault no Obsidian, ver o grafo e fazer uma correção manual (instruções em `OBSIDIAN.md` §11).
 - [x] Etapa 09: Home e painel testados e aprovados pelo proprietário.
-- [ ] Etapa 10: configurar a conta (`npm run proprietario:configurar`), entrar em http://localhost:5720/admin e conversar por texto e voz (microfone real).
+- [x] Etapa 10: login, texto, continuidade, histórico e isolamento aprovados pelo proprietário.
+- [ ] Etapa 10 (correção de voz, 2026-12-02): validar a fala progressiva, a detecção automática do fim da fala e a qualidade sonora.
 
 ## Próximas fases em detalhe (dependem de autorização)
 

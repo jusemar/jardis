@@ -4,6 +4,14 @@
 > **Direção preferencial em validação:** Proposta C, ver [ADR-001](adr/ADR-001-proposta-c-arquitetura-hibrida.md).
 > Itens marcados como *planejado* ainda não existem.
 
+## 0. Prioridade estratégica e ecossistema (Etapa 11)
+
+- **Prioridade permanente:** 1º compras e operação comercial (fornecedores, cotações, negociação, compras autorizadas,
+  catálogo da Nooo); 2º marketing da Netviu. Toda decisão de arquitetura serve primeiro a essa ordem (`AGENTS.md` §1.1).
+- **Ecossistema integrado:** Nooo, Netviu, Vincis, Jaaa, futuras empresas e o contexto pessoal são **contextos** separados
+  para organização, rastreabilidade e permissões. O proprietário usa uma **conversa Geral** que atravessa os contextos
+  autorizados, sem trocar de empresa; a separação nunca limita a inteligência nem as tarefas autorizadas (§10).
+
 ## 1. Princípios
 
 1. **Modular e substituível.** Cada camada (interface, API, orquestração, modelos, memória, filas)

@@ -4,6 +4,18 @@
 > **Metodologia permanente:** uma nova sessão de desenvolvimento para cada grande etapa, com a documentação
 > deste diretório atualizada ao final, para preservar o contexto e economizar tokens.
 
+## Prioridade estratégica permanente (Etapa 11)
+
+**Nossa prioridade é fazer o Jardis trabalhar efetivamente para o proprietário.** Ordem obrigatória (ver `AGENTS.md` §1.1):
+
+1. **Compras e operação comercial** (Nooo primeiro): fornecedores (aprender, pesquisar, descobrir, cadastrar), cotações,
+   comparação de preços e condições, negociação, acompanhamento, apoio à decisão, compras autorizadas e atualização de
+   preços/disponibilidade/informações nos catálogos — inclusive de produtos sem intenção imediata de compra.
+2. **Marketing** (Netviu, para Nooo, Vincis e ela mesma): pesquisa de mercado, campanhas, conteúdo, divulgação, redes sociais
+   e análise de resultados. Urgente, mas iniciado **depois** da primeira prioridade.
+
+Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, administração avançada) não podem desviar essa ordem.
+
 ## Etapas preparatórias (concluídas)
 
 | Etapa | Entregas | Data |

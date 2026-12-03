@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09 e 10. Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11. Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -14,6 +14,31 @@
 - **Não renomeie diretórios existentes** só por causa do nome: `~/jardes-stack/` e os scripts
   `jardes-*.sh` mantêm o nome antigo de propósito, porque configurações e caminhos dependem dele.
   O nome novo vale para código, documentação e interface novos.
+
+## 1.1 Prioridade estratégica permanente (Etapa 11, determinação do proprietário)
+
+**O Jardis existe para trabalhar efetivamente para o proprietário.** Nenhuma funcionalidade secundária pode desviar o
+desenvolvimento desta ordem:
+
+1. **Primeira prioridade — compras e operação comercial (inicialmente na Nooo):** aprender sobre fornecedores; pesquisar e
+   descobrir novos fornecedores; cadastrá-los automaticamente; realizar cotações; comparar preços e condições; negociar;
+   acompanhar solicitações e respostas; auxiliar decisões de compra; comprar mediante as autorizações necessárias; atualizar
+   preços, disponibilidade e informações dos produtos nos catálogos (inclusive sem intenção imediata de compra).
+2. **Segunda prioridade — marketing (da Netviu, para Nooo, Vincis e ela mesma):** pesquisa de mercado, campanhas, conteúdo,
+   divulgação, gestão e acompanhamento, redes sociais e análise de resultados. É urgente, mas começa **depois** da primeira.
+
+## 1.2 Ecossistema empresarial integrado (Etapa 11)
+
+- O proprietário administra um ecossistema de empresas e projetos interligados: **Nooo**, **Netviu**, **Vincis**, **Jaaa**,
+  futuras empresas e o seu **contexto pessoal**. A Netviu presta marketing, desenvolvimento e tecnologia às demais; o Jaaa
+  conecta clientes e atendimentos vindos dos sites do ecossistema; a Nooo tem fornecedores, produtos, compras e catálogo próprios.
+- **A separação por empresa existe para organização, rastreabilidade e controle de permissões — não para limitar a
+  inteligência nem as tarefas autorizadas pelo proprietário.**
+- O proprietário conversa com o Jardis num **único chat ("Geral")**, por texto ou voz, sem selecionar empresa. O Jardis
+  identifica as empresas envolvidas e pede esclarecimento quando a ambiguidade for relevante.
+- A autorização transversal é **explícita** (`perfis_plataforma.acesso_transversal`), validada no servidor e no RLS.
+  Futuros usuários terão acesso restrito às empresas e funções autorizadas. **Um agente nunca recebe mais permissões que o
+  usuário responsável.**
 
 ## 2. O que é o Jardis
 
@@ -33,6 +58,7 @@ Empresas iniciais, além de um **ambiente pessoal** independente. Novas empresas
 | **Nooo** | E-commerce: produtos, catálogo, fornecedores, cotações, compras, negociações, preços, disponibilidade, vendas |
 | **Netviu** | Tecnologia, desenvolvimento e serviços. **O departamento de marketing é da Netviu**, que presta o serviço à Nooo, à Vincis e a si mesma |
 | **Vincis** | Contabilidade e consultoria empresarial |
+| **Jaaa** | Conecta clientes e atendimentos originados nos sites do ecossistema (contexto fictício no Jardis desde a Etapa 11; o projeto `~/jaa` não é tocado) |
 
 **Delegação:**
 - Nooo e Vincis **contratam ou autorizam** a Netviu.

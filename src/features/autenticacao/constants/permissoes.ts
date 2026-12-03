@@ -8,6 +8,10 @@ export const PERMISSOES = [
   "usuarios:gerenciar",
   "auditoria:ver",
   "motores:configurar",
+  // Etapa 11: conhecimento e conversa integrada.
+  "conhecimento:ler",
+  "conhecimento:registrar",
+  "conversas:geral",
 ] as const;
 export type Permissao = (typeof PERMISSOES)[number];
 
@@ -32,6 +36,13 @@ export const PERMISSOES_CONTEXTO: Record<PapelContexto, readonly Permissao[]> =
       "conversas:usar",
       "conversas:historico",
       "usuarios:gerenciar",
+      "conhecimento:ler",
+      "conhecimento:registrar",
     ],
-    colaborador: ["conversas:usar", "conversas:historico"],
+    colaborador: [
+      "conversas:usar",
+      "conversas:historico",
+      "conhecimento:ler",
+      "conhecimento:registrar",
+    ],
   };

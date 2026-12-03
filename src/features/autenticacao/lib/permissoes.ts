@@ -22,16 +22,24 @@ export function permissoesEfetivas(
   } else {
     efetivas.delete("conversas:usar");
     efetivas.delete("conversas:historico");
+    efetivas.delete("conhecimento:ler");
+    efetivas.delete("conhecimento:registrar");
   }
   return efetivas;
 }
 
-/** Capacidades que um AGENTE pode pedir nesta etapa. */
-export const CAPACIDADES_AGENTE = ["conversar"] as const;
+/** Capacidades que um AGENTE pode pedir. */
+export const CAPACIDADES_AGENTE = [
+  "conversar",
+  "consultar_conhecimento",
+  "propor_conhecimento",
+] as const;
 export type CapacidadeAgente = (typeof CAPACIDADES_AGENTE)[number];
 
 const PERMISSAO_EXIGIDA: Record<CapacidadeAgente, Permissao> = {
   conversar: "conversas:usar",
+  consultar_conhecimento: "conhecimento:ler",
+  propor_conhecimento: "conhecimento:registrar",
 };
 
 /**

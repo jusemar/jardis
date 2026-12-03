@@ -25,6 +25,8 @@ export type Acesso =
       permitido: true;
       usuario: { id: string; nome: string; email: string };
       papel: PapelPlataforma;
+      /** Autorização transversal explícita (conversa Geral). */
+      acessoTransversal: boolean;
       contextos: ContextoAutorizado[];
     };
 
@@ -78,6 +80,7 @@ export const obterAcesso = cache(async (): Promise<Acesso> => {
       email: sessao.user.email,
     },
     papel: dados.perfil.papel,
+    acessoTransversal: dados.perfil.acessoTransversal,
     contextos: dados.vinculos,
   };
 });

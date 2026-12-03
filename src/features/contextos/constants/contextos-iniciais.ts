@@ -24,4 +24,11 @@ export const CONTEXTOS_INICIAIS = [
     tipo: "empresa",
     descricao: "Contabilidade e consultoria (demonstração).",
   },
+  {
+    slug: "jaaa",
+    nome: "Jaaa",
+    tipo: "empresa",
+    descricao:
+      "Conexão de clientes e atendimentos do ecossistema (demonstração).",
+  },
 ] as const;

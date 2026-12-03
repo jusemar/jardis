@@ -14,6 +14,11 @@ export type TransacaoJardis = Parameters<
 export type EscopoBanco = {
   usuarioId: string | null;
   contextoId: string | null;
+  /**
+   * "geral" = conversa integrada (contexto nulo): o RLS libera os contextos com vínculo ativo SÓ se o
+   * banco confirmar a autorização transversal explícita do usuário (Etapa 11). Padrão: "contexto".
+   */
+  modo?: "contexto" | "geral";
 };
 
 export function criarBanco(url: string): { db: BancoJardis; pool: Pool } {
@@ -57,7 +62,8 @@ export async function comEscopo<T>(
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.usuario_id', ${escopo.usuarioId ?? ""}, true),
-                 set_config('app.contexto_id', ${escopo.contextoId ?? ""}, true)`,
+                 set_config('app.contexto_id', ${escopo.contextoId ?? ""}, true),
+                 set_config('app.modo', ${escopo.modo ?? "contexto"}, true)`,
     );
     return fn(tx);
   });

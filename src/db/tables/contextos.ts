@@ -52,6 +52,11 @@ export const perfisPlataforma = pgTable("perfis_plataforma", {
     .references(() => user.id, { onDelete: "cascade" }),
   papel: papelPlataforma("papel").notNull(),
   ativo: boolean("ativo").notNull().default(true),
+  /**
+   * Autorização transversal EXPLÍCITA (Etapa 11): permite a conversa Geral, que consulta e registra
+   * conhecimento em todos os contextos com vínculo ativo. Conferida também pelo RLS.
+   */
+  acessoTransversal: boolean("acesso_transversal").notNull().default(false),
   criadoEm: timestamp("criado_em", { withTimezone: true })
     .notNull()
     .defaultNow(),

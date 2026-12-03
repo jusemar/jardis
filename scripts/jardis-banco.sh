@@ -48,6 +48,11 @@ REVOKE ALL ON DATABASE jardis_desenvolvimento FROM PUBLIC;
 REVOKE ALL ON DATABASE jardis_testes FROM PUBLIC;
 GRANT CONNECT ON DATABASE jardis_desenvolvimento TO jardis_app;
 GRANT CONNECT ON DATABASE jardis_testes TO jardis_app;
+-- Etapa 11: pgvector (não é extensão "confiável": só o superusuário cria).
+\c jardis_desenvolvimento
+CREATE EXTENSION IF NOT EXISTS vector;
+\c jardis_testes
+CREATE EXTENSION IF NOT EXISTS vector;
 SQL
   ok "Papéis jardis_migracao/jardis_app e bancos jardis_desenvolvimento/jardis_testes conferidos"
 }

@@ -1,5 +1,5 @@
 // Conversas e mensagens: histórico persistido no PostgreSQL (fonte canônica).
-// Cada linha carrega o contexto; o RLS impede leitura fora do contexto ativo.
+// Cada linha carrega o contexto (ou nulo = Geral); o RLS impede leitura fora do escopo ativo.
 import { relations } from "drizzle-orm";
 import {
   index,
@@ -29,9 +29,10 @@ export const conversas = pgTable(
   "conversas",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    contextoId: uuid("contexto_id")
-      .notNull()
-      .references(() => contextos.id, { onDelete: "cascade" }),
+    /** Nulo = conversa Geral (integrada): atravessa os contextos autorizados do usuário (Etapa 11). */
+    contextoId: uuid("contexto_id").references(() => contextos.id, {
+      onDelete: "cascade",
+    }),
     usuarioId: text("usuario_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
@@ -59,9 +60,10 @@ export const mensagens = pgTable(
     conversaId: uuid("conversa_id")
       .notNull()
       .references(() => conversas.id, { onDelete: "cascade" }),
-    contextoId: uuid("contexto_id")
-      .notNull()
-      .references(() => contextos.id, { onDelete: "cascade" }),
+    /** Nulo nas mensagens da conversa Geral (os contextos envolvidos ficam em metadados). */
+    contextoId: uuid("contexto_id").references(() => contextos.id, {
+      onDelete: "cascade",
+    }),
     papel: papelMensagem("papel").notNull(),
     conteudo: text("conteudo").notNull(),
     origem: origemMensagem("origem").notNull().default("texto"),

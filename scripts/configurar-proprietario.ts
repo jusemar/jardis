@@ -116,7 +116,11 @@ async function main() {
     await db.transaction(async (tx) => {
       await tx
         .insert(perfisPlataforma)
-        .values({ usuarioId: novo.id, papel: "proprietario" });
+        .values({
+          usuarioId: novo.id,
+          papel: "proprietario",
+          acessoTransversal: true, // conversa Geral: autorização transversal explícita
+        });
       const todos = await tx
         .select({ id: contextos.id, slug: contextos.slug })
         .from(contextos);

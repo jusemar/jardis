@@ -5,10 +5,18 @@ export type MensagemMotor = {
   conteudo: string;
 };
 
+export type OpcoesGeracao = {
+  /** Menor = respostas mais estáveis (idioma, foco). */
+  temperatura?: number;
+  /** Limite de segurança do tamanho da resposta. */
+  maxTokens?: number;
+};
+
 export type PedidoConversa = {
   mensagens: MensagemMotor[];
   /** Cancela a espera (interrupção pelo usuário ou tempo-limite). */
   sinal: AbortSignal;
+  opcoes?: OpcoesGeracao;
 };
 
 export type RespostaConversa = {
@@ -38,4 +46,8 @@ export interface MotorInteligencia {
   capacidades: readonly "conversar"[];
   verificarSaude(): Promise<EstadoMotor>;
   conversar(pedido: PedidoConversa): Promise<RespostaConversa>;
+  /** Mesma conversa, mas devolvendo o texto aos poucos (token a token). */
+  conversarEmFluxo(pedido: PedidoConversa): AsyncGenerator<string>;
+  /** Deixa o modelo carregado (evita a espera do carregamento a frio). */
+  aquecer(): Promise<void>;
 }

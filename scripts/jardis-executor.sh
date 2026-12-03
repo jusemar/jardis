@@ -21,6 +21,25 @@ subir() {
   for _ in $(seq 1 120); do saudavel && break; sleep 1; done
   saudavel || { erro "Executor não respondeu em 120 s (log: $JARDIS_EXEC_LOG)"; exit 1; }
   ok "Executor OpenJarvis do Jardis pronto ($URL)"
+  aquecer
+}
+
+# Carrega Kokoro, Whisper e o modelo AGORA, e não no primeiro uso (medido na Etapa 10: o 1º uso
+# a frio custava ~20 s de voz). Usa só textos neutros e um áudio de silêncio gerado na hora.
+aquecer() {
+  local t0=$SECONDS wav
+  wav=$(mktemp --suffix=.wav)
+  python3 - "$wav" <<'PY'
+import struct, sys, wave
+w = wave.open(sys.argv[1], "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+w.writeframes(struct.pack("<h", 0) * 8000); w.close()
+PY
+  curl -fs -m 120 -o /dev/null -X POST "$URL/v1/speech/synthesize" -H 'Content-Type: application/json' -d '{"text":"Olá."}' || aviso "aquecimento da síntese falhou"
+  curl -fs -m 120 -o /dev/null -F "file=@$wav" -F language=pt "$URL/v1/speech/transcribe" || aviso "aquecimento da transcrição falhou"
+  curl -fs -m 120 -o /dev/null "$URL/v1/chat/completions" -H 'Content-Type: application/json' \
+    -d '{"model":"qwen3.5:2b","max_tokens":1,"messages":[{"role":"user","content":"ok"}]}' || aviso "aquecimento do modelo falhou"
+  rm -f "$wav"
+  ok "Voz e modelo aquecidos ($((SECONDS - t0)) s)"
 }
 
 parar() {
@@ -36,4 +55,4 @@ parar() {
 
 estado() { if saudavel; then ok "Executor OpenJarvis: ativo ($URL)"; else aviso "Executor OpenJarvis: parado"; fi; }
 
-case "${1:-estado}" in subir) subir ;; parar) parar ;; estado) estado ;; *) erro "uso: $0 subir|parar|estado"; exit 1 ;; esac
+case "${1:-estado}" in subir) subir ;; parar) parar ;; estado) estado ;; aquecer) aquecer ;; *) erro "uso: $0 subir|parar|estado"; exit 1 ;; esac

@@ -1,0 +1,879 @@
+// Conhecimento, conversa Geral e Obsidian (Etapa 11) — SEMPRE no banco jardis_testes, dados fictícios.
+// O extrator é substituído por um falso determinístico (o modelo real é testado no e2e): aqui se
+// valida o que o CÓDIGO garante — ancoragem, resolução, histórico, conflitos, RLS, projeção e sincronização.
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+
+import { and, eq, isNull, sql } from "drizzle-orm";
+
+import { comEscopo } from "@/db/connection";
+import {
+  conflitosConhecimento,
+  contextos,
+  conversas,
+  delegacoes,
+  entidades,
+  fatos,
+  perfisPlataforma,
+  relacoes,
+} from "@/db/schema";
+import type { Permissao } from "@/features/autenticacao/constants/permissoes";
+import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
+import type { EscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
+import {
+  aprenderDaMensagem,
+  textoDoAprendizado,
+} from "@/features/conhecimento/lib/aprendizado";
+import { definirGeradorEmbeddingParaTestes } from "@/features/conhecimento/lib/embeddings";
+import { reindexarEntidades } from "@/features/conhecimento/lib/indexar";
+import { interpretarSolicitacao } from "@/features/conhecimento/lib/interpretar";
+import { recuperarConhecimento } from "@/features/conhecimento/lib/recuperar";
+import { garantirEntidade } from "@/features/conhecimento/lib/registrar";
+import {
+  AgenteSemPermissaoErro,
+  consultarComoAgente,
+} from "@/features/conhecimento/lib/servico-conhecimento";
+import { projetarPendentes } from "@/features/conhecimento/obsidian/projetar";
+import { sincronizarVault } from "@/features/conhecimento/obsidian/sincronizar";
+import type {
+  ExtratorConhecimento,
+  PropostaRegistro,
+} from "@/features/conhecimento/types/conhecimento";
+
+import { admin, app, criarUsuario, limpar } from "./apoio";
+
+// As bibliotecas usam a conexão padrão: aponta-a para o banco de TESTES (nunca o de desenvolvimento).
+process.env.DATABASE_URL = process.env.DATABASE_URL_TESTES;
+assert.ok(process.env.DATABASE_URL?.includes("/jardis_testes"));
+
+const vazia: PropostaRegistro = {
+  fornecedor: null,
+  produto: null,
+  preco_reais: null,
+  preco_anterior_reais: null,
+  pedido_minimo_unidades: null,
+  prazo_entrega_dias: null,
+  prazo_dias_uteis: null,
+  condicao_pagamento: null,
+  disponibilidade: null,
+  telefone: null,
+  email: null,
+};
+
+// Frases fictícias → o que o qwen3.5:2b devolveu nos testes manuais desta etapa (ou uma alucinação proposital).
+const M = {
+  aprender:
+    "Jardis, a Distribuidora Horizonte fornece kits de transmissão para CG 160 por R$ 85, com pedido mínimo de 20 unidades e entrega em três dias úteis.",
+  atualizar:
+    "O fornecedor Horizonte aumentou o preço do kit de R$ 85 para R$ 92. O prazo agora é de cinco dias.",
+  repetir:
+    "A Distribuidora Horizonte vende o kit de transmissão CG 160 por R$ 92.",
+  parecido:
+    "A Horizonte Autopeças vende o kit de transmissão CG 160 por R$ 88 e o telefone deles é (00) 0000-1234.",
+  ambiguo: "O pedido mínimo da Horizonte agora é 30 unidades.",
+  aurora:
+    "A Comercial Aurora vende corrente 428 por R$ 39,90, pagamento em 30 dias.",
+  alucinado: "A Comercial Aurora vende retentor por 12 reais.",
+  hipotese: "Acho que a Horizonte talvez faça desconto de 10% no kit.",
+  conflitoAnterior:
+    "A Distribuidora Horizonte baixou o preço do kit de R$ 80 para R$ 90.",
+  confirmar:
+    "O preço do kit de transmissão CG 160 na Distribuidora Horizonte é R$ 90.",
+  terceiro:
+    "A Distribuidora Horizonte informou que o pedido mínimo do kit de transmissão CG 160 é 40 unidades.",
+  credencial:
+    "A senha do portal da Distribuidora Horizonte é Xy9!abc e o pedido mínimo é 20 unidades.",
+};
+const RESPOSTAS: Record<string, PropostaRegistro[]> = {
+  [M.aprender]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      produto: "kits de transmissão para CG 160",
+      preco_reais: 85,
+      pedido_minimo_unidades: 20,
+      prazo_entrega_dias: 3,
+      prazo_dias_uteis: true,
+    },
+  ],
+  [M.atualizar]: [
+    {
+      ...vazia,
+      fornecedor: "Horizonte",
+      produto: "kit",
+      preco_reais: 92,
+      preco_anterior_reais: 85,
+      prazo_entrega_dias: 5,
+    },
+  ],
+  [M.repetir]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      produto: "kit de transmissão CG 160",
+      preco_reais: 92,
+    },
+  ],
+  [M.parecido]: [
+    {
+      ...vazia,
+      fornecedor: "A Horizonte Autopeças",
+      produto: "kit de transmissão CG 160",
+      preco_reais: 88,
+      telefone: "(00) 0000-1234",
+    },
+  ],
+  [M.ambiguo]: [
+    { ...vazia, fornecedor: "Horizonte", pedido_minimo_unidades: 30 },
+  ],
+  [M.aurora]: [
+    {
+      ...vazia,
+      fornecedor: "Comercial Aurora",
+      produto: "corrente 428",
+      preco_reais: 39.9,
+      condicao_pagamento: "30 dias",
+    },
+  ],
+  // Alucinação: fornecedor e preço que NÃO estão na mensagem.
+  [M.alucinado]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Fantasma",
+      produto: "retentor",
+      preco_reais: 50,
+    },
+  ],
+  [M.conflitoAnterior]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      produto: "kit",
+      preco_reais: 90,
+      preco_anterior_reais: 80,
+    },
+  ],
+  [M.confirmar]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      produto: "kit de transmissão CG 160",
+      preco_reais: 90,
+    },
+  ],
+  [M.terceiro]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      produto: "kit de transmissão CG 160",
+      pedido_minimo_unidades: 40,
+    },
+  ],
+  [M.credencial]: [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      pedido_minimo_unidades: 20,
+    },
+  ],
+};
+let chamadasExtrator = 0;
+const extrator: ExtratorConhecimento = {
+  id: "falso",
+  async extrair(texto) {
+    chamadasExtrator++;
+    return RESPOSTAS[texto] ?? [];
+  },
+};
+
+type Ctx = EscopoConversa["contextos"][number];
+let proprietario = "";
+let restrito = "";
+let ctxs: Ctx[] = [];
+let vault = "";
+const id = (slug: string) => ctxs.find((c) => c.slug === slug)!.id;
+
+function escopoGeral(usuarioId = proprietario): EscopoConversa {
+  const permissoes = new Set<Permissao>(
+    permissoesEfetivas("proprietario", "administrador"),
+  );
+  permissoes.add("conversas:geral");
+  return {
+    modo: "geral",
+    usuarioId,
+    papel: "proprietario",
+    contexto: null,
+    contextos: ctxs,
+    permissoes,
+  };
+}
+const geral = {
+  get banco() {
+    return {
+      usuarioId: proprietario,
+      contextoId: null,
+      modo: "geral" as const,
+    };
+  },
+};
+const aprender = (texto: string, escopo = escopoGeral()) =>
+  aprenderDaMensagem({
+    escopo,
+    texto,
+    conversaId: null,
+    extrator,
+    sinal: new AbortController().signal,
+  });
+const recuperar = (texto: string, anteriores?: string[]) =>
+  comEscopo(geral.banco, (tx) =>
+    recuperarConhecimento(tx, texto, {
+      contextos: ctxs,
+      entidadesAnteriores: anteriores,
+    }),
+  );
+
+async function limparConhecimento() {
+  await admin.db.execute(
+    sql`truncate entidades, entidade_apelidos, fatos, relacoes, conflitos_conhecimento, alteracoes_conhecimento, documentos_busca, indice_termos, notas_projetadas cascade`,
+  );
+  await admin.db.delete(delegacoes);
+}
+
+before(async () => {
+  await limparConhecimento();
+  proprietario = await criarUsuario("proprietario", [
+    { slug: "pessoal", papel: "administrador" },
+    { slug: "nooo", papel: "administrador" },
+    { slug: "netviu", papel: "administrador" },
+    { slug: "vincis", papel: "administrador" },
+    { slug: "jaaa", papel: "administrador" },
+  ]);
+  await admin.db
+    .update(perfisPlataforma)
+    .set({ acessoTransversal: true })
+    .where(eq(perfisPlataforma.usuarioId, proprietario));
+  restrito = await criarUsuario("usuario_autorizado", [
+    { slug: "netviu", papel: "colaborador" },
+  ]);
+  const linhas = await admin.db.select().from(contextos);
+  ctxs = linhas.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    nome: c.nome,
+    tipo: c.tipo,
+    ficticio: c.ficticio,
+    papel: "administrador" as const,
+  }));
+  vault = mkdtempSync(path.join(tmpdir(), "jardis-vault-teste-"));
+});
+
+after(async () => {
+  definirGeradorEmbeddingParaTestes(null);
+  await limparConhecimento();
+  rmSync(vault, { recursive: true, force: true });
+  await limpar();
+  const g = globalThis as unknown as {
+    __jardisBanco?: { pool: { end(): Promise<void> } };
+  };
+  await g.__jardisBanco?.pool.end();
+});
+
+/** O Drizzle embrulha o erro do PostgreSQL: a mensagem do RLS fica em `cause`. */
+const negadoPeloRls = (e: unknown) =>
+  /row-level security/.test(
+    String((e as { cause?: Error }).cause?.message ?? e),
+  );
+
+const contar = (tipo: "fornecedor" | "produto") =>
+  admin.db.$count(
+    entidades,
+    and(eq(entidades.tipo, tipo), eq(entidades.contextoId, id("nooo"))),
+  );
+
+describe("aprendizado, recuperação e atualização (conversa Geral)", () => {
+  test("1. aprende o que foi dito na conversa, na empresa certa (Nooo, por domínio), com relação fornecedor→produto", async () => {
+    const r = await aprender(M.aprender);
+    assert.deepEqual(
+      r.fatos.map((f) => f.acao),
+      ["criado", "criado", "criado"],
+    );
+    assert.ok(r.fatos.every((f) => f.contexto === "Nooo"));
+    assert.equal(await contar("fornecedor"), 1);
+    assert.equal(await contar("produto"), 1);
+    assert.equal(
+      await admin.db.$count(relacoes, eq(relacoes.tipo, "fornece")),
+      1,
+    );
+    assert.match(
+      textoDoAprendizado(r)!,
+      /Registrei na Nooo.*Distribuidora Horizonte.*R\$\s?85,00/,
+    );
+  });
+
+  test("2. recupera numa NOVA conversa, sem pedir 'consulte a memória'", async () => {
+    const r = await recuperar(
+      "Qual o preço e o prazo do kit de transmissão na Horizonte?",
+    );
+    assert.match(r.texto, /\[Nooo\] Fornecedor: Distribuidora Horizonte/);
+    assert.match(r.texto, /R\$\s?85,00/);
+    assert.match(r.texto, /3 dias úteis/);
+  });
+
+  test("3/6. atualiza o fornecedor existente (sem criar outro) e preserva o histórico de preços", async () => {
+    const r = await aprender(M.atualizar);
+    const preco = r.fatos.find((f) => f.atributo === "Preço")!;
+    assert.equal(preco.acao, "atualizado");
+    assert.match(preco.anterior!, /85,00/);
+    assert.match(preco.novo, /92,00/);
+    assert.equal(
+      r.fatos.find((f) => f.atributo === "Prazo de entrega")!.acao,
+      "atualizado",
+    );
+    assert.equal(await contar("fornecedor"), 1);
+    const historico = await admin.db
+      .select()
+      .from(fatos)
+      .where(eq(fatos.atributo, "preco"))
+      .orderBy(fatos.criadoEm);
+    assert.deepEqual(
+      historico.map((h) => h.valor.valor),
+      [85, 92],
+    );
+    assert.ok(
+      historico[0].validoAte && historico[0].substituidoPor === historico[1].id,
+    );
+    assert.equal(historico[1].validoAte, null);
+    assert.match(
+      (await recuperar("preço do kit na Distribuidora Horizonte")).texto,
+      /R\$\s?92,00.*antes R\$\s?85,00/,
+    );
+  });
+
+  test("4. evita duplicidade: mesma informação com outra escrita não cria entidade nem fato", async () => {
+    const r = await aprender(M.repetir);
+    assert.deepEqual(
+      r.fatos.map((f) => f.acao),
+      ["inalterado"],
+    );
+    assert.equal(await contar("fornecedor"), 1);
+    assert.equal(await contar("produto"), 1);
+  });
+
+  test("5. diferencia fornecedores com nomes semelhantes e pergunta quando é ambíguo", async () => {
+    const r = await aprender(M.parecido);
+    assert.ok(
+      r.entidadesNovas.some((e) => e.startsWith("Horizonte Autopeças")),
+    );
+    assert.equal(await contar("fornecedor"), 2);
+    assert.equal(await contar("produto"), 1, "o kit é o mesmo produto");
+    const amb = await aprender(M.ambiguo);
+    assert.equal(amb.fatos.length, 0);
+    assert.match(
+      amb.esclarecimentos[0].pergunta,
+      /Distribuidora Horizonte.*Horizonte Autopeças|Horizonte Autopeças.*Distribuidora Horizonte/,
+    );
+  });
+
+  test("7. produtos relacionados aos fornecedores (grafo) com as condições de cada um", async () => {
+    const r = await recuperar(
+      "Quais fornecedores vendem o kit de transmissão CG 160?",
+    );
+    const bloco = r.texto
+      .split("• ")
+      .find((b) => b.includes("Produto: Kits de transmissão"))!;
+    assert.match(bloco, /Distribuidora Horizonte: .*R\$\s?92,00/);
+    assert.match(bloco, /Horizonte Autopeças: .*R\$\s?88,00/);
+  });
+
+  test("8. consulta por nome, termo específico e identificador (SKU)", async () => {
+    await aprender(M.aurora);
+    const porTermo = await recuperar("telefone da Autopeças");
+    assert.equal(porTermo.entidades[0].nome, "Horizonte Autopeças");
+    assert.match(porTermo.texto, /0000-1234/);
+    await comEscopo(geral.banco, async (tx) => {
+      const [p] = await tx
+        .select()
+        .from(entidades)
+        .where(eq(entidades.tipo, "produto"))
+        .limit(1);
+      await tx
+        .update(entidades)
+        .set({ identificadores: { sku: "KTCG160" } })
+        .where(eq(entidades.id, p.id));
+      await reindexarEntidades(tx, [p.id]);
+    });
+    const porSku = await recuperar("Temos o KTCG160 em algum fornecedor?");
+    assert.equal(porSku.entidades[0].motivo, "identificador (SKU/GTIN)");
+  });
+
+  test("9. sem contaminação: entidade citada não arrasta outras; assunto alheio não injeta nada", async () => {
+    const r = await recuperar("Qual o telefone da Horizonte Autopeças?");
+    assert.ok(!r.texto.includes("Aurora"), r.texto);
+    assert.ok(
+      !r.texto.includes("Distribuidora Horizonte: Preço"),
+      "não mistura os dados da Distribuidora",
+    );
+    assert.equal((await recuperar("Qual a capital da França?")).texto, "");
+    assert.equal((await recuperar("Bom dia, tudo bem?")).texto, "");
+  });
+
+  test("17. não aprende alucinação do modelo, hipótese, pergunta nem credencial", async () => {
+    const antes = await admin.db.$count(fatos);
+    const alucinado = await aprender(M.alucinado);
+    assert.equal(alucinado.fatos.length, 0);
+    assert.ok(alucinado.rejeitados.some((x) => x.motivo.includes("Fantasma")));
+    const chamadas = chamadasExtrator;
+    assert.equal((await aprender(M.hipotese)).motivoNaoAvaliado, "hipotese");
+    assert.equal(
+      (await aprender("Qual o preço do kit na Horizonte?")).motivoNaoAvaliado,
+      "pergunta",
+    );
+    assert.equal(
+      (await aprender(M.credencial)).motivoNaoAvaliado,
+      "credencial",
+    );
+    assert.equal(
+      chamadasExtrator,
+      chamadas,
+      "o modelo nem é chamado nesses casos",
+    );
+    assert.equal(await admin.db.$count(fatos), antes);
+    assert.equal(
+      await admin.db.$count(
+        entidades,
+        eq(entidades.nome, "Distribuidora Fantasma"),
+      ),
+      0,
+    );
+  });
+
+  test("13. detecta conflitos: anterior divergente, fonte mais fraca; confirmação do proprietário resolve", async () => {
+    const c1 = await aprender(M.conflitoAnterior);
+    assert.equal(c1.fatos[0].acao, "conflito");
+    assert.match(
+      textoDoAprendizado(c1)!,
+      /Não alterei.*Qual é o valor correto/,
+    );
+    const precoAtual = () =>
+      admin.db
+        .select({ v: fatos.valor })
+        .from(fatos)
+        .innerJoin(entidades, eq(entidades.id, fatos.entidadeId))
+        .where(
+          and(
+            eq(fatos.atributo, "preco"),
+            isNull(fatos.validoAte),
+            eq(entidades.nome, "Distribuidora Horizonte"),
+          ),
+        );
+    assert.equal(
+      (await precoAtual())[0].v.valor,
+      92,
+      "valor não muda sem esclarecimento",
+    );
+    const c2 = await aprender(M.confirmar);
+    assert.equal(c2.fatos[0].acao, "atualizado");
+    assert.equal((await precoAtual())[0].v.valor, 90);
+    assert.equal(
+      await admin.db.$count(
+        conflitosConhecimento,
+        eq(conflitosConhecimento.situacao, "resolvido"),
+      ),
+      1,
+    );
+    const c3 = await aprender(M.terceiro);
+    assert.equal(c3.confirmacao, "terceiro");
+    assert.equal(
+      c3.fatos[0].acao,
+      "conflito",
+      "informação de terceiro não substitui a do proprietário",
+    );
+  });
+});
+
+describe("conversa integrada entre empresas e isolamento", () => {
+  test("14/15. Nooo e Netviu na mesma conversa; troca de assunto e empresa sem trocar de chat", async () => {
+    await comEscopo(geral.banco, async (tx) => {
+      const e = await garantirEntidade(tx, {
+        contextoId: id("netviu"),
+        tipo: "conhecimento",
+        nome: "Campanha de verão",
+        prov: {
+          origem: "conversa",
+          confirmacao: "fornecido_proprietario",
+          usuarioId: proprietario,
+          evidencia: "teste",
+        },
+      });
+      await reindexarEntidades(tx, [e.id]);
+    });
+    const i = interpretarSolicitacao(
+      "Quais produtos da Nooo possuem melhores condições comerciais para uma futura campanha da Netviu?",
+      ctxs,
+    );
+    assert.deepEqual(new Set(i.empresas), new Set(["Nooo", "Netviu"]));
+    const ambos = await recuperar(
+      "Quais produtos da Nooo possuem melhores condições comerciais para uma futura campanha da Netviu?",
+    );
+    assert.ok(
+      ambos.entidades.some(
+        (e) => e.contexto === "Nooo" && e.tipo === "produto",
+      ),
+    );
+    const netviu = await recuperar("Como está a campanha de verão da Netviu?");
+    assert.deepEqual(
+      netviu.entidades.map((e) => e.contexto),
+      ["Netviu"],
+    );
+    const nooo = await recuperar(
+      "E o preço do kit na Distribuidora Horizonte?",
+    );
+    assert.ok(nooo.entidades.every((e) => e.contexto === "Nooo"));
+    // Continuação: "e o prazo dela?" usa as entidades da resposta anterior.
+    const cont = await recuperar(
+      "e o prazo dela?",
+      nooo.entidades.map((e) => e.id),
+    );
+    assert.match(cont.texto, /Distribuidora Horizonte/);
+  });
+
+  test("16. usuário sem autorização transversal: Geral bloqueada no banco, mesmo forçando o modo", async () => {
+    const forcado = {
+      usuarioId: restrito,
+      contextoId: null,
+      modo: "geral" as const,
+    };
+    assert.equal(
+      (await comEscopo(forcado, (tx) => tx.select().from(entidades), app.db))
+        .length,
+      0,
+    );
+    await assert.rejects(
+      comEscopo(
+        forcado,
+        (tx) =>
+          tx
+            .insert(conversas)
+            .values({ contextoId: null, usuarioId: restrito, titulo: "x" }),
+        app.db,
+      ),
+      negadoPeloRls,
+    );
+    // No contexto dele (Netviu) vê só a Netviu; não grava na Nooo.
+    const proprio = {
+      usuarioId: restrito,
+      contextoId: id("netviu"),
+      modo: "contexto" as const,
+    };
+    const vistos = await comEscopo(
+      proprio,
+      (tx) => tx.select({ c: entidades.contextoId }).from(entidades),
+      app.db,
+    );
+    assert.ok(vistos.length > 0 && vistos.every((v) => v.c === id("netviu")));
+    await assert.rejects(
+      comEscopo(
+        proprio,
+        (tx) =>
+          tx
+            .insert(entidades)
+            .values({
+              contextoId: id("nooo"),
+              tipo: "fornecedor",
+              nome: "Invasor",
+              chave: "invasor",
+              origem: "conversa",
+              confirmacao: "fornecido_usuario",
+            }),
+        app.db,
+      ),
+      negadoPeloRls,
+    );
+    // Pedir a Nooo no contexto da Netviu não alcança nada da Nooo.
+    const r = await comEscopo(
+      proprio,
+      (tx) =>
+        recuperarConhecimento(tx, "fornecedores da Nooo kit Horizonte", {
+          contextos: ctxs,
+        }),
+      app.db,
+    );
+    assert.ok(!r.texto.includes("Horizonte"));
+  });
+
+  test("12 (agentes). agente da Netviu lê só o que a delegação permite (produtos da Nooo, não fornecedores)", async () => {
+    const humano = {
+      usuarioId: proprietario,
+      permissoes: escopoGeral().permissoes,
+      contextos: ctxs,
+      transversal: true,
+    };
+    const agente = {
+      id: "marketing",
+      atuaPor: ctxs.find((c) => c.slug === "netviu")!,
+      capacidades: ["consultar_conhecimento"] as const,
+    };
+    const sem = await consultarComoAgente(
+      agente,
+      humano,
+      "kit de transmissão da Nooo",
+    );
+    assert.ok(
+      sem.entidades.every((e) => e.contexto === "Netviu"),
+      "sem delegação, nada da Nooo",
+    );
+    await admin.db
+      .insert(delegacoes)
+      .values({
+        prestadorContextoId: id("netviu"),
+        clienteContextoId: id("nooo"),
+        escopos: ["catalogo:ler"],
+        ativa: true,
+      });
+    const com = await consultarComoAgente(
+      agente,
+      humano,
+      "kit de transmissão CG 160 da Nooo",
+    );
+    assert.ok(com.entidades.some((e) => e.tipo === "produto"));
+    assert.ok(com.entidades.every((e) => e.tipo !== "fornecedor"));
+    assert.ok(
+      !com.texto.includes("Distribuidora Horizonte"),
+      "preços de compra/fornecedores ficam fora do escopo de catálogo",
+    );
+    const semPermissao = {
+      ...humano,
+      permissoes: new Set<Permissao>(["conversas:usar"]),
+    };
+    await assert.rejects(
+      consultarComoAgente(agente, semPermissao, "kit"),
+      AgenteSemPermissaoErro,
+    );
+  });
+
+  test("pgvector: busca semântica funciona quando um gerador de embeddings existe (simulado, sem modelo)", async () => {
+    // Vetor determinístico por palavra (só para provar o caminho SQL do pgvector; não é um modelo).
+    definirGeradorEmbeddingParaTestes(async (t) => {
+      const v = new Array(768).fill(0);
+      for (const p of t.toLowerCase().split(/\W+/))
+        if (p) v[[...p].reduce((a, c) => a + c.charCodeAt(0), 0) % 768] += 1;
+      return { vetor: v, modelo: "teste-deterministico" };
+    });
+    await comEscopo(geral.banco, async (tx) =>
+      reindexarEntidades(
+        tx,
+        (await tx.select({ id: entidades.id }).from(entidades)).map(
+          (e) => e.id,
+        ),
+      ),
+    );
+    const r = await recuperar("corrente 428");
+    assert.ok(r.diagnostico.vetorial > 0);
+    assert.equal(r.entidades[0].nome, "Corrente 428");
+    definirGeradorEmbeddingParaTestes(null);
+  });
+});
+
+describe("Obsidian (vault temporário)", () => {
+  const arquivo = (rel: string) => path.join(vault, rel);
+  const fornecedorNota =
+    "Empresas/Nooo/Fornecedores/Distribuidora Horizonte.md";
+
+  test("10/11. cria as notas automaticamente, com links do grafo e relações entre empresas", async () => {
+    await projetarPendentes(vault);
+    const nota = readFileSync(arquivo(fornecedorNota), "utf8");
+    assert.match(
+      nota,
+      /^---\njardis_id: [0-9a-f-]{36}\ntipo: fornecedor\nempresa: nooo/,
+    );
+    assert.match(
+      nota,
+      /- Kits de transmissão para CG 160 · Preço: R\$\s?90,00/,
+    );
+    assert.match(
+      nota,
+      /\[\[Empresas\/Nooo\/Produtos\/Kits de transmissão para CG 160\|Kits de transmissão para CG 160\]\]/,
+    );
+    assert.match(nota, /R\$\s?85,00 → R\$\s?92,00/, "histórico na nota");
+    const produto = readFileSync(
+      arquivo("Empresas/Nooo/Produtos/Kits de transmissão para CG 160.md"),
+      "utf8",
+    );
+    assert.match(
+      produto,
+      /Fornecido por: \[\[Empresas\/Nooo\/Fornecedores\/Distribuidora Horizonte\|Distribuidora Horizonte\]\]/,
+    );
+    const eco = readFileSync(arquivo("Ecossistema.md"), "utf8");
+    assert.match(
+      eco,
+      /\[\[Empresas\/Netviu\/Netviu\|Netviu\]\] — Presta marketing.*\[\[Empresas\/Nooo\/Nooo\|Nooo\]\]/,
+    );
+    assert.match(
+      readFileSync(arquivo("_Jardis/Pendências.md"), "utf8"),
+      /informação é menos confiável/,
+    );
+    // Idempotente: projetar de novo não muda nada.
+    const antes = readFileSync(arquivo(fornecedorNota), "utf8");
+    await projetarPendentes(vault, { todas: true });
+    assert.equal(readFileSync(arquivo(fornecedorNota), "utf8"), antes);
+  });
+
+  test("12. incorpora correção e anotação feitas no Obsidian, com histórico e sem ciclo", async () => {
+    const original = readFileSync(arquivo(fornecedorNota), "utf8");
+    const editada = original
+      .replace(/(· Pedido mínimo: )20 unidades/, "$125 unidades")
+      .replace(
+        /## Anotações do proprietário\n/,
+        "## Anotações do proprietário\nNegociar frete grátis acima de 50 kits.\n",
+      );
+    writeFileSync(arquivo(fornecedorNota), editada.replace(/\n/g, "\r\n")); // como o Windows salvaria
+    const rel = await sincronizarVault(vault);
+    assert.equal(rel.incorporadas, 1);
+    const [minimo] = await admin.db
+      .select()
+      .from(fatos)
+      .where(
+        and(
+          eq(fatos.atributo, "pedido_minimo"),
+          isNull(fatos.validoAte),
+          eq(fatos.origem, "obsidian"),
+        ),
+      );
+    assert.equal(minimo.valor.valor, 25);
+    assert.ok(minimo.revisadoProprietario);
+    await projetarPendentes(vault);
+    const reescrita = readFileSync(arquivo(fornecedorNota), "utf8");
+    assert.match(reescrita, /Pedido mínimo: 25 unidades/);
+    assert.match(reescrita, /Negociar frete grátis acima de 50 kits\./);
+    assert.match(reescrita, /20 unidades → 25 unidades \(obsidian\)/);
+    const segunda = await sincronizarVault(vault);
+    assert.equal(segunda.incorporadas, 0, "sem ciclo de sincronização");
+    assert.match(
+      (await recuperar("pedido mínimo da Distribuidora Horizonte")).texto,
+      /25 unidades/,
+    );
+  });
+
+  test("13 (Obsidian). edição simultânea no Jardis e no Obsidian vira pendência, sem sobrescrever a nota", async () => {
+    await aprender(
+      "A Distribuidora Horizonte vende o kit de transmissão CG 160 com pedido mínimo de 30 unidades.",
+    ).catch(() => null);
+    // Força a mudança no banco por um caminho determinístico (o extrator falso não conhece a frase acima).
+    await comEscopo(geral.banco, async (tx) => {
+      await tx.execute(
+        sql`update entidades set versao = versao + 1 where nome = 'Distribuidora Horizonte'`,
+      );
+      await tx.execute(sql`update fatos set valor = '{"tipo":"prazo","valor":7,"unidade":"dias"}'::jsonb, valor_texto = '7 dias'
+                             where atributo = 'prazo_entrega' and valido_ate is null`);
+    });
+    const nota = readFileSync(arquivo(fornecedorNota), "utf8").replace(
+      /(Prazo de entrega: )5 dias/,
+      "$16 dias",
+    );
+    writeFileSync(arquivo(fornecedorNota), nota);
+    const rel = await sincronizarVault(vault);
+    assert.ok(
+      rel.pendencias.some((p) => p.includes("mudou no Jardis e no Obsidian")),
+      JSON.stringify(rel.pendencias),
+    );
+    await projetarPendentes(vault, { todas: true });
+    assert.match(
+      readFileSync(arquivo(fornecedorNota), "utf8"),
+      /Prazo de entrega: 6 dias/,
+      "a nota do proprietário fica intacta",
+    );
+    // O proprietário salva de novo (após conferir) → agora é incorporado.
+    writeFileSync(arquivo(fornecedorNota), nota + "\n");
+    await comEscopo(geral.banco, (tx) =>
+      tx.execute(
+        sql`update notas_projetadas set versao_entidade = (select versao from entidades e where e.id = entidade_id)`,
+      ),
+    );
+    const rel2 = await sincronizarVault(vault);
+    assert.equal(rel2.incorporadas, 1);
+  });
+
+  test("renomear (identidade estável), criar nota nova sem duplicar e apagar (arquivamento seguro)", async () => {
+    await projetarPendentes(vault);
+    renameSync(
+      arquivo("Empresas/Nooo/Fornecedores/Comercial Aurora.md"),
+      arquivo("Empresas/Nooo/Fornecedores/Comercial Aurora Peças.md"),
+    );
+    writeFileSync(
+      arquivo("Empresas/Nooo/Fornecedores/Atacado Boreal.md"),
+      "## Dados\n- E-mail: compras@boreal.exemplo\n\nFornecedor indicado por um amigo.\n",
+    );
+    writeFileSync(
+      arquivo("Empresas/Nooo/Fornecedores/Distribuidora Horizonte (cópia).md"),
+      "## Dados\n- Telefone: (00) 0000-9999\n",
+    );
+    const rel = await sincronizarVault(vault);
+    assert.equal(rel.renomeadas, 1);
+    assert.equal(
+      rel.criadas,
+      2,
+      "Boreal e a nota '(cópia)' (nome diferente) são entidades novas",
+    );
+    const [aurora] = await admin.db
+      .select()
+      .from(entidades)
+      .where(eq(entidades.nome, "Comercial Aurora Peças"));
+    assert.ok(aurora, "renomeada, mesma entidade");
+    assert.match(
+      (await recuperar("Comercial Aurora")).texto,
+      /Comercial Aurora Peças/,
+      "nome antigo vira apelido",
+    );
+    await projetarPendentes(vault);
+    const boreal = readFileSync(
+      arquivo("Empresas/Nooo/Fornecedores/Atacado Boreal.md"),
+      "utf8",
+    );
+    assert.match(boreal, /jardis_id: /);
+    assert.match(boreal, /- E-mail: compras@boreal\.exemplo/);
+    assert.match(boreal, /Fornecedor indicado por um amigo\./);
+    // Nota nova com o nome de um que já existe → pendência, sem duplicar.
+    writeFileSync(
+      arquivo("Empresas/Nooo/Fornecedores/Distribuidora Horizonte Ltda.md"),
+      "## Dados\n- Telefone: (00) 0000-7777\n",
+    );
+    const dup = await sincronizarVault(vault);
+    assert.ok(dup.pendencias.some((p) => p.includes("já existe")));
+    assert.equal(await contar("fornecedor"), 5);
+    unlinkSync(
+      arquivo("Empresas/Nooo/Fornecedores/Distribuidora Horizonte Ltda.md"),
+    );
+    // Apagar a nota arquiva (não apaga do banco) e ela some da recuperação.
+    unlinkSync(arquivo("Empresas/Nooo/Fornecedores/Atacado Boreal.md"));
+    const del = await sincronizarVault(vault);
+    assert.equal(del.arquivadas, 1);
+    const [arquivada] = await admin.db
+      .select()
+      .from(entidades)
+      .where(eq(entidades.nome, "Atacado Boreal"));
+    assert.equal(arquivada.situacao, "arquivada");
+    assert.equal((await recuperar("Atacado Boreal")).texto, "");
+  });
+
+  test("21. conhecimento persiste após 'reinício' (nova conexão)", async () => {
+    const g = globalThis as unknown as {
+      __jardisBanco?: { pool: { end(): Promise<void> } };
+    };
+    await g.__jardisBanco?.pool.end();
+    g.__jardisBanco = undefined;
+    assert.match(
+      (await recuperar("preço do kit na Distribuidora Horizonte")).texto,
+      /R\$\s?90,00/,
+    );
+  });
+});

@@ -7,11 +7,13 @@ import {
   AcessoNegadoErro,
   exigirContexto,
 } from "@/features/contextos/lib/exigir-contexto";
-import { ErroVoz, sintetizar } from "@/features/voz/lib/servico-voz";
-import { limparParaFala } from "@/features/voz/lib/tratamento-texto";
+import {
+  FilaDeFala,
+  respostaNdjson,
+} from "@/features/voz/lib/fala-progressiva";
 
-// Rota de integração com o serviço de voz (Kokoro local): devolve o WAV de uma resposta
-// do Jardis já gravada. Exige sessão, vínculo com o contexto e mensagem visível pelo RLS.
+// Botão "Ouvir": fala uma resposta JÁ GRAVADA, também por segmentos (o 1º toca enquanto os
+// seguintes são sintetizados). Exige sessão, vínculo com o contexto e mensagem visível (RLS).
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -20,6 +22,7 @@ export async function GET(
   const contexto = new URL(request.url).searchParams.get("contexto") ?? "";
   if (!id.success)
     return Response.json({ erro: "id_invalido" }, { status: 400 });
+  let conteudo: string;
   try {
     const acesso = await exigirContexto(contexto, "conversas:historico");
     const [mensagem] = await comEscopo(
@@ -34,20 +37,24 @@ export async function GET(
     );
     if (!mensagem)
       return Response.json({ erro: "nao_encontrada" }, { status: 404 });
-    const texto = limparParaFala(mensagem.conteudo);
-    if (!texto) return Response.json({ erro: "sem_texto" }, { status: 422 });
-    const audio = await sintetizar(texto);
-    return new Response(audio, {
-      headers: {
-        "Content-Type": "audio/wav",
-        "Cache-Control": "private, no-store",
-      },
-    });
+    conteudo = mensagem.conteudo;
   } catch (erro) {
     if (erro instanceof AcessoNegadoErro)
       return Response.json({ erro: "acesso_negado" }, { status: 403 });
-    if (erro instanceof ErroVoz)
-      return Response.json({ erro: "voz_indisponivel" }, { status: 503 });
     throw erro;
   }
+
+  return respostaNdjson(async (enviar) => {
+    const t0 = Date.now();
+    const fila = new FilaDeFala(enviar, request.signal, t0);
+    fila.adicionar(conteudo);
+    await fila.concluir();
+    enviar({
+      tipo: "fim",
+      metricas: {
+        primeiroAudioMs: fila.primeiroAudioMs,
+        totalMs: Date.now() - t0,
+      },
+    });
+  });
 }

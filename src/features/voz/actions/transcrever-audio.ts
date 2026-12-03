@@ -17,7 +17,8 @@ const TIPOS = {
 } as const;
 
 export type ResultadoTranscricao =
-  { ok: true; texto: string } | { ok: false; erro: string };
+  | { ok: true; texto: string }
+  | { ok: false; erro: string; motivo?: "sem_fala" };
 
 /** Recebe o áudio gravado no navegador e devolve o texto em PT-BR (Faster-Whisper local). */
 export async function transcreverAudio(
@@ -50,7 +51,8 @@ export async function transcreverAudio(
       },
     });
     if (!filtrado)
-      return { ok: false, erro: "Não entendi. Tente falar de novo." };
+      // Silêncio, ruído ou alucinação conhecida: não é erro, só não houve fala válida.
+      return { ok: false, motivo: "sem_fala", erro: "Nenhuma fala detectada." };
     return { ok: true, texto: filtrado };
   } catch (erro) {
     if (erro instanceof AcessoNegadoErro)

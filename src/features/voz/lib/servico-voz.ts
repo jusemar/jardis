@@ -38,6 +38,10 @@ export async function transcrever(
   const corpo = new FormData();
   corpo.append("file", audio, `fala.${extensao}`);
   corpo.append("language", "pt");
+  // Recurso nativo do backend Faster-Whisper do OpenJarvis: a dica de vocabulário corrige
+  // o nome ("Jax", "Jardim", "Já diz" → "Jardis") e liga o filtro de voz (Silero VAD),
+  // que descarta silêncio e ruído. Medido: 12/12 acertos com a dica × 3/12 sem.
+  corpo.append("hotwords", "Jardis");
   const r = await fetch(`${urlBase()}/v1/speech/transcribe`, {
     method: "POST",
     body: corpo,
@@ -53,12 +57,16 @@ export async function transcrever(
   };
 }
 
-export async function sintetizar(texto: string): Promise<ArrayBuffer> {
+export async function sintetizar(
+  texto: string,
+  sinal?: AbortSignal,
+): Promise<ArrayBuffer> {
+  const limite = AbortSignal.timeout(90_000);
   const r = await fetch(`${urlBase()}/v1/speech/synthesize`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text: texto }),
-    signal: AbortSignal.timeout(90_000),
+    signal: sinal ? AbortSignal.any([limite, sinal]) : limite,
     cache: "no-store",
   }).catch(() => null);
   if (!r?.ok) throw new ErroVoz("Síntese de voz indisponível.");

@@ -39,18 +39,28 @@ export function filtrarTranscricao(texto: string) {
   return limpo;
 }
 
-/** Prepara a resposta para a fala: sem markdown, links ou listas; tamanho limitado. */
-export function limparParaFala(texto: string, limite = 1200) {
+/**
+ * Escritas que o modelo 2B às vezes mistura (cirílico, grego, árabe, hebraico, tailandês,
+ * japonês, chinês, coreano). Detectadas para registro e removidas SÓ da fala.
+ */
+const ESCRITA_NAO_LATINA = /[Ͱ-ϿЀ-ӿ֐-ۿ฀-๿぀-ヿ㐀-鿿가-힯]+/g;
+
+export function contemEscritaNaoLatina(texto: string) {
+  ESCRITA_NAO_LATINA.lastIndex = 0;
+  return ESCRITA_NAO_LATINA.test(texto);
+}
+
+/** Prepara um texto para a fala: sem markdown, links, listas ou outros alfabetos. */
+export function limparParaFala(texto: string, limite = 5000) {
   return texto
+    .replace(ESCRITA_NAO_LATINA, " ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/\S+/g, "")
-    .replace(/[*_#`>|]/g, "")
-    .replace(/^\s*[-•]\s*/gm, "")
+    .replace(/[*_#`>|~]/g, "")
+    .replace(/^\s*(?:[-•+]|\d+[.)])\s+/gm, "")
     .split(/\s+/)
     .filter(Boolean)
     .join(" ")
     .slice(0, limite);
 }
-
-/** Aviso curto falado enquanto o Jardis processa (ideia do "Um instante" do Matheus). */
-export const AVISO_PROCESSANDO = "Um instante.";

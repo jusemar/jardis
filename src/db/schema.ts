@@ -3,3 +3,4 @@ export * from "./tables/auditoria";
 export * from "./tables/autenticacao";
 export * from "./tables/contextos";
 export * from "./tables/conversas";
+export * from "./tables/preferencias";

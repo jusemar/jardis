@@ -15,6 +15,20 @@
       "when": 1796079979182,
       "tag": "0001_isolamento_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796266387655,
+      "tag": "0002_preferencias_usuario",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796266388537,
+      "tag": "0003_preferencias_rls",
+      "breakpoints": true
     }
   ]
 }

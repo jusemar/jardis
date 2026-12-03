@@ -374,3 +374,10 @@ disputando a mesma fila de síntese. Modelo: 1º token em 0,2–0,5 s (não era 
   marcadas (`idiomaSuspeito`) e os caracteres são removidos só da fala.
 - Qualidade sonora da fala segmentada: **depende do teste manual do proprietário**.
 
+### Ajuste final da detecção de fala (2026-12-02)
+
+- Padrão do silêncio que encerra a fala: 0,8 s → **2 s** ("Pausado"), configurável por usuário (Rápido, Normal, Pausado,
+  Muito pausado, Personalizado 0,5–5 s, Manual). Preferência no PostgreSQL (`preferencias_usuario`, migrations 0002/0003).
+- Efeito na latência: o tempo entre o fim real da fala e o início da resposta aumenta na mesma medida do silêncio escolhido
+  (com o padrão de 2 s, ≈ 1,2 s a mais que com 0,8 s). Quem fala sem pausas pode escolher "Rápido" ou "Normal".
+

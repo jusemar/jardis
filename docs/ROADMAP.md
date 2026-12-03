@@ -49,7 +49,8 @@
 - [ ] Etapa 08: abrir o vault no Obsidian, ver o grafo e fazer uma correção manual (instruções em `OBSIDIAN.md` §11).
 - [x] Etapa 09: Home e painel testados e aprovados pelo proprietário.
 - [x] Etapa 10: login, texto, continuidade, histórico e isolamento aprovados pelo proprietário.
-- [ ] Etapa 10 (correção de voz, 2026-12-02): validar a fala progressiva, a detecção automática do fim da fala e a qualidade sonora.
+- [x] Etapa 10 (correção de voz, 2026-12-02): comunicação por voz aprovada pelo proprietário.
+- [ ] Etapa 10 (ajuste final, 2026-12-02): validar o tempo de fim da fala configurável (padrão "Pausado", 2 s).
 
 ## Próximas fases em detalhe (dependem de autorização)
 
@@ -100,6 +101,14 @@ publicação ou exposição à internet, integração definitiva dos motores e a
 6. Compras somente mediante autorização humana.
 
 **Depois:** marketing da Netviu (para Nooo, Vincis e ela mesma).
+
+**Voz — evoluções futuras da detecção de fim de turno (registradas em 2026-12-02; não iniciadas):**
+1. **Detecção semântica de final de turno:** decidir se a pessoa terminou pelo conteúdo da frase (incompleta → continuar
+   ouvindo), e não só pelo silêncio.
+2. **Adaptação automática ao ritmo de fala individual:** aprender, por usuário, a duração típica das pausas e ajustar o
+   tempo de espera dentro dos limites que ele configurou.
+3. **Avaliar o LiveKit Turn Detector para execução local:** conferir licença, suporte ao português, consumo de CPU/RAM/VRAM
+   no equipamento atual e latência adicional, antes de qualquer instalação (exige autorização: é um modelo novo).
 
 **Tecnologias candidatas (só avaliação futura, sem instalação, contratação ou aprovação):** Zernio (métricas de redes sociais;
 serviço externo pago, citado no Jarvis do Matheus).

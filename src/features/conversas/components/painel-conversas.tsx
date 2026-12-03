@@ -7,6 +7,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { SeletorFimDaFala } from "@/features/preferencias/components/seletor-fim-da-fala";
+import {
+  formatarSegundos,
+  type PreferenciaFimDaFala,
+  silencioDaPreferencia,
+} from "@/features/preferencias/lib/fim-da-fala";
 import { transcreverAudio } from "@/features/voz/actions/transcrever-audio";
 import type { EventoFluxo } from "@/features/voz/lib/fala-progressiva";
 
@@ -26,7 +32,13 @@ import { type OpcaoContexto, SeletorContexto } from "./seletor-contexto";
 
 const AQUECER_A_CADA_MS = 4 * 60_000; // o Ollama descarrega o modelo após 10 min ocioso
 
-export function PainelConversas({ contextos }: { contextos: OpcaoContexto[] }) {
+export function PainelConversas({
+  contextos,
+  preferenciaFimDaFala,
+}: {
+  contextos: OpcaoContexto[];
+  preferenciaFimDaFala: PreferenciaFimDaFala;
+}) {
   const cliente = useQueryClient();
   const [contexto, setContexto] = useState(contextos[0]?.slug ?? "");
   const [conversaId, setConversaId] = useState<string | null>(null);
@@ -36,6 +48,8 @@ export function PainelConversas({ contextos }: { contextos: OpcaoContexto[] }) {
   const [respostaParcial, setRespostaParcial] = useState<string | null>(null);
   const [processando, setProcessando] = useState(false);
   const [ouvirRespostas, setOuvirRespostas] = useState(false);
+  const [fimDaFala, setFimDaFala] = useState(preferenciaFimDaFala);
+  const silencioFinalMs = silencioDaPreferencia(fimDaFala); // null = modo manual
   const fluxoAtivo = useRef<AbortController | null>(null);
   const ouvirAtivo = useRef<AbortController | null>(null);
 
@@ -224,16 +238,22 @@ export function PainelConversas({ contextos }: { contextos: OpcaoContexto[] }) {
     aoErro: (m) => definirEstado("erro", m),
   });
 
+  const [modoGravacao, setModoGravacao] = useState<"automatico" | "manual">(
+    "automatico",
+  );
+
   function comecarAOuvir(modo: "automatico" | "manual") {
     reprodutor.desbloquear(); // gesto do usuário: libera o áudio da resposta no Chrome/Edge
     interromperTudo(); // falar por cima interrompe o Jardis
+    setModoGravacao(modo);
     definirEstado("escutando");
-    void gravador.iniciar(modo);
+    void gravador.iniciar(modo, silencioFinalMs ?? undefined);
   }
 
   function alternarMicrofone() {
     if (gravador.gravando) return gravador.encerrar();
-    comecarAOuvir("automatico");
+    // Preferência "Manual": só o usuário encerra (novo clique no microfone).
+    comecarAOuvir(silencioFinalMs === null ? "manual" : "automatico");
   }
 
   function interromper() {
@@ -314,7 +334,14 @@ export function PainelConversas({ contextos }: { contextos: OpcaoContexto[] }) {
           }}
         />
         <EstadoServicos />
-        <label className="text-muted-foreground ml-auto flex items-center gap-2 text-xs">
+        <div className="ml-auto">
+          <SeletorFimDaFala
+            valor={fimDaFala}
+            aoMudar={setFimDaFala}
+            desabilitado={gravador.gravando}
+          />
+        </div>
+        <label className="text-muted-foreground flex items-center gap-2 text-xs">
           <input
             type="checkbox"
             checked={ouvirRespostas}
@@ -342,9 +369,11 @@ export function PainelConversas({ contextos }: { contextos: OpcaoContexto[] }) {
               estado={gravador.gravando ? "escutando" : estado}
               detalhe={
                 gravador.gravando
-                  ? gravador.estado === "captando"
-                    ? "Ouvindo sua fala…"
-                    : "Pode falar (para sozinho ao terminar)"
+                  ? modoGravacao === "manual"
+                    ? "Ouvindo… clique no microfone (ou solte o Espaço) quando terminar"
+                    : gravador.estado === "captando"
+                      ? `Ouvindo sua fala… (encerro após ${formatarSegundos(silencioFinalMs ?? 2000)} de silêncio)`
+                      : "Pode falar"
                   : detalhe
               }
               nivel={gravador.nivel}

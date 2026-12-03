@@ -168,7 +168,7 @@ async function turnoDeVoz(p: Page) {
   return { decisaoAteAudioMs: audio - fim };
 }
 
-const SILENCIO_FINAL_MS = 800; // pausa que o VAD espera para concluir que a fala acabou
+const SILENCIO_FINAL_MS = 2000; // padrão "Pausado" (2 s) do usuário novo
 
 async function cenarioVoz(
   navegador: Browser,
@@ -311,7 +311,13 @@ async function main(exe: string) {
       if (rotulo === "média") {
         // O modelo nem sempre usa negrito; a renderização em si é coberta em testes/unidade/voz.testes.ts.
         const usouNegrito = /<strong/.test(r.html);
-        registrar("Markdown: nenhum asterisco literal na tela", !/\*\*/.test(r.texto), usouNegrito ? "negrito renderizado" : "o modelo não usou negrito nesta resposta");
+        registrar(
+          "Markdown: nenhum asterisco literal na tela",
+          !/\*\*/.test(r.texto),
+          usouNegrito
+            ? "negrito renderizado"
+            : "o modelo não usou negrito nesta resposta",
+        );
       }
     }
     registrar(

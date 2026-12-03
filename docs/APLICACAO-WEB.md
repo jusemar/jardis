@@ -120,7 +120,11 @@ Microfone (VAD no navegador: calibra o ruído, detecta início e fim da fala; si
   "Um instante" disputando a mesma fila de síntese. O modelo não era o gargalo (1º token em ~0,2 s).
 - **Correções:** aquecimento da voz e do modelo ao subir o executor e enquanto a seção está aberta; resposta em fluxo e
   fala por segmentos; aviso "Um instante" removido; respostas faladas curtas (prompt + `max_tokens` 260); dica "Jardis"
-  na transcrição (12/12 acertos × 3/12 sem); VAD com fim automático (0,8 s de silêncio) e descarte do silêncio.
+  na transcrição (12/12 acertos × 3/12 sem); VAD com fim automático e descarte do silêncio.
+- **Fim da fala configurável por usuário** (ajuste final, 2026-12-02), na seção Conversas ("Fim da fala"), salvo no banco
+  (`preferencias_usuario`, RLS: só o próprio usuário): Rápido 0,8 s · Normal 1,5 s · **Pausado 2 s (padrão)** ·
+  Muito pausado 3 s · Personalizado 0,5–5 s · Manual (o usuário clica para terminar). Segurar Espaço continua sendo
+  manual em qualquer modo. Sem fala detectada, nada é enviado.
 - **Reprodução automática:** o `AudioContext` é criado/retomado no gesto do usuário (clique no microfone, Enter, "Ouvir"),
   como exigem Chrome e Edge. Validado no Chrome 158 e no Edge 158 do Windows.
 - **Estados:** Disponível, Escutando ("Pode falar" / "Ouvindo sua fala"), Processando (Transcrevendo / Pensando /

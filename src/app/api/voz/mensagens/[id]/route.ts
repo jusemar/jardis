@@ -3,10 +3,11 @@ import { z } from "zod";
 
 import { comEscopo } from "@/db/connection";
 import { mensagens } from "@/db/schema";
+import { AcessoNegadoErro } from "@/features/contextos/lib/exigir-contexto";
 import {
-  AcessoNegadoErro,
-  exigirContexto,
-} from "@/features/contextos/lib/exigir-contexto";
+  escopoBanco,
+  exigirEscopoConversa,
+} from "@/features/contextos/lib/exigir-escopo-conversa";
 import {
   FilaDeFala,
   respostaNdjson,
@@ -24,16 +25,14 @@ export async function GET(
     return Response.json({ erro: "id_invalido" }, { status: 400 });
   let conteudo: string;
   try {
-    const acesso = await exigirContexto(contexto, "conversas:historico");
-    const [mensagem] = await comEscopo(
-      { usuarioId: acesso.usuarioId, contextoId: acesso.contexto.id },
-      (tx) =>
-        tx
-          .select({ conteudo: mensagens.conteudo })
-          .from(mensagens)
-          .where(
-            and(eq(mensagens.id, id.data), eq(mensagens.papel, "assistente")),
-          ),
+    const acesso = await exigirEscopoConversa(contexto, "conversas:historico");
+    const [mensagem] = await comEscopo(escopoBanco(acesso), (tx) =>
+      tx
+        .select({ conteudo: mensagens.conteudo })
+        .from(mensagens)
+        .where(
+          and(eq(mensagens.id, id.data), eq(mensagens.papel, "assistente")),
+        ),
     );
     if (!mensagem)
       return Response.json({ erro: "nao_encontrada" }, { status: 404 });

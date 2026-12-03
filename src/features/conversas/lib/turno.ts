@@ -6,20 +6,18 @@ import { comEscopo } from "@/db/connection";
 import { conversas, mensagens } from "@/db/schema";
 import { registrarAuditoria } from "@/features/auditoria/lib/registrar-auditoria";
 import { capacidadesDoAgente } from "@/features/autenticacao/lib/permissoes";
+import { AcessoNegadoErro } from "@/features/contextos/lib/exigir-contexto";
 import {
-  type AcessoContexto,
-  AcessoNegadoErro,
-  exigirContexto,
-} from "@/features/contextos/lib/exigir-contexto";
+  escopoBanco,
+  type EscopoConversa,
+  exigirEscopoConversa,
+} from "@/features/contextos/lib/exigir-escopo-conversa";
 import {
   LimiteExcedidoErro,
   LIMITES,
   reservarExecucao,
 } from "@/features/motores/lib/limites";
-import {
-  montarPromptSistema,
-  opcoesGeracao,
-} from "@/features/motores/lib/prompt-sistema";
+import { opcoesGeracao } from "@/features/motores/lib/prompt-sistema";
 import {
   ErroMotor,
   type MensagemMotor,
@@ -44,10 +42,17 @@ export const TEXTO_ERRO: Record<ErroMotor["codigo"], string> = {
 };
 
 export type Turno = {
-  acesso: AcessoContexto;
-  escopo: { usuarioId: string; contextoId: string };
+  acesso: EscopoConversa;
+  /** Escopo do banco (RLS): contexto específico ou Geral. */
+  escopo: ReturnType<typeof escopoBanco>;
   conversaId: string;
-  pedido: MensagemMotor[];
+  /** Pergunta do usuário (base do aprendizado e da recuperação do conhecimento). */
+  texto: string;
+  modoVoz: boolean;
+  /** Histórico autorizado desta conversa (sem as instruções de sistema, montadas depois). */
+  historicoMensagens: MensagemMotor[];
+  /** Entidades usadas na resposta anterior (continuidade: "e o prazo dela?"). */
+  entidadesAnteriores: string[];
   opcoes: OpcoesGeracao;
   origem: "texto" | "voz";
   caracteres: number;
@@ -73,9 +78,9 @@ export async function iniciarTurno(
   const dados = validacao.data;
   const modoVoz = opcoes?.modoVoz ?? dados.origem === "voz";
 
-  let acesso: AcessoContexto;
+  let acesso: EscopoConversa;
   try {
-    acesso = await exigirContexto(dados.contexto, "conversas:usar");
+    acesso = await exigirEscopoConversa(dados.contexto, "conversas:usar");
   } catch (erro) {
     if (erro instanceof AcessoNegadoErro)
       return { ok: false, erro: "Acesso negado a este contexto." };
@@ -96,10 +101,7 @@ export async function iniciarTurno(
     throw erro;
   }
 
-  const escopo = {
-    usuarioId: acesso.usuarioId,
-    contextoId: acesso.contexto.id,
-  };
+  const escopo = escopoBanco(acesso);
   try {
     const preparo = await comEscopo(escopo, async (tx) => {
       let id = dados.conversaId;
@@ -113,7 +115,7 @@ export async function iniciarTurno(
         const [nova] = await tx
           .insert(conversas)
           .values({
-            contextoId: acesso.contexto.id,
+            contextoId: escopo.contextoId,
             usuarioId: acesso.usuarioId,
             titulo: dados.texto.slice(0, 60),
           })
@@ -122,7 +124,7 @@ export async function iniciarTurno(
       }
       await tx.insert(mensagens).values({
         conversaId: id,
-        contextoId: acesso.contexto.id,
+        contextoId: escopo.contextoId,
         papel: "usuario",
         conteudo: dados.texto,
         origem: dados.origem,
@@ -132,6 +134,7 @@ export async function iniciarTurno(
           papel: mensagens.papel,
           conteudo: mensagens.conteudo,
           estado: mensagens.estado,
+          metadados: mensagens.metadados,
         })
         .from(mensagens)
         .where(eq(mensagens.conversaId, id))
@@ -144,6 +147,17 @@ export async function iniciarTurno(
       return { ok: false, erro: "Conversa não encontrada neste contexto." };
     }
 
+    // Continuidade do conhecimento: entidades usadas na última resposta.
+    const ultimaResposta = preparo.recentes.find(
+      (m) => m.papel === "assistente",
+    );
+    const anteriores = (
+      ultimaResposta?.metadados as
+        { conhecimento?: { entidadeIds?: unknown } } | undefined
+    )?.conhecimento?.entidadeIds;
+    const entidadesAnteriores = Array.isArray(anteriores)
+      ? anteriores.filter((x): x is string => typeof x === "string").slice(0, 5)
+      : [];
     // Histórico autorizado: só desta conversa, só concluídas, das mais novas para trás até o limite.
     const historico: MensagemMotor[] = [];
     let total = 0;
@@ -159,13 +173,10 @@ export async function iniciarTurno(
         acesso,
         escopo,
         conversaId: preparo.id,
-        pedido: [
-          {
-            papel: "sistema",
-            conteudo: montarPromptSistema(acesso.contexto, modoVoz),
-          },
-          ...historico,
-        ],
+        texto: dados.texto,
+        modoVoz,
+        historicoMensagens: historico,
+        entidadesAnteriores,
         opcoes: opcoesGeracao(modoVoz),
         origem: dados.origem,
         caracteres: dados.texto.length,

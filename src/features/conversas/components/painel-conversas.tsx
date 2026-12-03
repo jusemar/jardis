@@ -143,7 +143,8 @@ export function PainelConversas({
               queryKey: chavesConversas.mensagens(contexto, e.conversaId),
             })
             .then(() => setPendente(null));
-        } else if (e.tipo === "texto")
+        } else if (e.tipo === "etapa") setDetalhe(e.detalhe);
+        else if (e.tipo === "texto")
           setRespostaParcial((p) => (p ?? "") + e.delta);
         else if (e.tipo === "audio") {
           recebeuAudio = true;

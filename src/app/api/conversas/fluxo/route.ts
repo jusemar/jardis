@@ -1,3 +1,5 @@
+import { agendarProjecao } from "@/features/conhecimento/obsidian/laco";
+import { prepararConhecimento } from "@/features/conversas/lib/conhecimento-turno";
 import {
   concluirTurno,
   iniciarTurno,
@@ -14,7 +16,8 @@ import { contemEscritaNaoLatina } from "@/features/voz/lib/tratamento-texto";
 
 // Resposta PROGRESSIVA (texto em tempo real + fala por segmentos). Rota de integração com o
 // motor e a voz: exige sessão (middleware) e passa pelas mesmas regras da ação de texto
-// (iniciarTurno: vínculo, permissão, limites, histórico só desta conversa).
+// (iniciarTurno: vínculo ou autorização transversal, permissão, limites, histórico só desta conversa).
+// Etapa 11: antes do motor, o Jardis aprende com a mensagem (controlado) e recupera o conhecimento.
 export async function POST(request: Request) {
   const entrada = (await request.json().catch(() => null)) as {
     falar?: unknown;
@@ -42,18 +45,33 @@ export async function POST(request: Request) {
     let texto = "";
     let primeiroTokenMs: number | undefined;
     enviar({ tipo: "inicio", conversaId: turno.conversaId });
+    let aprendeu = false;
     try {
       let resultado: Parameters<typeof concluirTurno>[1];
+      let extras: Record<string, unknown> = {};
       try {
-        for await (const delta of motor.conversarEmFluxo({
-          mensagens: turno.pedido,
-          sinal: turno.sinal,
-          opcoes: turno.opcoes,
-        })) {
+        enviar({ tipo: "etapa", detalhe: "Consultando o conhecimento…" });
+        const preparo = await prepararConhecimento(turno);
+        aprendeu = preparo.aprendeu;
+        extras = preparo.metadados;
+        const emitir = (delta: string) => {
           primeiroTokenMs ??= Date.now() - t0;
           texto += delta;
           enviar({ tipo: "texto", delta });
           fila?.adicionar(delta);
+        };
+        if (preparo.respostaDeterministica) {
+          // Só registro/esclarecimento: resposta pronta, sem o modelo (não depende do 2B).
+          emitir(preparo.respostaDeterministica);
+        } else {
+          if (preparo.nota) emitir(`${preparo.nota}\n\n`);
+          enviar({ tipo: "etapa", detalhe: "Pensando…" });
+          for await (const delta of motor.conversarEmFluxo({
+            mensagens: preparo.mensagens,
+            sinal: turno.sinal,
+            opcoes: turno.opcoes,
+          }))
+            emitir(delta);
         }
         const geracaoMs = Date.now() - t0;
         await fila?.concluir();
@@ -66,6 +84,7 @@ export async function POST(request: Request) {
                 motor: motor.id,
                 modelo: "qwen3.5:2b",
                 modo: "fluxo",
+                ...extras,
                 duracaoMs: geracaoMs,
                 primeiroTokenMs,
                 primeiroAudioMs: fila?.primeiroAudioMs,
@@ -91,11 +110,13 @@ export async function POST(request: Request) {
             modo: "fluxo",
             erro: e.codigo,
             primeiroTokenMs,
+            ...extras,
           },
         };
         if (e.estado === "erro") enviar({ tipo: "erro", erro: e.conteudo });
       }
       const mensagem = await concluirTurno(turno, resultado);
+      if (aprendeu) agendarProjecao(); // Obsidian atualizado em segundo plano
       enviar({
         tipo: "fim",
         mensagem,

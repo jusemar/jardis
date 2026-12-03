@@ -6,6 +6,14 @@ export function mapearMensagem(
   m: typeof mensagens.$inferSelect,
 ): MensagemConversa {
   const duracao = m.metadados?.duracaoMs;
+  const c = m.metadados?.conhecimento as
+    | {
+        usado?: Array<{ nome: string; contexto: string }>;
+        registrados?: number;
+        conflitos?: number;
+        contextosEnvolvidos?: string[];
+      }
+    | undefined;
   return {
     id: m.id,
     papel: m.papel,
@@ -14,5 +22,16 @@ export function mapearMensagem(
     estado: m.estado,
     criadoEm: m.criadoEm.toISOString(),
     duracaoMs: typeof duracao === "number" ? duracao : undefined,
+    ...(c && {
+      conhecimento: {
+        usado: (c.usado ?? []).map(({ nome, contexto }) => ({
+          nome,
+          contexto,
+        })),
+        registrados: c.registrados ?? 0,
+        conflitos: c.conflitos ?? 0,
+        contextosEnvolvidos: c.contextosEnvolvidos ?? [],
+      },
+    }),
   };
 }

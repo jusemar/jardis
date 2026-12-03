@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
 import { obterAcesso } from "@/features/autenticacao/queries/obter-acesso";
+import { SLUG_GERAL } from "@/features/contextos/lib/exigir-escopo-conversa";
 import { PainelConversas } from "@/features/conversas/components/painel-conversas";
 import { obterPreferenciaFimDaFala } from "@/features/preferencias/queries/obter-fim-da-fala";
 
@@ -18,13 +19,27 @@ export default async function PaginaConversas() {
       permissoesEfetivas(acesso.papel, c.papel).has("conversas:usar"),
     )
     .map(({ slug, nome, tipo, ficticio }) => ({ slug, nome, tipo, ficticio }));
+  // Conversa Geral (Etapa 11): só com autorização transversal explícita (validada também no servidor e no RLS).
+  const opcoes = [
+    ...(acesso.acessoTransversal && contextos.length
+      ? [
+          {
+            slug: SLUG_GERAL,
+            nome: "Geral · todas as empresas",
+            tipo: "geral" as const,
+            ficticio: false,
+          },
+        ]
+      : []),
+    ...contextos,
+  ];
   const preferencia = await obterPreferenciaFimDaFala(acesso.usuario.id);
 
   return (
     <div className="flex h-dvh flex-col">
       {contextos.length ? (
         <PainelConversas
-          contextos={contextos}
+          contextos={opcoes}
           preferenciaFimDaFala={preferencia}
         />
       ) : (

@@ -8,6 +8,8 @@ import { limparParaFala } from "./tratamento-texto";
 export type EventoFluxo =
   | { tipo: "inicio"; conversaId?: string }
   | { tipo: "texto"; delta: string }
+  /** Etapa interna (ex.: "Consultando o conhecimento…"), só para o indicador de estado. */
+  | { tipo: "etapa"; detalhe: string }
   | { tipo: "audio"; indice: number; wav: string }
   | { tipo: "audio-indisponivel" }
   | {

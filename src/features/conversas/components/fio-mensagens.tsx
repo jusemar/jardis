@@ -63,6 +63,7 @@ export function FioMensagens({
           ) : (
             m.conteudo
           )}
+          {m.conhecimento && <ResumoConhecimento c={m.conhecimento} />}
           <footer className="mt-1 flex items-center gap-2 text-[11px] opacity-70">
             {m.origem === "voz" && (
               <Mic className="size-3" aria-label="por voz" />
@@ -109,5 +110,37 @@ export function FioMensagens({
       )}
       <div ref={fim} />
     </div>
+  );
+}
+
+/** Transparência: que conhecimento registrado foi usado ou gravado nesta resposta. */
+function ResumoConhecimento({
+  c,
+}: {
+  c: NonNullable<MensagemConversa["conhecimento"]>;
+}) {
+  const partes: string[] = [];
+  if (c.registrados)
+    partes.push(
+      `${c.registrados} ${c.registrados === 1 ? "informação registrada" : "informações registradas"}`,
+    );
+  if (c.conflitos)
+    partes.push(
+      `${c.conflitos} ${c.conflitos === 1 ? "conflito" : "conflitos"} para esclarecer`,
+    );
+  if (c.usado.length)
+    partes.push(
+      `consultado: ${c.usado.map((u) => `${u.nome} (${u.contexto})`).join(", ")}`,
+    );
+  if (!partes.length && c.contextosEnvolvidos.length > 1)
+    partes.push(`empresas: ${c.contextosEnvolvidos.join(", ")}`);
+  if (!partes.length) return null;
+  return (
+    <p
+      data-conhecimento
+      className="text-muted-foreground mt-2 border-t pt-1 text-[11px]"
+    >
+      Conhecimento · {partes.join(" · ")}
+    </p>
   );
 }

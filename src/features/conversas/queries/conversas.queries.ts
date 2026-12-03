@@ -4,7 +4,10 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 
 import { comEscopo, obterBanco } from "@/db/connection";
 import { conversas, mensagens } from "@/db/schema";
-import { exigirContexto } from "@/features/contextos/lib/exigir-contexto";
+import {
+  escopoBanco,
+  exigirEscopoConversa,
+} from "@/features/contextos/lib/exigir-escopo-conversa";
 import { obterMotorPadrao } from "@/features/motores/lib/registro-motores";
 import { saudeVoz } from "@/features/voz/lib/servico-voz";
 
@@ -16,24 +19,22 @@ import type {
   ResumoConversa,
 } from "../types/conversa";
 
-/** Conversas do usuário no contexto (o RLS garante: só as dele, só deste contexto). */
+/** Conversas do usuário no contexto ou na Geral (o RLS garante: só as dele, só deste escopo). */
 export async function listarConversas(
   contexto: string,
 ): Promise<ResumoConversa[]> {
   const { contexto: slug } = esquemaConsulta.parse({ contexto });
-  const acesso = await exigirContexto(slug, "conversas:historico");
-  const linhas = await comEscopo(
-    { usuarioId: acesso.usuarioId, contextoId: acesso.contexto.id },
-    (tx) =>
-      tx
-        .select({
-          id: conversas.id,
-          titulo: conversas.titulo,
-          atualizadoEm: conversas.atualizadoEm,
-        })
-        .from(conversas)
-        .orderBy(desc(conversas.atualizadoEm))
-        .limit(50),
+  const acesso = await exigirEscopoConversa(slug, "conversas:historico");
+  const linhas = await comEscopo(escopoBanco(acesso), (tx) =>
+    tx
+      .select({
+        id: conversas.id,
+        titulo: conversas.titulo,
+        atualizadoEm: conversas.atualizadoEm,
+      })
+      .from(conversas)
+      .orderBy(desc(conversas.atualizadoEm))
+      .limit(50),
   );
   return linhas.map((l) => ({
     ...l,
@@ -47,16 +48,17 @@ export async function buscarMensagens(
   conversaId: string,
 ): Promise<MensagemConversa[]> {
   const dados = esquemaConsulta.parse({ contexto, conversaId });
-  const acesso = await exigirContexto(dados.contexto, "conversas:historico");
-  const linhas = await comEscopo(
-    { usuarioId: acesso.usuarioId, contextoId: acesso.contexto.id },
-    (tx) =>
-      tx
-        .select()
-        .from(mensagens)
-        .where(eq(mensagens.conversaId, dados.conversaId!))
-        .orderBy(asc(mensagens.criadoEm))
-        .limit(500),
+  const acesso = await exigirEscopoConversa(
+    dados.contexto,
+    "conversas:historico",
+  );
+  const linhas = await comEscopo(escopoBanco(acesso), (tx) =>
+    tx
+      .select()
+      .from(mensagens)
+      .where(eq(mensagens.conversaId, dados.conversaId!))
+      .orderBy(asc(mensagens.criadoEm))
+      .limit(500),
   );
   return linhas.map(mapearMensagem);
 }

@@ -11,11 +11,12 @@ import {
 export type OpcaoContexto = {
   slug: string;
   nome: string;
-  tipo: "pessoal" | "empresa";
+  tipo: "pessoal" | "empresa" | "geral";
   ficticio: boolean;
 };
 
-// Só lista os contextos em que o usuário tem vínculo (vindos do servidor).
+// Só lista os contextos em que o usuário tem vínculo (vindos do servidor) e, para quem tem
+// autorização transversal explícita, a conversa "Geral" (todas as empresas no mesmo chat).
 export function SeletorContexto({
   contextos,
   valor,

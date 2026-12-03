@@ -12,6 +12,13 @@ export type MensagemConversa = {
   estado: "concluida" | "erro" | "interrompida";
   criadoEm: string;
   duracaoMs?: number;
+  /** Conhecimento usado/registrado na resposta (Etapa 11), para transparência na interface. */
+  conhecimento?: {
+    usado: Array<{ nome: string; contexto: string }>;
+    registrados: number;
+    conflitos: number;
+    contextosEnvolvidos: string[];
+  };
 };
 
 export type EstadoServicos = {

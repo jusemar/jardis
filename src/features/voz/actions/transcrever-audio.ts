@@ -1,10 +1,8 @@
 "use server";
 
 import { registrarAuditoria } from "@/features/auditoria/lib/registrar-auditoria";
-import {
-  AcessoNegadoErro,
-  exigirContexto,
-} from "@/features/contextos/lib/exigir-contexto";
+import { AcessoNegadoErro } from "@/features/contextos/lib/exigir-contexto";
+import { exigirEscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
 
 import { ErroVoz, transcrever } from "../lib/servico-voz";
 import { filtrarTranscricao } from "../lib/tratamento-texto";
@@ -27,7 +25,7 @@ export async function transcreverAudio(
   const contexto = String(dados.get("contexto") ?? "");
   const audio = dados.get("audio");
   try {
-    const acesso = await exigirContexto(contexto, "conversas:usar");
+    const acesso = await exigirEscopoConversa(contexto, "conversas:usar");
     if (!(audio instanceof Blob) || audio.size === 0)
       return { ok: false, erro: "Nenhum áudio recebido." };
     if (audio.size > TAMANHO_MAXIMO)
@@ -41,7 +39,7 @@ export async function transcreverAudio(
     const filtrado = filtrarTranscricao(texto);
     await registrarAuditoria({
       usuarioId: acesso.usuarioId,
-      contextoId: acesso.contexto.id,
+      contextoId: acesso.contexto?.id ?? null,
       acao: "voz.transcricao",
       resultado: "permitido",
       detalhes: {

@@ -141,3 +141,40 @@ export function contextosParaTipo<T extends ContextoBasico>(
   const dominio = DOMINIO_DO_TIPO[tipo];
   return dominio ? responsaveisPeloDominio(dominio, contextos) : [];
 }
+
+/**
+ * A mensagem continua o assunto anterior? ("e o prazo dela?", "e o telefone?", "quanto custa esse?").
+ * Só então as entidades da resposta anterior são reaproveitadas — evita arrastar contexto para
+ * um assunto novo ("mudando de assunto: …").
+ */
+export function ehContinuacao(texto: string): boolean {
+  const t = normalizar(texto).trim();
+  if (
+    /\b(mudando de assunto|outro assunto|outra coisa|esquece|deixa pra la)\b/.test(
+      t,
+    )
+  )
+    return false;
+  const palavrasT = t.split(/\s+/).filter(Boolean);
+  if (palavrasT.length > 12) return false;
+  if (/^e\s/.test(t)) return true;
+  if (
+    /\b(dele|dela|deles|delas|desse|dessa|desses|dessas|disso|nele|nela|esse|essa|este|esta|mesmo|mesma)\b/.test(
+      t,
+    )
+  )
+    return true;
+  return (
+    palavrasT.length <= 6 &&
+    /\b(preco|precos|valor|prazo|minimo|telefone|email|e-mail|pagamento|disponibilidade|contato|entrega)\b/.test(
+      t,
+    )
+  );
+}
+
+/** Pedido de listagem ou comparação ("quais produtos…", "compare os preços…", "qual o mais barato"). */
+export function ehListagem(texto: string): boolean {
+  return /\b(quais|compar\w*|list\w*|melhores?|mais barat\w*|menor preco|ranking)\b/.test(
+    normalizar(texto),
+  );
+}

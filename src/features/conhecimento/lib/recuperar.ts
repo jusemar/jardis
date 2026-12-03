@@ -408,7 +408,7 @@ export async function montarBlocos(
     const def = ATRIBUTOS[f.atributo];
     let s = `${def?.rotulo ?? f.atributo} ${formatarValor(f.valor)}`;
     const ant = anteriorDe.get(f.id);
-    s += ` (desde ${formatarData(f.validoDe)}${ant ? `; antes ${formatarValor(ant.valor)}` : ""})`;
+    s += ` (desde ${formatarData(f.validoDe)}${ant ? `; valor anterior, já substituído: ${formatarValor(ant.valor)}` : ""})`;
     if (f.confirmacao !== "fornecido_proprietario")
       s += ` [${ROTULO_CONFIRMACAO[f.confirmacao as Confirmacao]}]`;
     const dias = (Date.now() - f.validoDe.getTime()) / 86_400_000;

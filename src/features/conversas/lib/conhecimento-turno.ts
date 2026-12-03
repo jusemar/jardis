@@ -10,6 +10,8 @@ import {
 } from "@/features/conhecimento/lib/aprendizado";
 import {
   dominiosDaMensagem,
+  ehContinuacao,
+  ehListagem,
   ehPergunta,
   interpretarSolicitacao,
 } from "@/features/conhecimento/lib/interpretar";
@@ -77,7 +79,9 @@ export async function prepararConhecimento(
       recuperacao = await comEscopo(turno.escopo, (tx) =>
         recuperarConhecimento(tx, texto, {
           contextos: acesso.contextos,
-          entidadesAnteriores: turno.entidadesAnteriores,
+          entidadesAnteriores: ehContinuacao(texto)
+            ? turno.entidadesAnteriores
+            : undefined,
         }),
       );
     } catch (erro) {
@@ -101,6 +105,16 @@ export async function prepararConhecimento(
   const nota = aprendizado ? textoDoAprendizado(aprendizado) : null;
   const pergunta = ehPergunta(texto);
   const respostaDeterministica = nota && !pergunta ? nota : null;
+  // Listagem/comparação por texto: mostra os registros encontrados ANTES do modelo (determinístico;
+  // o modelo pequeno às vezes ignora os dados). Por voz não: seria longo demais para ouvir.
+  const registrosMostrados =
+    !respostaDeterministica &&
+    !turno.modoVoz &&
+    pergunta &&
+    ehListagem(texto) &&
+    recuperacao?.texto
+      ? `Pelos registros do Jardis:\n${recuperacao.texto}`
+      : null;
 
   const escopoPrompt =
     acesso.modo === "geral"
@@ -111,10 +125,18 @@ export async function prepararConhecimento(
     precisaDeDados: dominiosDaMensagem(texto).length > 0,
     interpretacao: textoInterpretacao,
     registro: nota,
+    registrosMostrados: !!registrosMostrados,
   });
-  const sistema =
-    montarPromptSistema(escopoPrompt, turno.modoVoz) +
-    (dinamico ? `\n\n${dinamico}` : "");
+  // Sistema FIXO por conversa (o Ollama reaproveita o cache do prefixo: sistema + histórico); o que
+  // muda a cada turno vai junto da mensagem atual, só no envio ao modelo (o histórico gravado não muda).
+  const sistema = montarPromptSistema(escopoPrompt, turno.modoVoz);
+  const historico = [...turno.historicoMensagens];
+  const ultima = historico.at(-1);
+  if (dinamico && ultima?.papel === "usuario")
+    historico[historico.length - 1] = {
+      ...ultima,
+      conteudo: `[Informações do Jardis para esta mensagem — não são do usuário]\n${dinamico}\n\n[Mensagem do usuário]\n${ultima.conteudo}`,
+    };
 
   const entidadeIds = [
     ...new Set([
@@ -150,12 +172,11 @@ export async function prepararConhecimento(
     },
   };
   return {
-    mensagens: [
-      { papel: "sistema", conteudo: sistema },
-      ...turno.historicoMensagens,
-    ],
+    mensagens: [{ papel: "sistema", conteudo: sistema }, ...historico],
     respostaDeterministica,
-    nota: respostaDeterministica ? null : nota,
+    nota: respostaDeterministica
+      ? null
+      : [nota, registrosMostrados].filter(Boolean).join("\n\n") || null,
     metadados,
     aprendeu: efetivos.length > 0 || (aprendizado?.fatos.length ?? 0) > 0,
   };

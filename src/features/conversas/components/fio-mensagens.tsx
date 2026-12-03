@@ -7,15 +7,19 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import type { MensagemConversa } from "../types/conversa";
+import { TextoMarkdown } from "./texto-markdown";
 
 // Mensagens da conversa. Só mostra o que veio do servidor (nada simulado).
 export function FioMensagens({
   mensagens,
   pendente,
+  respostaParcial,
   aoOuvir,
 }: {
   mensagens: MensagemConversa[];
   pendente: string | null;
+  /** Resposta chegando em tempo real (null = nenhuma em andamento). */
+  respostaParcial: string | null;
   aoOuvir: (id: string) => void;
 }) {
   const fim = useRef<HTMLDivElement>(null);
@@ -24,9 +28,9 @@ export function FioMensagens({
   // ("TypeError: ... is not a function" ao rodar a limpeza do efeito).
   useEffect(() => {
     fim.current?.scrollIntoView({ block: "end" });
-  }, [mensagens.length, pendente]);
+  }, [mensagens.length, pendente, respostaParcial]);
 
-  if (!mensagens.length && !pendente) {
+  if (!mensagens.length && !pendente && respostaParcial === null) {
     return (
       <div className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-center text-sm">
         Escreva uma mensagem ou use o microfone para conversar com o Jardis.
@@ -46,15 +50,19 @@ export function FioMensagens({
           data-papel={m.papel}
           data-estado={m.estado}
           className={cn(
-            "max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap",
+            "max-w-[85%] rounded-xl px-3 py-2 text-sm",
             m.papel === "usuario"
-              ? "bg-primary text-primary-foreground self-end"
+              ? "bg-primary text-primary-foreground self-end whitespace-pre-wrap"
               : "bg-card self-start border",
             m.estado === "erro" && "border-destructive/40 text-destructive",
             m.estado === "interrompida" && "text-muted-foreground italic",
           )}
         >
-          {m.conteudo}
+          {m.papel === "assistente" ? (
+            <TextoMarkdown texto={m.conteudo} />
+          ) : (
+            m.conteudo
+          )}
           <footer className="mt-1 flex items-center gap-2 text-[11px] opacity-70">
             {m.origem === "voz" && (
               <Mic className="size-3" aria-label="por voz" />
@@ -84,6 +92,19 @@ export function FioMensagens({
       {pendente && (
         <article className="bg-primary/70 text-primary-foreground max-w-[85%] self-end rounded-xl px-3 py-2 text-sm whitespace-pre-wrap">
           {pendente}
+        </article>
+      )}
+      {respostaParcial !== null && (
+        <article
+          data-papel="parcial"
+          aria-busy="true"
+          className="bg-card max-w-[85%] self-start rounded-xl border px-3 py-2 text-sm"
+        >
+          {respostaParcial ? (
+            <TextoMarkdown texto={respostaParcial} />
+          ) : (
+            <span className="text-muted-foreground">…</span>
+          )}
         </article>
       )}
       <div ref={fim} />

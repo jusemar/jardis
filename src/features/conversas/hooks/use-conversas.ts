@@ -1,11 +1,8 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
-import {
-  enviarMensagem,
-  interromperResposta,
-} from "../actions/enviar-mensagem";
+import { interromperResposta } from "../actions/conversa.actions";
 import { chavesConversas } from "../constants/chaves-query";
 import {
   buscarMensagens,
@@ -33,21 +30,6 @@ export function useEstadoServicos() {
     queryKey: chavesConversas.servicos,
     queryFn: () => consultarEstadoServicos(),
     refetchInterval: 15_000,
-  });
-}
-
-export function useEnviarMensagem(contexto: string) {
-  const cliente = useQueryClient();
-  return useMutation({
-    mutationFn: enviarMensagem,
-    onSettled: (resultado) => {
-      cliente.invalidateQueries({ queryKey: chavesConversas.lista(contexto) });
-      const id = resultado?.conversaId;
-      if (id)
-        cliente.invalidateQueries({
-          queryKey: chavesConversas.mensagens(contexto, id),
-        });
-    },
   });
 }
 

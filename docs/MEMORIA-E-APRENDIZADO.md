@@ -284,3 +284,80 @@ empresa é requisito da fase 7.
 - Preservado para a próxima etapa: PostgreSQL canônico → projeção Markdown/Obsidian **por empresa**, BM25 + tsvector + pgvector
   (a extensão já existe na imagem do banco, ainda não habilitada), grafo de conhecimento e SQLite do OpenJarvis só como auxiliar.
   O vault de demonstração não é usado como memória de empresas.
+
+## 19. Memória oficial, aprendizado e recuperação (Etapa 11, 2026-12-03)
+
+**Estado: implementado e testado com dados fictícios; aguarda o teste manual do proprietário.**
+
+### 19.1 Responsabilidades (sem duplicar a fonte da verdade)
+
+| Componente | Papel | Estado |
+|---|---|---|
+| PostgreSQL (`entidades`, `entidade_apelidos`, `fatos`, `relacoes`, `conflitos_conhecimento`, `alteracoes_conhecimento`) | **Fonte oficial** do conhecimento, com histórico, proveniência, RLS por contexto | Testado |
+| Obsidian (vault integrado do proprietário) | Visualização, navegação, grafo e **correção humana** (projeção + sincronização bidirecional) | Testado (vault temporário e vault real sem dados) |
+| BM25 (Okapi, PT-BR) | Recuperação lexical; índice invertido próprio (`indice_termos`), calculado no PostgreSQL | Testado |
+| tsvector (`portuguese`) + GIN | Busca textual complementar dentro do PostgreSQL | Testado |
+| pgvector (`documentos_busca.embedding vector(768)`) | Recuperação semântica | **Fundação pronta, desligada**: exige um modelo de embeddings (ver 19.6) |
+| Grafo de conhecimento (`relacoes`) | Relações explícitas (fornece, contato de, fornecedor de…) e filtro de contaminação | Testado |
+| SQLite | Só uso interno do OpenJarvis (inalterado) | — |
+
+Não houve Neo4j nem infraestrutura nova: tudo roda no PostgreSQL existente (extensão `vector` 0.8.6, já presente na imagem pgvector/pg17).
+
+### 19.2 Aprendizado controlado (o modelo propõe; o código decide)
+
+Fluxo a cada mensagem (`src/features/conhecimento/lib/aprendizado.ts`), **sem precisar de "memorize isso"**:
+
+1. Portas determinísticas (sem chamar o modelo): permissão `conhecimento:registrar`, credenciais (`contemCredencial` → nada é gravado),
+   pergunta direta, sinais comerciais (`temSinaisDeConhecimento`), hipótese ("acho", "talvez" → não grava).
+2. Classificação da certeza: proprietário/usuário, terceiro ("o fornecedor disse…"), não confirmado.
+3. **Proposta** pelo `qwen3.5:2b` com saída estruturada (JSON Schema plano e específico do domínio; chamada direta ao Ollama local,
+   porque o servidor do OpenJarvis não repassa `response_format`). O vocativo "Jardis, …" é removido antes.
+4. **Validação** (`validar.ts`): todo nome e todo número precisam estar **ancorados no texto** (números por extenso incluídos);
+   "Jardis" e nomes das empresas do ecossistema nunca viram fornecedor; preço exige produto; contatos extraídos por regra.
+5. Contexto: menção explícita → entidade já existente → regra de domínio (fornecedores e compras → **Nooo**) → senão, pergunta.
+6. Resolução de entidade (`resolver.ts`): chave exata → apelido → nome parcial distintivo; empate desfeito pelo produto; ambíguo → pergunta.
+7. Fatos com histórico (`registrar.ts`): criado / inalterado / atualizado (o anterior recebe `valido_ate` e `substituido_por`) /
+   **conflito** (valor anterior declarado diferente do registrado, fonte mais fraca que a atual, ou valor revisado pelo proprietário).
+   Repetir o valor de um conflito aberto, pelo proprietário, resolve o conflito.
+8. Relações (fornecedor → produto), log de alterações (outbox para o Obsidian) e reindexação.
+
+A resposta de um registro é **determinística** ("Registrei na Nooo: …", "Atualizei…", "Não alterei… Qual é o valor correto?") e não depende do modelo.
+
+### 19.3 Recuperação automática (`recuperar.ts`)
+
+Menções exatas (n-gramas de nomes e apelidos) e SKU/GTIN → BM25 + tsvector (+ pgvector, se ligado) → fusão RRF **só para ordenar**
+(empate desfeito pelo BM25) → limiar relativo (35% do melhor BM25 **desta** consulta; a pontuação BM25 não é probabilidade) →
+com entidade citada, só entram vizinhos no grafo (sem contaminação) → consulta por tipo ("quais fornecedores…") → continuidade
+("e o prazo dela?") **apenas** quando há marca de continuação (`ehContinuacao`). Bloco curto (≤ 2400 caracteres) com fatos atuais,
+valor anterior, confirmação, possível desatualização e anotações do proprietário. Assunto alheio → nada é injetado.
+
+O conhecimento do turno segue **junto da mensagem atual** (só no envio ao modelo); o prompt de sistema é fixo por conversa, para
+o Ollama reaproveitar o cache do prefixo. Em perguntas de listagem/comparação por texto, o Jardis mostra os registros antes da
+resposta do modelo (determinístico: o 2B às vezes ignora dados fornecidos — comprovado no e2e).
+
+### 19.4 Distinções de confiabilidade
+
+`fornecido_proprietario`, `fornecido_usuario`, `verificado`, `terceiro`, `nao_confirmado`, `inferencia`, `hipotese` (enum
+`confirmacao_conhecimento`), mais "possivelmente desatualizado" por atributo (`desatualizaEmDias`). Hipóteses não são gravadas.
+
+### 19.5 Contrato para agentes futuros (`servico-conhecimento.ts`)
+
+`consultarComoAgente` / `proporComoAgente`: a memória pertence ao Jardis e ao contexto, não ao agente. Capacidades do agente =
+interseção com as permissões do usuário responsável (nunca mais). O agente lê o próprio contexto de atuação e, nas empresas
+atendidas, **somente os tipos dos escopos delegados** (`delegacoes.escopos`, ex.: `catalogo:ler` → produtos, sem fornecedores nem
+preços de compra). Propostas de agente entram com origem `agente` e a confirmação informada (ex.: `terceiro`).
+
+### 19.6 Busca semântica (pgvector): requisitos antes de qualquer download
+
+- Modelo sugerido: `nomic-embed-text` (Ollama, ~274 MB, 768 dimensões, roda na GPU/CPU local, sem custo). **Não baixado** (regra 10).
+- Para ligar: autorização → `ollama pull nomic-embed-text` (no Ollama do Jardis) → `JARDIS_MODELO_EMBEDDINGS=nomic-embed-text` →
+  `npm run conhecimento -- reindexar`. O caminho SQL do pgvector já é testado com um gerador determinístico (sem modelo).
+
+### 19.7 Limitações conhecidas (honestas)
+
+- O `qwen3.5:2b` às vezes reformula mal o que recebeu (ex.: misturar valor atual e anterior); por isso valores críticos aparecem
+  em textos determinísticos e o rótulo do valor anterior é explícito. Respostas livres do modelo continuam sujeitas a erro.
+- Extração: ~3–4 s por mensagem com dados comerciais (só quando há sinais); mensagens comuns não chamam o extrator.
+- Atributos cobertos nesta etapa: preço, preço de venda, pedido mínimo, prazo, disponibilidade, condição de pagamento, telefone,
+  e-mail, SKU, GTIN e observação. Cotações/negociações/compras têm tipos e estrutura, mas o fluxo é da Etapa 12.
+- O modelo continua vendo o **histórico da própria conversa**; "sem contaminação" se refere ao que a memória injeta.

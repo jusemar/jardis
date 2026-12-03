@@ -228,3 +228,33 @@ Só valem se o OpenJarvis continuar lendo vaults diretamente. Na arquitetura aci
    ```
 5. **Desfazer tudo** (volta o vault ao estado inicial, preservando o `.obsidian`):
    `python3 ~/jardes-stack/tests/obsidian/gerar_vault.py --recriar`
+
+## 12. Organização automática e sincronização bidirecional (Etapa 11)
+
+**Estado: implementado e testado (vault temporário nos testes; vault real criado, ainda sem conhecimento); aguarda o teste manual.**
+
+- **Vault integrado do proprietário:** `C:\Users\Junior\Jardis-Vaults\Jardis-Conhecimento` (`/mnt/c/...`; env
+  `JARDIS_VAULT_PROPRIETARIO`; `JARDIS_OBSIDIAN=desligado` desliga). Representação **exclusiva do proprietário** (o Obsidian não
+  tem controle de acesso). Outros usuários: exportação por empresa (`npm run conhecimento -- exportar <empresa> <pasta>`).
+  O vault demonstrativo da Etapa 08 (`Jardis`) não foi alterado.
+- **Estrutura criada pelo Jardis:** `Ecossistema.md` (empresas e relações de serviço), `Empresas/<Empresa>/<Empresa>.md`,
+  `Empresas/<Empresa>/{Fornecedores,Produtos,Contatos,Cotações,…}/`, `Pessoal/`, `_Jardis/Pendências.md`, `LEIA-ME.md` e
+  `.obsidian/graph.json` com cores por empresa (só criado se não existir).
+- **Notas:** frontmatter com `jardis_id` (identidade estável), tipo, empresa, versão, origem, confirmação e relações tipadas;
+  seções **Dados** (editável: `- Rótulo: valor` ou `- Produto · Rótulo: valor`), **Relações** (links com caminho completo, sem
+  ambiguidade entre empresas), **Histórico**, **Proveniência** e **Anotações do proprietário** (texto livre preservado).
+- **Projeção (banco → nota):** pelo log de alterações (outbox) a cada 15 s no processo do servidor e logo após um aprendizado;
+  escrita atômica; idempotente; nunca sobrescreve uma nota com edição ainda não sincronizada.
+- **Sincronização (nota → banco):** edições em Dados viram fatos do proprietário (`revisado_proprietario`, origem `obsidian`),
+  com histórico; anotações são gravadas; nota nova numa pasta de tipo cria a entidade (sem duplicar: nome existente → pendência);
+  renomear mantém a identidade (o nome antigo vira apelido); apagar a nota **arquiva** a entidade (nada é apagado do banco);
+  mover entre empresas → pendência; edição simultânea no Jardis e no Obsidian → pendência, sem sobrescrever. Hashes evitam ciclos.
+- **Pendências** ficam em `_Jardis/Pendências.md`. Credenciais digitadas numa nota são recusadas.
+- Manutenção: `npm run conhecimento -- estado | sincronizar | reprojetar | reindexar | exportar`.
+
+### Teste manual (Etapa 11)
+
+1. No Obsidian, "Abrir pasta como cofre" → `C:\Users\Junior\Jardis-Vaults\Jardis-Conhecimento` (confiar no autor: não há plugins).
+2. No Jardis (conversa Geral), informe um fornecedor fictício com preço e prazo; em até ~15 s a nota aparece em
+   `Empresas/Nooo/Fornecedores/` e o produto em `Empresas/Nooo/Produtos/`. Veja o grafo (Ctrl+G): cores por empresa.
+3. Corrija um valor em **Dados** ou escreva em **Anotações do proprietário**, salve e pergunte ao Jardis: a correção vale.

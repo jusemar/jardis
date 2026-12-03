@@ -34,9 +34,9 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 | 4 | Consolidação dos recursos reaproveitáveis | 09 (proposta) | ⏳ Pendente (**próxima recomendada**). Insumos prontos: `COMPARATIVO-MOTORES.md`, `OBSIDIAN.md` §9 |
 | 5 | Validação final da arquitetura híbrida (ADR-001) | 10 (proposta) | 🟠 **Parcial**: evidências da Etapa 06 (executores isolados, sem multi-tenancy nativo) e da Etapa 07 (Claude Code como segundo motor via stream-json). Faltam a PoC do adaptador com fila e os testes de isolamento |
 | 6 | Fundação da plataforma própria Jardis com Next.js | 09 + 10 | ✅ **Funcional localmente** (Etapa 10): banco exclusivo com RLS, Better Auth, contextos, conversa real por texto e voz pelo painel, inicialização centralizada (`APLICACAO-WEB.md`). Falta o teste manual do proprietário |
-| 7 | Construção da memória híbrida própria | 12 (proposta) | ⏳ Pendente |
-| 8 | Agentes de compras, cotações, negociações, preços e catálogo da **Nooo** | 13 (proposta) | ⏳ Pendente |
-| 9 | Agentes de marketing da **Netviu** (para Nooo, Vincis e ela mesma) | 14 (proposta) | ⏳ Pendente |
+| 7 | Construção da memória híbrida própria + conversa Geral integrada | 11 | 🟢 **Implementada e testada** (Etapa 11, dados fictícios): PostgreSQL como fonte oficial, aprendizado validado, recuperação BM25/tsvector/grafo (pgvector pronto, desligado), Obsidian bidirecional, conversa Geral com RLS. **Aguarda o teste manual do proprietário** |
+| 8 | Agentes de compras, cotações, negociações, preços e catálogo da **Nooo** | 12 (proposta) | ⏳ Próxima (primeira prioridade estratégica); só com autorização |
+| 9 | Agentes de marketing da **Netviu** (para Nooo, Vincis e ela mesma) | 13 (proposta) | ⏳ Pendente |
 | 10 | Demais funcionalidades pessoais e empresariais | 15+ | ⏳ Pendente |
 
 ## Detalhe das etapas concluídas
@@ -48,6 +48,7 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 | 06 | Investigação da memória (causa comprovada; correção por configuração), indicador de relevância, EgressGuard tolerante a variações, testes A–J, auditoria de recursos nativos, PoC de executores isolados, ADR-001 | 2026-11-29 |
 | 07 | Pendências da Etapa 06 (limpeza de 459 MiB, reinício, validação); auditoria, instalação isolada e avaliação do Jarvis do Matheus com cérebro local (Claude Code → Ollama) e voz local (Whisper/Kokoro do OpenJarvis); `JARVIS-MATHEUS.md`, `COMPARATIVO-MOTORES.md` | 2026-11-29 |
 | 10 | Fundação funcional: Git local; PostgreSQL exclusivo + Drizzle + RLS; Better Auth; contextos Pessoal/Nooo/Netviu/Vincis (fictícios); executor OpenJarvis do Jardis + adaptador; Conversas por texto e voz (Whisper/Kokoro, recursos do Matheus); inicialização centralizada | 2026-11-30 |
+| 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral do proprietário (texto e voz, autorização transversal explícita no servidor e no RLS); memória oficial no PostgreSQL com histórico, conflitos e proveniência; aprendizado automático validado (o modelo só propõe); recuperação híbrida sem contaminação; Obsidian integrado e bidirecional; contrato de conhecimento para agentes com delegação; contexto fictício Jaaa | 2026-12-03 |
 | 09 | Correção e consolidação da arquitetura: protótipo Vite migrado para Next.js 15.5 (mesma stack da Nooo); aplicação única com Home pública (`/`) e estrutura do painel administrativo protegido (`/admin`); Vite proibido; regras 20–24 no AGENTS.md; `APLICACAO-WEB.md` | 2026-11-30 |
 | 08 | Obsidian oficial instalado (winget, escopo do usuário); vault fictício por empresa em `C:\Users\Junior\Jardis-Vaults\Jardis`; conector Obsidian nativo testado (leitura, BM25, sincronização, lacunas); 12 testes de aprendizado; isolamento por executor; KG nativo × grafo do Obsidian; arquitetura de memória recomendada; `OBSIDIAN.md` | 2026-11-30 |
 
@@ -63,6 +64,8 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 - [x] Etapa 10: login, texto, continuidade, histórico e isolamento aprovados pelo proprietário.
 - [x] Etapa 10 (correção de voz, 2026-12-02): comunicação por voz aprovada pelo proprietário.
 - [ ] Etapa 10 (ajuste final, 2026-12-02): validar o tempo de fim da fala configurável (padrão "Pausado", 2 s).
+- [ ] Etapa 11: teste manual do proprietário (conversa Geral, aprendizado, recuperação, Obsidian `Jardis-Conhecimento`).
+- [ ] Etapa 11: decidir sobre o download do modelo de embeddings (`nomic-embed-text`, ~274 MB) para ligar a busca semântica.
 
 ## Próximas fases em detalhe (dependem de autorização)
 

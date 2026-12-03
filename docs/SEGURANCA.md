@@ -219,3 +219,19 @@ só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`,
 - Markdown das respostas: `react-markdown` com `skipHtml` (HTML vira texto), imagens bloqueadas (sem carregamento remoto),
   links só `http(s)` com `rel="noopener noreferrer nofollow"`. Testado contra `<img onerror>`, `<script>` e `javascript:`.
 - O áudio continua 100% local (Whisper e Kokoro no executor). Nenhuma API externa de voz.
+
+## 3.7 Conversa Geral, conhecimento e Obsidian (Etapa 11)
+
+- **Autorização transversal explícita:** `perfis_plataforma.acesso_transversal` (só o proprietário, por migração). Validada no
+  servidor (`exigirEscopoConversa`, auditoria `conversa_geral.acesso_negado`) **e** no RLS: `jardis_modo_geral()` (SECURITY
+  DEFINER) exige a flag; `jardis_pode_ver_contexto(c)` = vínculo **e** (contexto atual **ou** modo geral autorizado). Forçar
+  `app.modo = geral` sem a flag não vê nem grava nada (testado). O RLS não foi desligado nem enfraquecido.
+- Conhecimento: RLS em todas as tabelas novas; `jardis_app` sem DELETE em entidades/fatos/relações; log de alterações só de
+  inserção (mais marcação de projeção). Conversas por empresa continuam isoladas como na Etapa 10.
+- **Agentes ≤ usuário:** capacidades do agente são a interseção com as permissões do responsável; leitura entre empresas só pelos
+  tipos dos escopos delegados (`catalogo:ler` não dá fornecedores nem preços de compra — testado).
+- **Sem credenciais na memória:** mensagens ou linhas de nota com padrões de senha/token/chave não geram fatos.
+- **Extrator:** chamada só ao Ollama local (`127.0.0.1`), validação de URL local; o executor OpenJarvis segue sem ferramentas e o
+  EgressGuard/configuração das etapas anteriores não foram alterados. O modelo recebe só o bloco mínimo autorizado do turno.
+- **Obsidian:** o vault integrado é exclusivo do proprietário (sem controle de acesso no Obsidian); caminhos são confinados ao
+  vault; escrita atômica; sem plugins, Sync ou Publish.

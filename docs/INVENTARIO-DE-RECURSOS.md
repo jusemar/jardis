@@ -381,3 +381,28 @@ disputando a mesma fila de síntese. Modelo: 1º token em 0,2–0,5 s (não era 
 - Efeito na latência: o tempo entre o fim real da fala e o início da resposta aumenta na mesma medida do silêncio escolhido
   (com o padrão de 2 s, ≈ 1,2 s a mais que com 0,8 s). Quem fala sem pausas pode escolher "Rápido" ou "Normal".
 
+
+## 15. Etapa 11: memória, conhecimento e conversa Geral (2026-12-03)
+
+| Recurso | Estado | Evidência |
+|---|---|---|
+| Conversa Geral (texto e voz) com autorização transversal no servidor e no RLS | Testado | integração 16; e2e (Geral padrão, voz na Geral, usuário restrito recusado: HTTP 400, sem opção Geral) |
+| Memória oficial PostgreSQL (entidades, fatos com histórico, relações, conflitos, outbox) | Testado | integração 1–9, 13, 17 |
+| Aprendizado automático validado (`qwen3.5:2b` propõe; código ancora, resolve e grava) | Testado | integração (extrator falso) + e2e com o modelo real |
+| BM25 PT-BR + tsvector + grafo; sem contaminação | Testado | integração 2, 7, 8, 9, 14/15 |
+| pgvector (busca semântica) | Parcial: caminho SQL testado com gerador determinístico; **modelo de embeddings não instalado** (depende de autorização) | integração "pgvector" |
+| Obsidian integrado e bidirecional (criar, corrigir, renomear, apagar → arquivar, pendências, sem ciclo) | Testado em vault temporário; vault real criado sem conhecimento | integração 10–13 e Obsidian; e2e |
+| Contrato de conhecimento para agentes com delegação por escopo | Testado (consulta); proposta exercitada pelo mesmo caminho da conversa | integração "agentes" |
+| Reinício sem perda de conhecimento | Testado | integração 21; reinício real do app de teste (resposta R$ 92,00 depois) |
+| Contexto Jaaa | Instalado (fictício; `~/jaa` intocado) | — |
+
+**Testes (dados fictícios, `jardis_testes`):** unidade 35/35 · integração 43/43 (19 do conhecimento) · e2e Etapa 11 15/15 ·
+regressão e2e da Etapa 10 (texto e voz) 38/38. Tempos de voz (fim real da fala → áudio, já aquecido, fim da fala padrão 2 s):
+curta 4,8–5,5 s (mediana 5,1) · média 6,5–6,7 s · longa 6,1–6,8 s — compatíveis com a medição da Etapa 10 somada ao +1,2 s do
+silêncio padrão de 2 s (commit ad84947). Aprendizado com dado comercial: ~3–4 s de extração; recuperação ~20–40 ms.
+
+**Arquivos novos/alterados:** ver `APLICACAO-WEB.md` §10.1. Backup do banco antes das migrações:
+`~/jardes-stack/backups/etapa11-banco-20261203-052852/jardis_desenvolvimento.dump` (manter).
+**Limpeza:** usuários, conversas, conhecimento e vaults temporários dos testes removidos; `jardis_testes` vazio; app de teste
+(5721) encerrado. Banco de desenvolvimento: dados do proprietário preservados (1 usuário, 6 conversas, 22 mensagens), sem
+conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (sem dados).

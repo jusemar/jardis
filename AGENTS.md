@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11. Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11 (prioridades e, ao final, memória). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -86,6 +86,9 @@ Detalhes nestes documentos:
 | [docs/OBSIDIAN.md](docs/OBSIDIAN.md) | Obsidian, vault fictício, conector nativo, testes de aprendizado e arquitetura recomendada da memória (Etapa 08) |
 | [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR) |
 
+Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `docs/OBSIDIAN.md` §12, `docs/ARQUITETURA.md` §10,
+`docs/SEGURANCA.md` §3.7.
+
 ## 3. Regras de trabalho para agentes de desenvolvimento
 
 1. **Uma etapa por vez.** Execute somente o que a etapa autorizada pede. Não avance sem autorização.
@@ -151,6 +154,13 @@ Detalhes nestes documentos:
 26. **Dados por contexto** sempre via `exigirContexto()` + `comEscopo()` (RLS). O navegador nunca fala com motor, voz ou banco.
 27. **Git local:** commits pequenos por bloco; nunca versionar `.env.local`, bancos, vaults, modelos ou logs. Sem remoto/GitHub sem autorização.
     Testes automatizados usam só o banco `jardis_testes` com dados fictícios.
+28. **Memória oficial (Etapa 11):** o conhecimento vive no PostgreSQL (`src/features/conhecimento`); Obsidian, BM25, tsvector e
+    pgvector são projeções/índices. O modelo só **propõe** fatos; código valida (ancoragem no texto), resolve a entidade e grava
+    com histórico. Nunca grave hipótese, credencial ou valor não ancorado; conflito vira pergunta, não sobrescrita.
+29. **Conversa Geral:** só com `acesso_transversal` explícito, validado no servidor (`exigirEscopoConversa`) e no RLS
+    (`jardis_pode_ver_contexto`). Agentes usam `servico-conhecimento.ts` e nunca recebem mais que o usuário responsável.
+30. **Vault integrado** `C:\Users\Junior\Jardis-Vaults\Jardis-Conhecimento` é exclusivo do proprietário; o Jardis organiza as pastas.
+    Testes usam vault temporário (`JARDIS_VAULT_PROPRIETARIO`). Modelo de embeddings só com autorização.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -175,6 +185,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | Interface OpenJarvis | http://localhost:5710 |
 | API OpenJarvis | http://127.0.0.1:8710 (somente local) |
 | Ollama | 127.0.0.1:11434, modelo `qwen3.5:2b` (+ alias `jardis-jm-qwen3.5-2b-32k`, mesmos pesos, contexto de 32k, usado pelo Jarvis do Matheus) |
+| Conhecimento (Etapa 11) | Vault integrado `C:\Users\Junior\Jardis-Vaults\Jardis-Conhecimento` (laço a cada 15 s no servidor web) · `npm run conhecimento -- estado\|sincronizar\|reprojetar\|reindexar\|exportar` |
 | Obsidian | 1.15.1 (Windows, usuário). Vault fictício: `C:\Users\Junior\Jardis-Vaults\Jardis` (`/mnt/c/...`); recriar com `~/jardes-stack/tests/obsidian/gerar_vault.py --recriar` |
 | OpenJarvis de teste (Obsidian) | `~/jardes-stack/teste-obsidian/serve.sh start\|stop [netviu]` (portas 8730/8731; não fica ligado) |
 | Jarvis do Matheus | http://localhost:8790 · `~/jardes-stack/jarvis-matheus/bin/jarvis-matheus-start.sh` / `-status.sh` / `-stop.sh` (não fica ligado por padrão) |
@@ -195,6 +206,8 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 08 | Obsidian oficial instalado; vault fictício por empresa; conector Obsidian nativo testado; 12 testes de aprendizado automático; isolamento por executor; KG nativo × grafo visual; arquitetura de memória recomendada | Concluída; falta o teste manual do proprietário no Obsidian |
 
 | 09 | Correção da arquitetura: protótipo Vite migrado para Next.js (stack da Nooo); aplicação única com Home pública e estrutura do painel administrativo protegido; Vite proibido; regras 20–24 | Concluída e aprovada pelo proprietário |
-| 10 | Fundação funcional: Git, PostgreSQL + Drizzle + RLS, Better Auth, contextos fictícios, executor OpenJarvis + adaptador, Conversas por texto e voz, inicialização centralizada; regras 25–27 | Implementada e testada; **aguarda o teste manual do proprietário** |
+| 10 | Fundação funcional: Git, PostgreSQL + Drizzle + RLS, Better Auth, contextos fictícios, executor OpenJarvis + adaptador, Conversas por texto e voz, inicialização centralizada; regras 25–27 | Login, texto, histórico, isolamento e voz aprovados pelo proprietário; falta validar o fim da fala configurável (2 s) |
+| 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral; memória oficial no PostgreSQL; aprendizado validado; recuperação híbrida; Obsidian bidirecional; contrato para agentes; Jaaa fictício; regras 28–30 | Implementada e testada; **aguarda o teste manual do proprietário** |
 
-Próxima etapa: **somente após a validação manual da Etapa 10** e com autorização (sugestão: conhecimento e memória; ver `docs/ROADMAP.md`).
+Próxima etapa: **somente após a validação manual da Etapa 11** e com autorização (Etapa 12 sugerida: agentes de fornecedores,
+cotações e compras da Nooo — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

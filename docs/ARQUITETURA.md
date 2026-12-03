@@ -207,3 +207,17 @@ Evoluções planejadas:
 |---|---|---|
 | Desenvolvimento e testes | Este PC (WSL2 Ubuntu 20.04, GTX 1660 SUPER 6 GB) | Somente local, `127.0.0.1` |
 | Produção | Hospedagem externa (a definir) | Não criada. Exige etapa e autorização próprias |
+
+## 10. Conversa Geral e memória integrada (Etapa 11)
+
+*(Implementado e testado com dados fictícios; aguarda o teste manual.)*
+
+- **Um chat ("Geral")** para o proprietário, por texto ou voz, sem escolher empresa: `contexto_id` nulo em conversas/mensagens,
+  `app.modo = geral` no `comEscopo`, RLS por `jardis_pode_ver_contexto`. As conversas por empresa continuam disponíveis.
+- **Interpretação** (`interpretar.ts`): empresas citadas + domínios (compras, fornecedores, catálogo → Nooo; marketing e tecnologia
+  → Netviu, "para" a empresa atendida; atendimento → Jaaa). Ambiguidade relevante → pergunta.
+- **Memória oficial no PostgreSQL** com projeção para o Obsidian e recuperação híbrida (BM25 + tsvector + pgvector opcional + grafo).
+  Detalhes: `MEMORIA-E-APRENDIZADO.md` §19 e `OBSIDIAN.md` §12.
+- **Contratos para agentes** (`servico-conhecimento.ts`): consulta e proposta no escopo do agente, nunca acima do usuário,
+  com delegação por escopo. Base para os agentes de fornecedores, cotações e compras (Etapa 12, primeira prioridade).
+- Laço do conhecimento no próprio processo Next.js (`instrumentation.ts`, a cada 15 s): sem filas distribuídas (§4).

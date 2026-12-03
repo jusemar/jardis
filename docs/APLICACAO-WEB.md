@@ -170,6 +170,20 @@ Teste ponta a ponta: ver o cabeçalho de `testes/e2e/conversas.e2e.ts` (precisa 
 - Mudança de esquema = arquivo Drizzle + migration versionada (`drizzle/`); RLS em migration `--custom`.
 - Commits pequenos e por bloco; `.env.local` nunca vai para o Git.
 
+## 10.1 Etapa 11: conversa Geral e conhecimento
+
+- Novos domínios: `src/features/conhecimento/` (lib: texto, interpretar, validar, resolver, registrar, indexar, recuperar,
+  aprendizado, servico-conhecimento, embeddings; obsidian: formato, vault, projetar, sincronizar, laco) e
+  `src/features/contextos/lib/exigir-escopo-conversa.ts` (escopo contexto/geral). Extrator: `src/features/motores/lib/extrator-ollama.ts`.
+- Banco: migrações `0004_conhecimento` e `0005_conhecimento_rls` (aplicadas em `jardis_desenvolvimento` e `jardis_testes`).
+- Interface: opção **"Geral · todas as empresas"** (primeira e padrão para quem tem autorização transversal); linha
+  "Conhecimento · …" sob a resposta (registrado, conflitos, o que foi consultado); etapas "Consultando o conhecimento…" no estado.
+  Sem mudança visual além disso; Home pública intocada.
+- Comandos: `npm run conhecimento -- estado|sincronizar|reprojetar|reindexar|exportar <empresa> <pasta>`.
+- Testes: `testes/unidade/conhecimento.testes.ts`, `testes/integracao/conhecimento.testes.ts`, `testes/e2e/conhecimento.e2e.ts`
+  (usuários fictícios: `testes/e2e/preparar-usuarios.ts criar|remover`, app de teste em 127.0.0.1:5721 com
+  `DATABASE_URL=DATABASE_URL_TESTES`, `BETTER_AUTH_URL=http://localhost:5721` e `JARDIS_VAULT_PROPRIETARIO=<vault temporário>`).
+
 ## 11. Próxima etapa (somente com autorização)
 
 Conhecimento e memória (PostgreSQL canônico → projeção Markdown/Obsidian por empresa, BM25/tsvector/pgvector, grafo),

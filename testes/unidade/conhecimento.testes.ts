@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import {
   classificarCerteza,
   contextosMencionados,
+  ehContinuacao,
   ehPergunta,
   ehPerguntaDireta,
   interpretarSolicitacao,
@@ -260,6 +261,17 @@ describe("interpretação transversal (conversa Geral)", () => {
       "nao_confirmado",
     );
     assert.equal(classificarCerteza(HORIZONTE), "afirmacao");
+  });
+  test("continuação do assunto só com marca de continuidade (sem arrastar contexto)", () => {
+    assert.ok(ehContinuacao("e o prazo dela?"));
+    assert.ok(ehContinuacao("E o telefone?"));
+    assert.ok(ehContinuacao("qual o preço?"));
+    assert.ok(
+      !ehContinuacao(
+        "Mudando de assunto: me dê uma dica rápida para organizar a semana.",
+      ),
+    );
+    assert.ok(!ehContinuacao("Qual a capital da França?"));
   });
   test("porta barata do extrator: só com sinal comercial e algo concreto", () => {
     assert.ok(temSinaisDeConhecimento(HORIZONTE));

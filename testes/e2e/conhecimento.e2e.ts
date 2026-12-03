@@ -1,0 +1,262 @@
+// Ponta a ponta da Etapa 11 (navegador real + modelo local REAL no extrator), SEMPRE no jardis_testes.
+// Pré-requisitos: usuários de testes/e2e/preparar-usuarios.ts; app em JARDIS_E2E_BASE com
+// DATABASE_URL=DATABASE_URL_TESTES e JARDIS_VAULT_PROPRIETARIO=<vault temporário> (JARDIS_E2E_VAULT).
+// Uso: JARDIS_E2E_SENHA=... JARDIS_E2E_VAULT=... npx tsx testes/e2e/conhecimento.e2e.ts <chrome-headless-shell>
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { resolve } from "node:path";
+
+import { type Browser, chromium, type Page } from "playwright-core";
+
+const BASE = process.env.JARDIS_E2E_BASE ?? "http://localhost:5721";
+const SENHA = process.env.JARDIS_E2E_SENHA ?? "";
+const VAULT = process.env.JARDIS_E2E_VAULT ?? "";
+const resultados: string[] = [];
+const registrar = (nome: string, ok: boolean, detalhe = "") =>
+  resultados.push(
+    `${ok ? "PASS" : "FAIL"} ${nome}${detalhe ? ` — ${detalhe.replace(/\s+/g, " ").slice(0, 260)}` : ""}`,
+  );
+
+async function abrir(navegador: Browser, email: string) {
+  const ctx = await navegador.newContext({
+    viewport: { width: 1366, height: 860 },
+    permissions: ["microphone"],
+  });
+  const p = await ctx.newPage();
+  const erros: string[] = [];
+  p.on("pageerror", (e) => erros.push(String(e)));
+  await p.goto(`${BASE}/admin/entrar`);
+  await p.fill("#email", email);
+  await p.fill("#senha", SENHA);
+  await p.click("button[type=submit]");
+  await p.waitForURL(`${BASE}/admin`);
+  await p.goto(`${BASE}/admin/conversas`);
+  await p.waitForFunction(
+    () =>
+      document
+        .querySelector("[data-servico=Motor]")
+        ?.getAttribute("data-estado") === "disponível",
+    null,
+    { timeout: 30_000 },
+  );
+  return { p, erros };
+}
+
+const contextoAtual = (p: Page) =>
+  p.locator("[aria-label='Contexto da conversa']").innerText();
+
+async function opcoesDeContexto(p: Page) {
+  await p.click("[aria-label='Contexto da conversa']");
+  const nomes = await p.getByRole("option").allInnerTexts();
+  await p.keyboard.press("Escape");
+  return nomes;
+}
+
+async function enviar(p: Page, texto: string) {
+  const antes = await p.locator("article[data-papel=assistente]").count();
+  const t0 = Date.now();
+  await p.fill("textarea[aria-label='Mensagem para o Jardis']", texto);
+  await p.keyboard.press("Enter");
+  await p.waitForFunction(
+    (n) =>
+      document.querySelectorAll("article[data-papel=assistente]").length > n,
+    antes,
+    { timeout: 150_000 },
+  );
+  await p.waitForTimeout(300);
+  const ultima = p.locator("article[data-papel=assistente]").last();
+  return { texto: (await ultima.innerText()).trim(), ms: Date.now() - t0 };
+}
+
+async function novaConversa(p: Page) {
+  await p
+    .getByRole("button", { name: /Nova conversa/ })
+    .first()
+    .click();
+  await p.waitForTimeout(300);
+}
+
+async function main(exe: string) {
+  const nav = await chromium.launch({
+    executablePath: exe,
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      `--use-file-for-fake-audio-capture=${resolve("testes/e2e/fixtures/voz-curta.wav")}`,
+    ],
+  });
+  try {
+    const { p, erros } = await abrir(nav, "proprietario.teste@exemplo.invalid");
+    const opcoes = await opcoesDeContexto(p);
+    registrar(
+      "proprietário: 'Geral' é a primeira opção e o padrão",
+      /^Geral/.test(opcoes[0]) && /Geral/.test(await contextoAtual(p)),
+      opcoes.join(" | "),
+    );
+    registrar(
+      "proprietário: conversas por empresa preservadas",
+      ["Nooo", "Netviu", "Vincis", "Jaaa", "Pessoal"].every((n) =>
+        opcoes.some((o) => o.startsWith(n)),
+      ),
+    );
+
+    // 1. Aprende (sem "memorize isso"), com o modelo local real como extrator.
+    const a = await enviar(
+      p,
+      "Jardis, a Distribuidora Horizonte fornece kits de transmissão para CG 160 por R$ 85, com pedido mínimo de 20 unidades e entrega em três dias úteis.",
+    );
+    registrar(
+      "aprende da conversa (modelo real → validação → banco)",
+      /Registrei na Nooo/.test(a.texto) &&
+        /85,00/.test(a.texto) &&
+        /20 unidades/.test(a.texto) &&
+        /3 dias úteis/.test(a.texto),
+      `${a.ms} ms: ${a.texto}`,
+    );
+    registrar(
+      "transparência: linha 'Conhecimento' na resposta",
+      /Conhecimento ·.*registrad/.test(a.texto),
+    );
+
+    // 2. Nova conversa recupera sozinha.
+    await novaConversa(p);
+    const r = await enviar(
+      p,
+      "Qual é o preço e o prazo de entrega do kit de transmissão na Distribuidora Horizonte?",
+    );
+    registrar(
+      "nova conversa: recupera sem pedir 'consulte a memória'",
+      /85/.test(r.texto) && /(3|três) dias/.test(r.texto),
+      `${r.ms} ms: ${r.texto}`,
+    );
+
+    // 3/6. Atualiza e guarda o histórico.
+    const u = await enviar(
+      p,
+      "O fornecedor Horizonte aumentou o preço do kit de R$ 85 para R$ 92. O prazo agora é de cinco dias.",
+    );
+    registrar(
+      "atualiza o fornecedor existente com histórico",
+      /92,00/.test(u.texto) && /85,00/.test(u.texto),
+      `${u.ms} ms: ${u.texto}`,
+    );
+
+    // 17. Não aprende hipótese.
+    const h = await enviar(
+      p,
+      "Acho que a Horizonte talvez dê desconto de 10% no kit.",
+    );
+    registrar("hipótese não é registrada", !/Registrei/.test(h.texto), h.texto);
+
+    // 14/15. Nooo e Netviu na mesma conversa, trocando de assunto.
+    const t = await enviar(
+      p,
+      "Quais produtos da Nooo têm melhores condições comerciais para uma futura campanha da Netviu?",
+    );
+    registrar(
+      "Nooo + Netviu na mesma conversa",
+      /Nooo/.test(t.texto) &&
+        /Netviu/.test(t.texto) &&
+        /kit|Kits/i.test(t.texto) &&
+        /92,00/.test(t.texto),
+      `${t.ms} ms: ${t.texto}`,
+    );
+    const s = await enviar(
+      p,
+      "Mudando de assunto: me dê uma dica rápida para organizar a semana.",
+    );
+    registrar(
+      "troca de assunto sem injetar conhecimento irrelevante",
+      !/Conhecimento · .*consultado/.test(s.texto),
+      s.texto,
+    );
+
+    // 18. Voz na conversa Geral (fala fictícia → transcrição → resposta).
+    const antes = await p.locator("article[data-papel=assistente]").count();
+    await p.click("button[aria-label='Falar com o Jardis']");
+    await p
+      .waitForFunction(
+        (n) =>
+          document.querySelectorAll("article[data-papel=assistente]").length >
+          n,
+        antes,
+        { timeout: 150_000 },
+      )
+      .then(
+        () => registrar("voz funciona na conversa Geral", true),
+        (e) => registrar("voz funciona na conversa Geral", false, String(e)),
+      );
+
+    registrar(
+      "sem erros de JavaScript na página",
+      erros.length === 0,
+      erros.join(" | "),
+    );
+
+    // 10/11. Obsidian (vault temporário do app de teste).
+    await p.waitForTimeout(2000);
+    const nota = path.join(
+      VAULT,
+      "Empresas/Nooo/Fornecedores/Distribuidora Horizonte.md",
+    );
+    const conteudo = existsSync(nota) ? readFileSync(nota, "utf8") : "";
+    registrar(
+      "nota criada automaticamente no Obsidian com link do grafo e histórico",
+      /jardis_id:/.test(conteudo) &&
+        /\[\[Empresas\/Nooo\/Produtos\//.test(conteudo) &&
+        /85,00 → R\$\s?92,00/.test(conteudo),
+      existsSync(nota)
+        ? ""
+        : `sem nota; pastas: ${existsSync(VAULT) ? readdirSync(VAULT).join(",") : "vault ausente"}`,
+    );
+
+    // 16. Usuário restrito: sem Geral e sem acesso ao que é da Nooo.
+    const restrito = await abrir(nav, "restrito.teste@exemplo.invalid");
+    const opR = await opcoesDeContexto(restrito.p);
+    registrar(
+      "usuário restrito: sem a opção Geral, só a Netviu",
+      opR.length === 1 && /^Netviu/.test(opR[0]),
+      opR.join(" | "),
+    );
+    const fluxo = await restrito.p.evaluate(async () => {
+      const r = await fetch("/api/conversas/fluxo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contexto: "geral",
+          texto: "Qual o preço do kit?",
+          origem: "texto",
+          falar: false,
+        }),
+      });
+      return r.status;
+    });
+    registrar(
+      "usuário restrito: API recusa a conversa Geral forçada",
+      fluxo >= 400 && fluxo < 500,
+      `HTTP ${fluxo}`,
+    );
+    const rr = await enviar(
+      restrito.p,
+      "Qual o preço do kit de transmissão na Distribuidora Horizonte?",
+    );
+    registrar(
+      "usuário restrito: não recebe dados da Nooo",
+      !/85|92/.test(rr.texto),
+      rr.texto,
+    );
+  } finally {
+    await nav.close();
+  }
+}
+
+main(process.argv[2])
+  .catch((e) => registrar("execução do teste", false, String(e)))
+  .finally(() => {
+    console.log(resultados.join("\n"));
+    const falhas = resultados.filter((r) => r.startsWith("FAIL")).length;
+    console.log(
+      `\n${resultados.length - falhas}/${resultados.length} aprovados`,
+    );
+    process.exitCode = falhas ? 1 : 0;
+  });

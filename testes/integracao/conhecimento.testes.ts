@@ -29,7 +29,6 @@ import {
 } from "@/db/schema";
 import type { Permissao } from "@/features/autenticacao/constants/permissoes";
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
-import type { EscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
 import {
   aprenderDaMensagem,
   textoDoAprendizado,
@@ -49,6 +48,7 @@ import type {
   ExtratorConhecimento,
   PropostaRegistro,
 } from "@/features/conhecimento/types/conhecimento";
+import type { EscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
 
 import { admin, app, criarUsuario, limpar } from "./apoio";
 
@@ -355,7 +355,7 @@ describe("aprendizado, recuperação e atualização (conversa Geral)", () => {
     assert.equal(historico[1].validoAte, null);
     assert.match(
       (await recuperar("preço do kit na Distribuidora Horizonte")).texto,
-      /R\$\s?92,00.*antes R\$\s?85,00/,
+      /R\$\s?92,00.*valor anterior, já substituído: R\$\s?85,00/,
     );
   });
 

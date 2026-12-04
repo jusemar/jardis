@@ -9,6 +9,7 @@ import {
   readFile,
   rename,
   rm,
+  rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -71,6 +72,19 @@ export async function escreverArquivo(
 
 export async function removerArquivo(vault: string, relativo: string) {
   await rm(resolverNoVault(vault, relativo), { force: true });
+  // Sem pastas vazias: sobe removendo as que ficaram vazias (rmdir falha se houver qualquer
+  // arquivo — inclusive anotações do proprietário). A raiz do contexto ("Empresas/<Empresa>" ou
+  // "Pessoal") é mantida.
+  const partes = relativo.split("/").slice(0, -1);
+  const raiz = partes[0] === "Empresas" ? 2 : 1;
+  while (partes.length > raiz) {
+    try {
+      await rmdir(resolverNoVault(vault, partes.join("/")));
+    } catch {
+      break;
+    }
+    partes.pop();
+  }
 }
 
 /** Lista as notas .md (relativas, com "/"), ignorando .obsidian, .trash, .git e pastas ocultas. */

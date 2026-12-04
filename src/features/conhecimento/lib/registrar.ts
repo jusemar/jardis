@@ -246,6 +246,7 @@ export async function registrarFato(
 ): Promise<ResultadoFato> {
   const objetoId = f.objeto?.id ?? null;
   const base = {
+    entidadeId: f.entidade.id,
     contexto: f.contextoNome,
     entidade: f.entidade.nome,
     objeto: f.objeto?.nome,
@@ -298,10 +299,10 @@ export async function registrarFato(
       },
       prov: f.prov,
     });
-    return { ...base, acao: "criado" };
+    return { ...base, acao: "criado", fatoId: novoId };
   }
   if (valoresIguais(atual.valor, f.valor))
-    return { ...base, acao: "inalterado" };
+    return { ...base, acao: "inalterado", fatoId: atual.id };
 
   // Conflito aberto com este mesmo valor + proprietário repetindo = confirmação.
   const ehProprietario = f.prov.confirmacao === "fornecido_proprietario";
@@ -386,7 +387,7 @@ export async function registrarFato(
     },
     prov: f.prov,
   });
-  return { ...base, acao: "atualizado", anterior };
+  return { ...base, acao: "atualizado", anterior, fatoId: novoId };
 }
 
 /** Encerra um fato sem substituto (ex.: linha removida pelo proprietário no Obsidian). Histórico preservado. */
@@ -414,6 +415,48 @@ export async function encerrarFato(
       valor: f.valor,
       motivo,
     },
+    prov,
+  });
+}
+
+/**
+ * INVALIDA uma entidade registrada por engano (empresa errada, interpretação errada): encerra os fatos
+ * atuais, desativa as relações e arquiva a entidade (sai das consultas, do índice e do Obsidian).
+ * Nada é apagado: histórico e auditoria registram o erro e a correção.
+ */
+export async function invalidarEntidade(
+  tx: TransacaoJardis,
+  ent: { id: string; contextoId: string; nome: string },
+  motivo: string,
+  prov: Proveniencia,
+) {
+  const abertos = await tx
+    .select({ id: fatos.id })
+    .from(fatos)
+    .where(and(eq(fatos.entidadeId, ent.id), sql`${fatos.validoAte} is null`));
+  for (const f of abertos) await encerrarFato(tx, f.id, motivo, prov);
+  await tx
+    .update(relacoes)
+    .set({ ativa: false })
+    .where(
+      and(
+        sql`(${relacoes.origemId} = ${ent.id} or ${relacoes.destinoId} = ${ent.id})`,
+        eq(relacoes.ativa, true),
+      ),
+    );
+  await tx
+    .update(entidades)
+    .set({
+      situacao: "arquivada",
+      versao: sql`${entidades.versao} + 1`,
+      atualizadoEm: new Date(),
+    })
+    .where(eq(entidades.id, ent.id));
+  await registrarAlteracao(tx, {
+    contextoId: ent.contextoId,
+    entidadeId: ent.id,
+    evento: "entidade_invalidada",
+    detalhes: { motivo, nome: ent.nome, fatosEncerrados: abertos.length },
     prov,
   });
 }

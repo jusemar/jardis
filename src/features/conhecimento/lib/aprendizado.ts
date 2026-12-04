@@ -18,9 +18,17 @@ import type {
   ExtratorConhecimento,
   FatoProposto,
   PropostaRegistro,
+  PropostaServico,
   Proveniencia,
   ResultadoAprendizado,
 } from "../types/conhecimento";
+import {
+  type Anteriores,
+  aplicarCorrecoes,
+  aprenderConhecimentoGeral,
+  aprenderOrientacao,
+  aprenderServicos,
+} from "./aprendizado-geral";
 import { reindexarEntidades, vizinhosDe } from "./indexar";
 import {
   analisarIntencao,
@@ -29,6 +37,9 @@ import {
   contextosParaTipo,
   dominiosDaMensagem,
   type Intencao,
+  INTENCOES_QUE_APRENDEM,
+  SINAIS_FORNECIMENTO,
+  SINAIS_SERVICO,
   temSinaisDeConhecimento,
 } from "./interpretar";
 import { garantirEntidade, garantirRelacao, registrarFato } from "./registrar";
@@ -39,7 +50,7 @@ import {
   resolverEntidade,
 } from "./resolver";
 import { contemCredencial } from "./segredos";
-import { ngramas, tokenizar } from "./texto";
+import { ngramas, normalizar, tokenizar } from "./texto";
 import { contatosNoTexto, validarPropostas } from "./validar";
 
 type ContextoEscopo = EscopoConversa["contextos"][number];
@@ -142,6 +153,7 @@ const MOTIVO_DA_INTENCAO: Record<
   registro: "sem_sinais",
   atualizacao: "sem_sinais",
   correcao: "sem_sinais",
+  orientacao: "sem_sinais",
 };
 
 const lista = (nomes: string[], conjuncao: "ou" | "e" = "ou") =>
@@ -155,17 +167,40 @@ export async function aprenderDaMensagem(p: {
   conversaId: string | null;
   extrator: ExtratorConhecimento;
   sinal: AbortSignal;
+  /** O que a última resposta registrou/consultou (alvo de "essa informação", "esse valor"). */
+  anteriores?: Anteriores;
 }): Promise<ResultadoAprendizado> {
   const { escopo } = p;
   if (!escopo.permissoes.has("conhecimento:registrar"))
     return vazio("sem_permissao");
   if (contemCredencial(p.texto)) return vazio("credencial");
-  // Só frases de registro, atualização ou correção podem virar conhecimento. Consulta, planejamento,
-  // pedido de execução, autorização e hipótese nunca gravam (nem quando citam preços e prazos).
+  // Só frases de registro, atualização, correção ou orientação podem virar conhecimento. Consulta,
+  // planejamento, pedido de execução, autorização e hipótese nunca gravam (nem citando preços).
   const analise = analisarIntencao(p.texto);
   const texto = analise.textoAprendivel;
   if (!texto) return vazio(MOTIVO_DA_INTENCAO[analise.principal]);
-  if (!temSinaisDeConhecimento(texto)) return vazio("sem_sinais");
+  const aprendiveis = analise.frases.filter((f) =>
+    INTENCOES_QUE_APRENDEM.has(f.intencao),
+  );
+  const orientacoes = aprendiveis
+    .filter((f) => f.intencao === "orientacao")
+    .map((f) => f.frase);
+  const correcoes = aprendiveis
+    .filter((f) => f.intencao === "correcao")
+    .map((f) => f.frase);
+  // Frases com dados (valores, contatos…) vão ao extrator; afirmações gerais, sem modelo.
+  const declarativas = aprendiveis
+    .filter((f) => f.intencao !== "orientacao")
+    .map((f) => f.frase);
+  const comDados = declarativas.filter((f) => temSinaisDeConhecimento(f));
+  const textoDados = comDados.join(" ");
+  if (
+    !orientacoes.length &&
+    !correcoes.length &&
+    !textoDados &&
+    !declarativas.length
+  )
+    return vazio("sem_sinais");
   const confirmacao = confirmacaoDe(texto, escopo.papel);
   if (!confirmacao) return vazio("hipotese");
 
@@ -189,16 +224,39 @@ export async function aprenderDaMensagem(p: {
     }
   }
 
-  let propostas: PropostaRegistro[];
+  // Rota dos dados: serviços/valores recorrentes (qualquer empresa) × fornecimento de produtos.
+  const nDados = normalizar(textoDados);
+  const rotaServico =
+    !!textoDados &&
+    !!p.extrator.extrairServicos &&
+    SINAIS_SERVICO.test(nDados) &&
+    !SINAIS_FORNECIMENTO.test(nDados);
+  let propostas: PropostaRegistro[] = [];
+  let propostasServico: PropostaServico[] = [];
   try {
-    // A empresa é decidida pelo CÓDIGO (contextoExplicito); o extrator recebe a frase sem ela.
-    // O 2B devolvia [] para "fornece … para a Vincis por R$ 28" e extraía certo sem a menção.
-    propostas = await p.extrator.extrair(
-      semMencaoDeEmpresas(texto, contextosRegistro),
-      p.sinal,
-    );
+    if (rotaServico)
+      propostasServico = await p.extrator.extrairServicos!(textoDados, p.sinal);
+    if (textoDados && !propostasServico.length) {
+      // A empresa é decidida pelo CÓDIGO; o extrator de fornecimento recebe a frase sem
+      // "para a Vincis" (o 2B devolvia [] com a menção).
+      propostas = await p.extrator.extrair(
+        semMencaoDeEmpresas(textoDados, contextosRegistro),
+        p.sinal,
+      );
+      if (!rotaServico && !propostas.length && p.extrator.extrairServicos) {
+        const alternativas = await p.extrator.extrairServicos(
+          textoDados,
+          p.sinal,
+        );
+        if (SINAIS_SERVICO.test(nDados)) propostasServico = alternativas;
+        // O 2B às vezes devolve [] no contrato de fornecimento para frases curtas ("A Gráfica X
+        // fornece cartões por R$ 120") e acerta no de serviços: o mesmo conteúdo vira
+        // fornecedor/produto/preço — e passa pela MESMA validação (ancoragem no texto).
+        else propostas = alternativas.map(comoFornecimento);
+      }
+    }
   } catch {
-    return vazio("erro_extrator");
+    if (!orientacoes.length && !correcoes.length) return vazio("erro_extrator");
   }
 
   const resultado = vazio();
@@ -213,31 +271,114 @@ export async function aprenderDaMensagem(p: {
 
   await comEscopo(escopoBanco(escopo), async (tx) => {
     const ids = contextosRegistro.map((c) => c.id);
-    propostas = completarContatos(
-      propostas,
-      texto,
-      await fornecedorCitado(tx, texto, ids),
-    );
-    const { fatos: validos, rejeitados } = validarPropostas(propostas, texto);
-    resultado.rejeitados = rejeitados;
-    if (!validos.length) return;
-    await aplicarFatosPropostos(tx, {
-      escopo,
-      contextosRegistro,
-      texto,
-      fatos: validos,
-      prov,
-      resultado,
-    });
+    const tocadas = new Set<string>();
+    const base = { tx, contextosRegistro, prov, resultado, tocadas };
+    // 1) Correções (alvo inequívoco ou pergunta).
+    const tratadas = correcoes.length
+      ? await aplicarCorrecoes(base, correcoes, p.anteriores)
+      : new Set<string>();
+    // 2) Orientações duradouras.
+    for (const o of orientacoes) await aprenderOrientacao(base, o);
+    // 3) Dados estruturados (se as frases não foram consumidas por uma correção).
+    const pendentes = comDados.filter((f) => !tratadas.has(f));
+    let estruturado = false;
+    if (pendentes.length) {
+      if (propostasServico.length)
+        estruturado = await aprenderServicos(
+          base,
+          textoDados,
+          propostasServico,
+        );
+      if (!estruturado && propostas.length) {
+        propostas = completarContatos(
+          propostas,
+          textoDados,
+          await fornecedorCitado(tx, textoDados, ids),
+        );
+        const { fatos: validos, rejeitados } = validarPropostas(
+          propostas,
+          textoDados,
+        );
+        resultado.rejeitados = rejeitados;
+        if (validos.length) {
+          await aplicarFatosPropostos(tx, {
+            escopo,
+            contextosRegistro,
+            texto: textoDados,
+            fatos: validos,
+            prov,
+            resultado,
+          });
+          estruturado = true;
+        }
+      }
+    }
+    // 4) Afirmações sem estrutura comercial: conhecimento geral (a frase do proprietário).
+    if (!estruturado && !resultado.esclarecimentos.length) {
+      const livres = declarativas.filter(
+        (f) =>
+          !tratadas.has(f) &&
+          !correcoes.includes(f) &&
+          // Fornecimento sem dados válidos: aviso de "não registrei", não uma nota genérica.
+          !SINAIS_FORNECIMENTO.test(normalizar(f)) &&
+          (!comDados.includes(f) || !resultado.fatos.length),
+      );
+      for (const f of livres)
+        await aprenderConhecimentoGeral(
+          base,
+          f,
+          REGISTRO_EXPLICITO.test(normalizar(f).replace(/^jardis\s*/, "")),
+        );
+    }
+    const alvo = [...tocadas];
+    if (alvo.length)
+      await reindexarEntidades(tx, [...alvo, ...(await vizinhosDe(tx, alvo))]);
+    resultado.entidadeIds = [...new Set([...resultado.entidadeIds, ...alvo])];
   });
   return resultado;
 }
 
+/** Proposta do contrato de serviços lida como fornecimento (prestador → fornecedor, item → produto). */
+function comoFornecimento(p: PropostaServico): PropostaRegistro {
+  return {
+    fornecedor: p.prestador,
+    produto: p.servico,
+    preco_reais: p.valor_reais,
+    preco_anterior_reais: p.valor_anterior_reais,
+    pedido_minimo_unidades: null,
+    prazo_entrega_dias: null,
+    prazo_dias_uteis: null,
+    condicao_pagamento: null,
+    disponibilidade: null,
+    telefone: null,
+    email: null,
+  };
+}
+
+const REGISTRO_EXPLICITO =
+  /^(registre|anote|guarde|memorize|lembre que|saiba que)\b/;
+
 /** Resumo determinístico do que foi registrado (mostrado e falado: nunca depende do modelo). */
 export function textoDoAprendizado(r: ResultadoAprendizado): string | null {
-  const partes: string[] = [];
-  const efetivos = r.fatos.filter(
+  const partes: string[] = [...(r.correcoes ?? [])];
+  const todosEfetivos = r.fatos.filter(
     (f) => f.acao === "criado" || f.acao === "atualizado",
+  );
+  // Orientações e informações gerais: a frase do proprietário, confirmada como tal.
+  for (const f of todosEfetivos) {
+    if (f.atributo === "Orientação")
+      partes.push(
+        f.tipoEntidade === "aprendizado"
+          ? `Guardei como preferência permanente: “${f.novo}”. Vou seguir isso nas próximas conversas.`
+          : `${f.acao === "atualizado" ? "Atualizei" : "Registrei"} na ${f.contexto} como regra ou procedimento: “${f.novo}”.`,
+      );
+    else if (f.atributo === "Informação")
+      partes.push(
+        `${f.acao === "atualizado" ? "Atualizei" : "Registrei"} na ${f.contexto} (${f.entidade}): “${f.novo}”.${f.acao === "atualizado" ? " A versão anterior ficou no histórico." : ""}`,
+      );
+  }
+  const efetivos = todosEfetivos.filter(
+    (f) => !["Orientação", "Informação", "Categoria"].includes(f.atributo),
   );
   const porAlvo = new Map<string, typeof efetivos>();
   const inferidos = new Set<string>();
@@ -270,8 +411,10 @@ export function textoDoAprendizado(r: ResultadoAprendizado): string | null {
     );
   if (efetivos.some((f) => f.acao === "atualizado"))
     partes.push("O valor anterior ficou no histórico.");
-  const inalterados = r.fatos.filter((f) => f.acao === "inalterado");
-  if (inalterados.length && !efetivos.length)
+  const inalterados = r.fatos.filter(
+    (f) => f.acao === "inalterado" && f.atributo !== "Categoria",
+  );
+  if (inalterados.length && !todosEfetivos.length)
     partes.push(
       `Já estava registrado: ${inalterados.map((f) => `${f.atributo.toLowerCase()} ${f.novo}`).join("; ")}.`,
     );
@@ -521,7 +664,7 @@ export function semMencaoDeEmpresas(
     if (c.slug === "pessoal") continue;
     saida = saida.replace(
       new RegExp(
-        `\\s*,?\\s*(?:(?<!\\p{L})(?:para|da|do|na|no|pela|pelo|à|ao)\\s+)?(?:(?<!\\p{L})(?:a|o)\\s+)?(?<!\\p{L})${escaparRegex(c.nome)}(?!\\p{L})`,
+        `\\s*,?\\s*(?<!\\p{L})(?:para|da|do|na|no|pela|pelo|à|ao)\\s+(?:(?<!\\p{L})(?:a|o)\\s+)?(?<!\\p{L})${escaparRegex(c.nome)}(?!\\p{L})`,
         "giu",
       ),
       "",

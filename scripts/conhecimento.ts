@@ -6,6 +6,8 @@
 //   reindexar              recalcula documentos de busca, termos BM25 e embeddings (se ligados)
 //   exportar <empresa> <pasta>   copia só a pasta da empresa (vault separado para quem não é o proprietário)
 //   estado                 contagens e pendências
+//   invalidar <id> <motivo>      invalida um registro errado (fatos encerrados, relações desativadas,
+//                                entidade arquivada, auditoria); nada é apagado
 import { cp, mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -39,6 +41,47 @@ async function main() {
         await comTravaDoVault(() => projetarPendentes(vault, { todas: true })),
       );
       break;
+    case "invalidar": {
+      const [id, ...motivo] = args;
+      if (!id || !motivo.length)
+        throw new Error("Uso: invalidar <entidade-id> <motivo>");
+      const { invalidarEntidade } =
+        await import("@/features/conhecimento/lib/registrar");
+      const { vizinhosDe } =
+        await import("@/features/conhecimento/lib/indexar");
+      await comEscopo(escopo, async (tx) => {
+        const r = await tx.execute<{
+          id: string;
+          contexto_id: string;
+          nome: string;
+          situacao: string;
+        }>(
+          sql`select id, contexto_id, nome, situacao from entidades where id = ${id}`,
+        );
+        const ent = r.rows[0];
+        if (!ent) throw new Error("Entidade não encontrada.");
+        if (ent.situacao !== "ativa")
+          throw new Error(`Entidade já está ${ent.situacao}.`);
+        await invalidarEntidade(
+          tx,
+          { id: ent.id, contextoId: ent.contexto_id, nome: ent.nome },
+          motivo.join(" "),
+          {
+            origem: "sistema",
+            confirmacao: "fornecido_proprietario",
+            usuarioId: escopo.usuarioId,
+            conversaId: null,
+            evidencia: motivo.join(" "),
+          },
+        );
+        await reindexarEntidades(tx, [
+          ent.id,
+          ...(await vizinhosDe(tx, [ent.id])),
+        ]);
+        console.log(`Invalidada: ${ent.nome} (${ent.id}).`);
+      });
+      break;
+    }
     case "reindexar":
       await comEscopo(escopo, async (tx) => {
         const r = await tx.execute<{ id: string }>(

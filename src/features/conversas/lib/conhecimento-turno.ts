@@ -24,6 +24,7 @@ import {
   INTENCOES_QUE_APRENDEM,
   interpretarSolicitacao,
 } from "@/features/conhecimento/lib/interpretar";
+import { preferenciasRelevantes } from "@/features/conhecimento/lib/preferencias";
 import {
   recuperarConhecimento,
   type ResultadoRecuperacao,
@@ -87,6 +88,9 @@ const ATRIBUTOS_COMERCIAIS = [
   "disponibilidade",
   "condicao_pagamento",
   "preco_venda",
+  "valor",
+  "vencimento",
+  "periodicidade",
 ];
 
 export const AVISO_EXECUCAO =
@@ -120,6 +124,7 @@ export async function prepararConhecimento(
       conversaId: turno.conversaId,
       extrator: extratorOllama,
       sinal: turno.sinal,
+      anteriores: turno.anteriores,
     });
   } catch (erro) {
     console.error("[conhecimento] aprendizado", (erro as Error).message);
@@ -172,8 +177,9 @@ export async function prepararConhecimento(
     aprendizado &&
     !aprendizado.motivoNaoAvaliado &&
     !aprendizado.fatos.length &&
-    !aprendizado.esclarecimentos.length
-      ? "Não registrei nada desta mensagem: não identifiquei com segurança os dados comerciais (fornecedor, produto e valores). Pode repetir de forma mais direta?"
+    !aprendizado.esclarecimentos.length &&
+    !aprendizado.correcoes?.length
+      ? "Não registrei nada desta mensagem: não identifiquei com segurança o que guardar (de quem é a informação e quais são os dados). Pode dizer de outro jeito, citando a empresa?"
       : null;
   const nota =
     [
@@ -257,6 +263,18 @@ export async function prepararConhecimento(
       ? frasesDeResponsabilidade(texto, interpretacao)
       : null;
 
+  // Preferências duradouras do proprietário (aprendidas por memória): só as RELEVANTES a esta mensagem.
+  let preferencias: string[] = [];
+  if (acesso.permissoes.has("conhecimento:ler")) {
+    try {
+      preferencias = await comEscopo(turno.escopo, (tx) =>
+        preferenciasRelevantes(tx, texto, acesso.contextos),
+      );
+    } catch (erro) {
+      console.error("[conhecimento] preferências", (erro as Error).message);
+    }
+  }
+
   const escopoPrompt =
     acesso.modo === "geral"
       ? { modo: "geral" as const, contextos: acesso.contextos }
@@ -270,6 +288,7 @@ export async function prepararConhecimento(
     registro: nota,
     registrosMostrados: !!registrosMostrados || !!historicoComercial,
     responsabilidadeDita: !!complemento,
+    preferencias,
   });
   // Sistema FIXO por conversa (o Ollama reaproveita o cache do prefixo: sistema + histórico); o que
   // muda a cada turno vai junto da mensagem atual, só no envio ao modelo (o histórico gravado não muda).
@@ -309,6 +328,22 @@ export async function prepararConhecimento(
       naoAvaliado: aprendizado?.motivoNaoAvaliado,
       rejeitados: aprendizado?.rejeitados.length ?? 0,
       intencao: analise.principal,
+      // O que ESTA resposta registrou: alvo de correções na próxima mensagem ("essa informação…").
+      registro: {
+        entidadeIds: [
+          ...new Set(
+            (aprendizado?.fatos ?? [])
+              .filter((f) => f.acao === "criado" || f.acao === "atualizado")
+              .map((f) => f.entidadeId)
+              .filter(Boolean),
+          ),
+        ],
+        fatoIds: (aprendizado?.fatos ?? [])
+          .filter((f) => f.acao === "criado" || f.acao === "atualizado")
+          .map((f) => f.fatoId)
+          .filter(Boolean),
+      },
+      preferencias: preferencias.length,
       historicoEnviado: historico.length - 1,
       intencoes: analise.frases.map((f) => f.intencao),
       contextosEnvolvidos:

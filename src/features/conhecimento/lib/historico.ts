@@ -36,6 +36,9 @@ const PALAVRAS_DO_ATRIBUTO: Record<string, RegExp> = {
   condicao_pagamento:
     /\b(pagamento|pagamentos|boleto|parcel\w*|prazo de pagamento)\b/,
   preco_venda: /\b(preco de venda|precos de venda)\b/,
+  valor:
+    /\b(mensalidade|mensalidades|valor|valores|honorarios|cobra|cobrava|paga|pagava)\b/,
+  vencimento: /\b(vencimento|vencimentos|vence|vencia)\b/,
 };
 
 const PEDE_HISTORICO_COMERCIAL =
@@ -49,9 +52,13 @@ export function pedeHistoricoComercial(texto: string): boolean {
 /** Atributos citados na pergunta (vazio = todos os que têm histórico). */
 export function atributosCitados(texto: string): string[] {
   const n = normalizar(texto);
-  return Object.entries(PALAVRAS_DO_ATRIBUTO)
+  const citados = Object.entries(PALAVRAS_DO_ATRIBUTO)
     .filter(([, re]) => re.test(n))
     .map(([a]) => a);
+  // "Preço" de um serviço contratado é o "valor" (mensalidade): os dois respondem à mesma pergunta.
+  if (citados.includes("preco") && !citados.includes("valor"))
+    citados.push("valor");
+  return citados;
 }
 
 /**

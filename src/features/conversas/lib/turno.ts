@@ -59,6 +59,11 @@ export type Turno = {
   historicoMensagens: MensagemMotor[];
   /** Entidades usadas na resposta anterior (continuidade: "e o prazo dela?"). */
   entidadesAnteriores: string[];
+  anteriores?: {
+    registradas: string[];
+    fatos: string[];
+    consultadas: string[];
+  };
   opcoes: OpcoesGeracao;
   origem: "texto" | "voz";
   caracteres: number;
@@ -164,6 +169,20 @@ export async function iniciarTurno(
     const entidadesAnteriores = Array.isArray(anteriores)
       ? anteriores.filter((x): x is string => typeof x === "string").slice(0, 5)
       : [];
+    // O que a última resposta REGISTROU (alvo de "essa informação", "esse valor está errado").
+    const registro = (
+      ultimaResposta?.metadados as
+        | {
+            conhecimento?: {
+              registro?: { entidadeIds?: unknown; fatoIds?: unknown };
+            };
+          }
+        | undefined
+    )?.conhecimento?.registro;
+    const soTextos = (v: unknown) =>
+      Array.isArray(v)
+        ? v.filter((x): x is string => typeof x === "string").slice(0, 20)
+        : [];
     // Histórico autorizado: só desta conversa, só concluídas, das mais novas para trás até o limite.
     const historico: MensagemMotor[] = [];
     let total = 0;
@@ -183,6 +202,11 @@ export async function iniciarTurno(
         modoVoz,
         historicoMensagens: historico,
         entidadesAnteriores,
+        anteriores: {
+          registradas: soTextos(registro?.entidadeIds),
+          fatos: soTextos(registro?.fatoIds),
+          consultadas: entidadesAnteriores,
+        },
         opcoes: opcoesGeracao(modoVoz),
         origem: dados.origem,
         caracteres: dados.texto.length,

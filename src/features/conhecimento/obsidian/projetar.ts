@@ -110,6 +110,7 @@ async function carregarContextos(
 
 const CHAVE_VOLTA: Record<string, string> = {
   fornece: "fornecido_por",
+  contrata: "contratado_por",
   contato_de: "contatos",
   cotacao_de: "cotacoes",
   referente_a: "referencias",

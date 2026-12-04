@@ -90,7 +90,12 @@ export function nomeLimpo(nome: string): string {
  * - produtos e demais: conjunto ordenado de radicais (kits de transmissão para CG 160 = kit de transmissão CG 160).
  */
 export function chaveEntidade(tipo: string, nome: string): string {
-  if (tipo === "fornecedor" || tipo === "contato" || tipo === "pessoa") {
+  if (
+    tipo === "fornecedor" ||
+    tipo === "contato" ||
+    tipo === "pessoa" ||
+    tipo === "cliente"
+  ) {
     return normalizar(nome)
       .replace(ARTIGOS_INICIAIS, "")
       .replace(SUFIXOS_JURIDICOS, "")

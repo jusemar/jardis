@@ -118,7 +118,7 @@ export function classificarCerteza(texto: string): Certeza {
 }
 
 const SINAL_COMERCIAL =
-  /\b(r\$|reais|real|preco|precos|custa|custam|custando|valor|fornece|fornecem|fornecedor|fornecedora|vende|vendem|distribuidora|distribuidor|atacado|pedido minimo|minimo|prazo|entrega|dias uteis|dias|pagamento|boleto|parcel|desconto|frete|estoque|disponivel|disponibilidade|esgotad|telefone|whatsapp|e-mail|email|contato|sku|gtin|ean|aumentou|baixou|subiu|caiu|mudou|agora e|na verdade|corrigindo)\b/;
+  /\b(r\$|reais|real|preco|precos|custa|custam|custando|valor|fornece|fornecem|fornecedor|fornecedora|vende|vendem|distribuidora|distribuidor|atacado|pedido minimo|minimo|prazo|entrega|dias uteis|dias|pagamento|boleto|parcel|desconto|frete|estoque|disponivel|disponibilidade|esgotad|telefone|whatsapp|e-mail|email|contato|sku|gtin|ean|aumentou|baixou|subiu|caiu|mudou|agora e|na verdade|corrigindo|vence|vencem|vencimento|mensal|mensais|mensalidade|anual|cobra|cobram|honorarios|assinatura)\b/;
 
 /**
  * A mensagem PODE conter conhecimento comercial a registrar? (porta barata antes do extrator)
@@ -196,6 +196,7 @@ export type Intencao =
   | "execucao"
   | "autorizacao"
   | "hipotetica"
+  | "orientacao"
   | "conversa";
 
 /** Intenções que podem gerar conhecimento (o resto nunca grava). */
@@ -203,6 +204,7 @@ export const INTENCOES_QUE_APRENDEM: ReadonlySet<Intencao> = new Set([
   "registro",
   "atualizacao",
   "correcao",
+  "orientacao",
 ]);
 
 const ACAO_REAL =
@@ -221,7 +223,13 @@ const EXECUCAO_RE = new RegExp(
 const CONSULTA_RE =
   /(^|[,;:]\s*)(consulte|liste|mostre|compare|verifique|confira|veja|me diga|me fale|diga|fale|informe|explique|resuma|me mostre|me lembre|lembre-me)\b/;
 const CORRECAO_RE =
-  /\b(na verdade|corrigindo|correcao|corrija|errei|estava errad\w*|esta errad\w*|o correto e|o certo e|e sim)\b/;
+  /\b(na verdade|corrigindo|correcao|corrija|corrigir|errei|estava errad\w*|esta errad\w*|o correto e|o certo e|e sim|correto e|correta e|empresa errada|lugar errado|registrou errado|registrou na|pertence (a|ao|as|aos)|nao pertence|nao e (uma |um )?(despesa|receita)|nao e mais valid\w*|deixou de valer|nao vale mais|desconsidere|incorret\w*)\b/;
+/**
+ * Orientação DURADOURA (preferência, regra, procedimento, correção de comportamento). Só com marca de
+ * permanência: "responda em tópicos" sozinho vale para a tarefa atual e não é guardado.
+ */
+export const ORIENTACAO_RE =
+  /\b(de agora em diante|a partir de agora|daqui (para|pra) frente|sempre que|toda vez que|quando eu (perguntar|pedir|falar|disser|mandar|quiser)|nunca mais|nao (faca|repita|associe|registre|coloque|mencione|use|misture)\b.*\b(novamente|mais|de novo|nunca)|prefiro que|minha preferencia|e regra|a regra e|o procedimento e|como procedimento|devem ser|precisam ser|tem que ser|e obrigatorio)\b/;
 const ATUALIZACAO_RE =
   /\b(aumentou|aumentaram|baixou|baixaram|subiu|subiram|caiu|cairam|mudou|mudaram|alterou|reduziu|reajust\w*|passou a|passou para|agora (e|custa|custam|sao|esta|o|a)|atualize|atualizar|atualizou|novo preco|nova condicao)\b|\bde rs \d+( \d+)? para\b/;
 const REGISTRO_RE = /^(registre|anote|guarde|memorize|lembre que|saiba que)\b/;
@@ -240,6 +248,8 @@ export function intencaoDaFrase(frase: string): Intencao {
     .replace(/^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/, "")
     .trim();
   if (!n) return "conversa";
+  // Orientação duradoura vem antes: "Quando eu perguntar o preço, responda só o preço" não é pergunta.
+  if (!frase.includes("?") && ORIENTACAO_RE.test(n)) return "orientacao";
   const pergunta = frase.includes("?") || INTERROGATIVO.test(n);
   if (HIPOTETICA_RE.test(n) || HIPOTESE.test(n)) return "hipotetica";
   if (pergunta) {
@@ -250,14 +260,43 @@ export function intencaoDaFrase(frase: string): Intencao {
   }
   if (AUTORIZACAO_RE.test(n)) return "autorizacao";
   if (REGISTRO_RE.test(n)) return "registro";
+  // Frase que começa pelo sujeito e afirma um fato ("A reunião de planejamento da Netviu acontece…")
+  // não é pedido de planejamento, mesmo contendo a palavra.
+  if (/^(a|o|as|os|na|no|nas|nos)\s/.test(n) && ehDeclaracaoFactual(n))
+    return temSinaisDeConhecimento(frase) || !ATUALIZACAO_RE.test(n)
+      ? "registro"
+      : "atualizacao";
   if (PLANEJAMENTO_RE.test(n)) return "planejamento";
   if (EXECUCAO_RE.test(n)) return "execucao";
   if (CONSULTA_RE.test(n)) return "consulta";
   if (CORRECAO_RE.test(n)) return "correcao";
   if (ATUALIZACAO_RE.test(n)) return "atualizacao";
   if (temSinaisDeConhecimento(frase)) return "registro";
+  if (ehDeclaracaoFactual(n)) return "registro";
   return "conversa";
 }
+
+const VERBO_FACTUAL =
+  /\b(e|sao|fica|ficam|acontece|acontecem|ocorre|ocorrem|funciona|funcionam|usa|usam|utiliza|utilizam|tem|possui|possuem|atende|atendem|abre|abrem|fecha|fecham|trabalha|trabalham|cobra|cobram|paga|pagam|custa|custam|vence|vencem|presta|prestam|contratou|contrata|mudou|passou|fica|chama|chamam|responde|respondem)\b/;
+
+/**
+ * Afirmação factual sobre uma empresa do ecossistema ("A reunião de planejamento da Netviu acontece
+ * toda segunda às 9h"): conhecimento geral, mesmo sem dado comercial. Exige empresa citada, verbo de
+ * fato e tamanho mínimo — conversa solta ("estou cansado hoje") não vira conhecimento.
+ */
+function ehDeclaracaoFactual(n: string): boolean {
+  if (n.split(" ").length < 5 || !VERBO_FACTUAL.test(n)) return false;
+  const grams = new Set(ngramas(n, 2));
+  return Object.values(ECOSSISTEMA).some((p) =>
+    p.apelidos.some((a) => grams.has(a)),
+  );
+}
+
+/** Rota do aprendizado: serviços/valores recorrentes × fornecimento de produtos. */
+export const SINAIS_SERVICO =
+  /\b(cobra|cobram|cobrar|cobrado|paga|pagam|pagamos|mensal|mensais|mensalidade|mensalidades|por mes|ao mes|anual|anuais|por ano|semanal|trimestral|vence|vencem|vencimento|honorario\w*|assinatura|contrato|contratad\w*|cliente|clientes|servico|servicos|prestad\w*|presta|prestam|hospedagem)\b/;
+export const SINAIS_FORNECIMENTO =
+  /\b(fornece|fornecem|fornecedor\w*|distribuidora|distribuidor|vende|vendem|produto\w*|kit|kits|unidades|pedido minimo|entrega|estoque|atacado|frete|sku|gtin|ean)\b/;
 
 export type AnaliseIntencao = {
   /** Intenção que define a resposta (a mais exigente da mensagem). */
@@ -277,6 +316,7 @@ const PRIORIDADE: Intencao[] = [
   "hipotetica",
   "correcao",
   "atualizacao",
+  "orientacao",
   "registro",
   "conversa",
 ];

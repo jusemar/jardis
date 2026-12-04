@@ -55,6 +55,7 @@ export function PainelConversas({
 
   const mensagens = useMensagens(contexto, conversaId);
   const interrupcao = useInterromperResposta();
+  const turnoAtual = useRef(0);
 
   const definirEstado = useCallback((novo: EstadoInteracao, info?: string) => {
     setEstadoBruto(novo);
@@ -109,6 +110,7 @@ export function PainelConversas({
   /** Envia a mensagem e recebe a resposta em fluxo (texto em tempo real + fala, se pedida). */
   async function responder(texto: string, origem: "texto" | "voz") {
     interromperTudo();
+    const meuTurno = ++turnoAtual.current;
     const falar = origem === "voz" || ouvirRespostas;
     const controle = new AbortController();
     fluxoAtivo.current = controle;
@@ -153,6 +155,9 @@ export function PainelConversas({
           setDetalhe("Voz indisponível: resposta só em texto.");
         else if (e.tipo === "erro") erro = e.erro;
       }
+      // O turno terminou no servidor: daqui em diante não há o que interromper ("Nova conversa"
+      // logo depois não pode mandar uma interrupção que cancelaria o PRÓXIMO turno).
+      if (fluxoAtivo.current === controle) fluxoAtivo.current = null;
       await atualizarHistorico(idConversa);
       if (erro) {
         reprodutor.parar();
@@ -172,9 +177,12 @@ export function PainelConversas({
         );
     } finally {
       if (fluxoAtivo.current === controle) fluxoAtivo.current = null;
-      setPendente(null);
-      setRespostaParcial(null);
-      setProcessando(false);
+      // Só limpa a tela se nenhum turno mais novo começou enquanto este terminava.
+      if (turnoAtual.current === meuTurno) {
+        setPendente(null);
+        setRespostaParcial(null);
+        setProcessando(false);
+      }
     }
   }
 

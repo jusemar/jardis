@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import type { MensagemConversa } from "../types/conversa";
+import { BotaoCopiar } from "./botao-copiar";
 import { TextoMarkdown } from "./texto-markdown";
 
 // Mensagens da conversa. Só mostra o que veio do servidor (nada simulado).
@@ -86,6 +87,9 @@ export function FioMensagens({
               >
                 <Volume2 className="size-3.5" /> Ouvir
               </Button>
+            )}
+            {m.papel === "assistente" && m.estado === "concluida" && (
+              <BotaoCopiar conteudo={m.conteudo} />
             )}
           </footer>
         </article>

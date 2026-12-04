@@ -1,6 +1,11 @@
 import { agendarProjecao } from "@/features/conhecimento/obsidian/laco";
 import { prepararConhecimento } from "@/features/conversas/lib/conhecimento-turno";
 import {
+  filtroDeAlegacoes,
+  filtroDeAlegacoesPorFrase,
+  FRASE_SOBRE_RESPONSAVEL,
+} from "@/features/conversas/lib/higiene-resposta";
+import {
   concluirTurno,
   iniciarTurno,
   respostaDeErro,
@@ -66,12 +71,24 @@ export async function POST(request: Request) {
         } else {
           if (preparo.nota) emitir(`${preparo.nota}\n\n`);
           enviar({ tipo: "etapa", detalhe: "Pensando…" });
+          const filtro =
+            preparo.filtrarPorFrase || preparo.complemento
+              ? filtroDeAlegacoesPorFrase(
+                  emitir,
+                  preparo.complemento ? FRASE_SOBRE_RESPONSAVEL : undefined,
+                )
+              : filtroDeAlegacoes(emitir);
           for await (const delta of motor.conversarEmFluxo({
             mensagens: preparo.mensagens,
             sinal: turno.sinal,
             opcoes: turno.opcoes,
           }))
-            emitir(delta);
+            filtro.adicionar(delta);
+          filtro.concluir();
+          if (preparo.complemento)
+            emitir(
+              `${texto.trim() && !/\s$/.test(texto) ? " " : ""}${preparo.complemento}`,
+            );
         }
         const geracaoMs = Date.now() - t0;
         await fila?.concluir();

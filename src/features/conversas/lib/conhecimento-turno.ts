@@ -9,10 +9,10 @@ import {
   textoDoAprendizado,
 } from "@/features/conhecimento/lib/aprendizado";
 import {
+  analisarIntencao,
   dominiosDaMensagem,
   ehContinuacao,
   ehListagem,
-  ehPergunta,
   interpretarSolicitacao,
 } from "@/features/conhecimento/lib/interpretar";
 import {
@@ -27,6 +27,10 @@ import {
 } from "@/features/motores/lib/prompt-sistema";
 import type { MensagemMotor } from "@/features/motores/types/motor";
 
+import {
+  frasesDeResponsabilidade,
+  historicoParaModelo,
+} from "./higiene-resposta";
 import type { Turno } from "./turno";
 
 export type PreparoConhecimento = {
@@ -37,7 +41,38 @@ export type PreparoConhecimento = {
   nota: string | null;
   metadados: Record<string, unknown>;
   aprendeu: boolean;
+  /** Pedido de ação/planejamento: a saída do modelo é filtrada frase a frase (sem alegações). */
+  filtrarPorFrase: boolean;
+  /** Frase determinística acrescentada DEPOIS da resposta do modelo (ex.: quem é responsável). */
+  complemento: string | null;
 };
+
+/** "isso ficará com a Nooo (compras) e a Netviu (marketing, para a Nooo)." */
+function responsaveisEmFrase(
+  interpretacao: ReturnType<typeof interpretarSolicitacao> | null,
+) {
+  // Agrupa por empresa: "a Nooo (compras, fornecedores e produtos)".
+  const porEmpresa = new Map<string, string[]>();
+  for (const t of interpretacao?.tarefas ?? []) {
+    const chave = `${t.responsavel}|${t.para ?? ""}`;
+    porEmpresa.set(chave, [
+      ...(porEmpresa.get(chave) ?? []),
+      ROTULO_DOMINIO[t.dominio] ?? t.dominio,
+    ]);
+  }
+  const e = (itens: string[]) =>
+    itens.length <= 1
+      ? (itens[0] ?? "")
+      : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
+  const partes = [...porEmpresa].map(([chave, dominios]) => {
+    const [responsavel, para] = chave.split("|");
+    return `a ${responsavel} (${e(dominios)}${para ? `, para a ${para}` : ""})`;
+  });
+  return `isso ficará com ${e(partes)}.`;
+}
+
+export const AVISO_EXECUCAO =
+  "Ainda não executo ações como negociar, comprar, enviar mensagens ou publicar campanhas; isso virá com os agentes das próximas etapas. Nada foi feito.";
 
 const ROTULO_DOMINIO: Record<string, string> = {
   compras: "compras",
@@ -93,18 +128,48 @@ export async function prepararConhecimento(
     acesso.modo === "geral"
       ? interpretarSolicitacao(texto, acesso.contextos)
       : null;
+  // Frases afirmativas (o modelo pequeno segue melhor do que "marketing → Netviu").
   const textoInterpretacao = interpretacao?.tarefas.length
     ? interpretacao.tarefas
         .map(
           (t) =>
-            `${ROTULO_DOMINIO[t.dominio] ?? t.dominio} → ${t.responsavel}${t.para ? ` (para a ${t.para})` : ""}`,
+            `A ${t.responsavel} é a empresa responsável por ${ROTULO_DOMINIO[t.dominio] ?? t.dominio}${t.para ? ` da ${t.para}` : ""}.`,
         )
-        .join("; ")
+        .join(" ")
     : undefined;
 
-  const nota = aprendizado ? textoDoAprendizado(aprendizado) : null;
-  const pergunta = ehPergunta(texto);
-  const respostaDeterministica = nota && !pergunta ? nota : null;
+  const analise = analisarIntencao(texto);
+  // Pedido de execução/autorização: o aviso de que nada foi feito é do CÓDIGO (não depende do modelo).
+  const avisoExecucao =
+    analise.principal === "execucao" || analise.principal === "autorizacao"
+      ? AVISO_EXECUCAO
+      : null;
+  const nota =
+    [aprendizado ? textoDoAprendizado(aprendizado) : null, avisoExecucao]
+      .filter(Boolean)
+      .join(" ") || null;
+  // Resposta inteira do CÓDIGO quando não há nada que dependa do modelo:
+  // - só registro (confirmação determinística);
+  // - só pedido de execução/autorização (aviso + quem cuidaria disso): o modelo pequeno alegava ações.
+  const soPedidoDeAcao =
+    !!avisoExecucao &&
+    analise.frases.every((f) =>
+      [
+        "execucao",
+        "autorizacao",
+        "conversa",
+        "registro",
+        "atualizacao",
+        "correcao",
+      ].includes(f.intencao),
+    );
+  const respostaDeterministica =
+    nota && (!analise.precisaResposta || soPedidoDeAcao)
+      ? soPedidoDeAcao && textoInterpretacao
+        ? `${nota} Quando estiver habilitado, ${responsaveisEmFrase(interpretacao)}`
+        : nota
+      : null;
+  const pergunta = analise.principal === "consulta";
   // Listagem/comparação por texto: mostra os registros encontrados ANTES do modelo (determinístico;
   // o modelo pequeno às vezes ignora os dados). Por voz não: seria longo demais para ouvir.
   const registrosMostrados =
@@ -116,6 +181,13 @@ export async function prepararConhecimento(
       ? `Pelos registros do Jardis:\n${recuperacao.texto}`
       : null;
 
+  // Pergunta sobre QUEM é responsável por uma área ("qual empresa criaria a campanha?"): a resposta é
+  // um fato do ecossistema, dita pelo CÓDIGO ao final; o modelo responde só ao restante.
+  const complemento =
+    !respostaDeterministica && pergunta && interpretacao
+      ? frasesDeResponsabilidade(texto, interpretacao)
+      : null;
+
   const escopoPrompt =
     acesso.modo === "geral"
       ? { modo: "geral" as const, contextos: acesso.contextos }
@@ -123,14 +195,17 @@ export async function prepararConhecimento(
   const dinamico = montarBlocosDinamicos({
     conhecimento: recuperacao?.texto ?? "",
     precisaDeDados: dominiosDaMensagem(texto).length > 0,
-    interpretacao: textoInterpretacao,
+    intencao: analise.principal,
+    // Se o código vai dizer quem é responsável, o modelo não recebe o assunto (não o repete nem o erra).
+    interpretacao: complemento ? undefined : textoInterpretacao,
     registro: nota,
     registrosMostrados: !!registrosMostrados,
+    responsabilidadeDita: !!complemento,
   });
   // Sistema FIXO por conversa (o Ollama reaproveita o cache do prefixo: sistema + histórico); o que
   // muda a cada turno vai junto da mensagem atual, só no envio ao modelo (o histórico gravado não muda).
   const sistema = montarPromptSistema(escopoPrompt, turno.modoVoz);
-  const historico = [...turno.historicoMensagens];
+  const historico = historicoParaModelo(turno.historicoMensagens);
   const ultima = historico.at(-1);
   if (dinamico && ultima?.papel === "usuario")
     historico[historico.length - 1] = {
@@ -163,6 +238,8 @@ export async function prepararConhecimento(
       esclarecimentos: aprendizado?.esclarecimentos.length ?? 0,
       naoAvaliado: aprendizado?.motivoNaoAvaliado,
       rejeitados: aprendizado?.rejeitados.length ?? 0,
+      intencao: analise.principal,
+      intencoes: analise.frases.map((f) => f.intencao),
       contextosEnvolvidos:
         interpretacao?.empresas ??
         (acesso.contexto ? [acesso.contexto.nome] : []),
@@ -172,6 +249,8 @@ export async function prepararConhecimento(
     },
   };
   return {
+    filtrarPorFrase: !!avisoExecucao,
+    complemento,
     mensagens: [{ papel: "sistema", conteudo: sistema }, ...historico],
     respostaDeterministica,
     nota: respostaDeterministica

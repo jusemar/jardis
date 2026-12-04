@@ -31,9 +31,15 @@ import type { Permissao } from "@/features/autenticacao/constants/permissoes";
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
 import {
   aprenderDaMensagem,
+  semMencaoDeEmpresas,
   textoDoAprendizado,
 } from "@/features/conhecimento/lib/aprendizado";
 import { definirGeradorEmbeddingParaTestes } from "@/features/conhecimento/lib/embeddings";
+import {
+  entidadesDoHistorico,
+  historicoDosAtributos,
+  textoDoHistorico,
+} from "@/features/conhecimento/lib/historico";
 import { reindexarEntidades } from "@/features/conhecimento/lib/indexar";
 import { interpretarSolicitacao } from "@/features/conhecimento/lib/interpretar";
 import { recuperarConhecimento } from "@/features/conhecimento/lib/recuperar";
@@ -188,11 +194,20 @@ const RESPOSTAS: Record<string, PropostaRegistro[]> = {
   ],
 };
 let chamadasExtrator = 0;
+let ultimoTextoExtrator = "";
 const extrator: ExtratorConhecimento = {
   id: "falso",
   async extrair(texto) {
     chamadasExtrator++;
-    return RESPOSTAS[texto] ?? [];
+    ultimoTextoExtrator = texto;
+    // O extrator recebe a frase sem a menção às empresas (semMencaoDeEmpresas).
+    return (
+      RESPOSTAS[texto] ??
+      Object.entries(RESPOSTAS).find(
+        ([k]) => semMencaoDeEmpresas(k, ctxs) === texto,
+      )?.[1] ??
+      []
+    );
   },
 };
 
@@ -1035,6 +1050,8 @@ describe("organização por empresa: contexto explícito tem prioridade", () => 
   test("fornecedor da Vincis fica na Vincis (a regra de fornecedores → Nooo não impede)", async () => {
     const r = await aprender(Q.vincis);
     assert.deepEqual([...new Set(r.fatos.map((f) => f.contexto))], ["Vincis"]);
+    // A empresa é decidida pelo código; o extrator recebe a frase sem a menção (o 2B falhava com ela).
+    assert.doesNotMatch(ultimoTextoExtrator, /Vincis/);
     const [papelaria] = await admin.db
       .select()
       .from(entidades)
@@ -1050,5 +1067,67 @@ describe("organização por empresa: contexto explícito tem prioridade", () => 
       textoDoAprendizado(r) ?? "",
       /Coloquei na Nooo por ser a empresa de compras/,
     );
+  });
+});
+
+describe("histórico comercial completo e respostas sem duplicidade", () => {
+  // Estado após os blocos anteriores: Horizonte/kit R$ 85 → 88 → 91 (Nooo); Papelaria Central (Vincis).
+  const historico = async (pergunta: string, atributos?: string[]) => {
+    const r = await recuperar(pergunta);
+    return comEscopo(geral.banco, (tx) =>
+      historicoDosAtributos(tx, entidadesDoHistorico(r.entidades), {
+        contextos: ctxs,
+        atributos,
+      }),
+    );
+  };
+
+  test("todas as versões do preço, em ordem, cada fato uma vez, atual separado dos anteriores", async () => {
+    const series = await historico(
+      "quais foram os preços anteriores do kit da Distribuidora Horizonte?",
+      ["preco"],
+    );
+    assert.equal(
+      series.length,
+      1,
+      "só a entidade citada; fornecedor e produto não duplicam",
+    );
+    const valores = series[0].versoes.map((v) => v.valor.replace(/\s/g, " "));
+    assert.deepEqual(valores, ["R$ 85,00", "R$ 88,00", "R$ 91,00"]);
+    assert.deepEqual(
+      series[0].versoes.map((v) => v.encerradoEm === null),
+      [false, false, true],
+    );
+    const texto = textoDoHistorico(series, false)!.replace(/ /g, " ");
+    assert.match(texto, /\*\*R\$ 91,00 — atual\*\*/);
+    assert.match(texto, /R\$ 85,00 — registrado em .*substituído em/);
+    assert.match(texto, /não são condições disponíveis hoje/);
+  });
+
+  test("generalizado: prazo e pedido mínimo também têm histórico; outra empresa (Vincis) também", async () => {
+    const prazos = await historico(
+      "como o prazo de entrega do kit da Distribuidora Horizonte mudou?",
+      ["prazo_entrega", "pedido_minimo"],
+    );
+    assert.deepEqual(prazos.map((s) => s.atributo).sort(), [
+      "pedido_minimo",
+      "prazo_entrega",
+    ]);
+    const vincis = await historico(
+      "quais foram os preços da Papelaria Central?",
+      ["preco"],
+    );
+    assert.ok(vincis.length >= 1);
+    assert.ok(vincis.every((s) => s.contexto === "Vincis"));
+  });
+
+  test("conhecimento entregue ao modelo: o mesmo fato aparece uma vez (fornecedor × produto)", async () => {
+    const r = await recuperar(
+      "qual o preço do kit de transmissão na Distribuidora Horizonte?",
+    );
+    assert.ok(r.entidades.length >= 2, "fornecedor e produto recuperados");
+    const texto = r.texto.replace(/ /g, " ");
+    assert.equal(texto.match(/R\$ 91,00/g)?.length, 1, texto);
+    assert.match(texto, /condições no bloco do produto/);
   });
 });

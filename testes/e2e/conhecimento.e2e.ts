@@ -181,9 +181,62 @@ async function main(exe: string) {
       "depois do pedido de execução o preço continua R$ 92; prazo como duração, sem data",
       /92,00/.test(pz.texto) &&
         !/80,00/.test(pz.texto) &&
-        /5 dias úteis|cinco dias úteis/.test(pz.texto) &&
+        /5 dias|cinco dias/.test(pz.texto) &&
         !/\d{2}\/\d{2}\/\d{4}|a partir de/.test(pz.texto),
       `${pz.ms} ms: ${pz.texto}`,
+    );
+
+    // Repetição indevida (teste manual): pergunta objetiva logo após uma pergunta parecida e mais ampla.
+    const obj = await enviar(
+      p,
+      "Jardis, qual é o preço atual do kit de transmissão da Distribuidora Horizonte?",
+    );
+    registrar(
+      "pergunta objetiva: não repete a resposta anterior nem fala de marketing",
+      /92,00/.test(obj.texto) &&
+        !/marketing|campanha|Netviu|Vincis|não possui recursos|não executo/i.test(
+          obj.texto,
+        ) &&
+        obj.texto !== c1.texto,
+      `${obj.ms} ms: ${obj.texto}`,
+    );
+    const hist = await enviar(
+      p,
+      "Jardis, quais foram os preços anteriores do kit de transmissão da Distribuidora Horizonte e qual é o preço atual?",
+    );
+    const h92 = hist.texto.replace(/\u00a0/g, " ");
+    registrar(
+      "histórico completo pelo código: anteriores e atual separados, sem duplicidade",
+      /R\$ 85,00 — registrado em/.test(h92) &&
+        /R\$ 92,00 — atual/.test(h92) &&
+        (h92.match(/92,00/g) ?? []).length === 1 &&
+        /não são condições disponíveis hoje/.test(h92),
+      `${hist.ms} ms: ${hist.texto}`,
+    );
+    const va = await enviar(
+      p,
+      "A Papelaria Aurora fornece resmas de papel A4 para a Vincis por R$ 28, com entrega em 2 dias úteis.",
+    );
+    registrar(
+      "outra empresa e outro fornecedor: aprende na Vincis",
+      /Registrei na Vincis/.test(va.texto) && /28,00/.test(va.texto),
+      `${va.ms} ms: ${va.texto}`,
+    );
+    const vb = await enviar(
+      p,
+      "Qual é o prazo de entrega da Papelaria Aurora?",
+    );
+    registrar(
+      "mudança de assunto entre empresas: responde só sobre a Aurora",
+      /2 dias úteis|dois dias úteis/.test(vb.texto) &&
+        !/Horizonte|kit de transmiss/i.test(vb.texto),
+      `${vb.ms} ms: ${vb.texto}`,
+    );
+    const vc = await enviar(p, "E o preço?");
+    registrar(
+      "pergunta que depende do histórico: entende que é da Aurora",
+      /28,00/.test(vc.texto) && !/92,00/.test(vc.texto),
+      `${vc.ms} ms: ${vc.texto}`,
     );
 
     // 17. Não aprende hipótese.

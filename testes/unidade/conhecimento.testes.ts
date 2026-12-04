@@ -551,3 +551,140 @@ describe("responsável por área: fato do ecossistema dito pelo código", () => 
     assert.equal(frase("Qual o preço do kit na Horizonte?"), null);
   });
 });
+
+describe("contexto seletivo e histórico comercial (correções finais)", async () => {
+  const { dependeDoHistorico } =
+    await import("@/features/conhecimento/lib/interpretar");
+  const { selecionarHistorico } =
+    await import("@/features/conversas/lib/higiene-resposta");
+  const { pedeHistoricoComercial, atributosCitados, textoDoHistorico } =
+    await import("@/features/conhecimento/lib/historico");
+
+  test("pergunta autônoma não depende do histórico; referência e pergunta curta dependem", () => {
+    for (const t of [
+      "Jardis, qual é o preço atual do kit de transmissão da Distribuidora Horizonte?",
+      "Qual o prazo de entrega da Papelaria Aurora para a Vincis?",
+      "Me dê três ideias de post para o Instagram da Netviu.",
+      "Bom dia, Jardis",
+    ])
+      assert.equal(dependeDoHistorico(t), false, t);
+    for (const t of [
+      "E o prazo?",
+      "Explique melhor isso.",
+      "Como eu disse antes, compare os dois.",
+      "E a Vincis?",
+      "Repita a segunda opção.",
+    ])
+      assert.equal(dependeDoHistorico(t), true, t);
+  });
+
+  test("histórico seletivo: só a mensagem atual quando autônoma; anteriores limpas quando depende", () => {
+    const msgs = [
+      { papel: "usuario" as const, conteudo: "Preço e quem faz a campanha?" },
+      {
+        papel: "assistente" as const,
+        conteudo: "R$ 98. A Netviu é a responsável pelo marketing da Nooo.",
+      },
+      { papel: "usuario" as const, conteudo: "Qual o preço atual do kit?" },
+    ];
+    assert.deepEqual(selecionarHistorico(msgs, false), [msgs[2]]);
+    assert.equal(selecionarHistorico(msgs, true).length, 3);
+  });
+
+  test("pedido de histórico comercial e atributos citados", () => {
+    assert.ok(
+      pedeHistoricoComercial(
+        "Quais foram os preços anteriores do óleo da Lubrificantes Sol?",
+      ),
+    );
+    assert.ok(
+      pedeHistoricoComercial("Como o prazo da Papelaria Aurora mudou?"),
+    );
+    assert.ok(!pedeHistoricoComercial("Qual é o preço atual do kit?"));
+    assert.deepEqual(atributosCitados("preços anteriores e prazo"), [
+      "preco",
+      "prazo_entrega",
+    ]);
+  });
+
+  test("texto do histórico: todas as versões, atual destacada, anteriores substituídas", () => {
+    const d = (s: string) => new Date(`${s}T12:00:00-03:00`);
+    const texto = textoDoHistorico(
+      [
+        {
+          contexto: "Nooo",
+          fornecedor: "Lubrificantes Sol",
+          objeto: "Óleo 20W50",
+          atributo: "preco",
+          rotulo: "Preço",
+          versoes: [
+            {
+              id: "1",
+              valor: "R$ 30,00",
+              registradoEm: d("2026-11-01"),
+              encerradoEm: d("2026-11-10"),
+              origem: "conversa",
+            },
+            {
+              id: "2",
+              valor: "R$ 32,00",
+              registradoEm: d("2026-11-10"),
+              encerradoEm: d("2026-11-20"),
+              origem: "obsidian",
+            },
+            {
+              id: "3",
+              valor: "R$ 31,00",
+              registradoEm: d("2026-11-20"),
+              encerradoEm: null,
+              origem: "conversa",
+            },
+          ],
+        },
+      ],
+      false,
+    )!;
+    assert.match(
+      texto,
+      /R\$ 30,00 — registrado em 01\/11\/2026, pela conversa; substituído em 10\/11\/2026/,
+    );
+    assert.match(
+      texto,
+      /R\$ 32,00 — registrado em 10\/11\/2026, correção no Obsidian/,
+    );
+    assert.match(texto, /\*\*R\$ 31,00 — atual\*\*/);
+    assert.match(texto, /não são condições disponíveis hoje/);
+    const voz = textoDoHistorico(
+      [
+        {
+          contexto: "Nooo",
+          fornecedor: "Lubrificantes Sol",
+          objeto: "Óleo 20W50",
+          atributo: "preco",
+          rotulo: "Preço",
+          versoes: [
+            {
+              id: "1",
+              valor: "R$ 30,00",
+              registradoEm: d("2026-11-01"),
+              encerradoEm: d("2026-11-10"),
+              origem: "conversa",
+            },
+            {
+              id: "3",
+              valor: "R$ 31,00",
+              registradoEm: d("2026-11-20"),
+              encerradoEm: null,
+              origem: "conversa",
+            },
+          ],
+        },
+      ],
+      true,
+    )!;
+    assert.equal(
+      voz,
+      "Preço de Óleo 20W50 na Lubrificantes Sol: antes R$ 30,00; atual R$ 31,00.",
+    );
+  });
+});

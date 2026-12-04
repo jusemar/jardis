@@ -38,7 +38,21 @@ export type OpcoesRecuperacao = {
   /** Restrição extra por tipo (agentes por delegação): contextoId → tipos permitidos. */
   tiposPermitidos?: Map<string, Set<TipoEntidade>>;
   limiteCaracteres?: number;
+  /**
+   * Inclui a data em que cada informação foi registrada e o valor anterior. Por padrão, só quando a
+   * mensagem pergunta por histórico ou datas: a data de registro NÃO é vigência nem data de entrega,
+   * e mostrá-la sem necessidade leva o modelo a confundir as duas.
+   */
+  detalharHistorico?: boolean;
 };
+
+const PEDE_HISTORICO =
+  /\b(quando|data|datas|desde|atualizad\w*|atualizac\w*|vigen\w*|validade|historico|anterior|antes|mudou|mudaram|aumentou|subiu|baixou|caiu|variou|variacao|era|eram|ultima vez|recente)\b/;
+
+/** A mensagem pede histórico ou datas das informações? */
+export function pedeHistorico(texto: string) {
+  return PEDE_HISTORICO.test(normalizar(texto));
+}
 
 export type ResultadoRecuperacao = {
   texto: string;
@@ -326,7 +340,10 @@ export async function recuperarConhecimento(
   };
   if (!selecionados.size) return { ...vazio, diagnostico };
   const ids = [...selecionados.keys()].slice(0, MAX_ENTIDADES + porTipo);
-  const montado = await montarBlocos(tx, ids, opcoes);
+  const montado = await montarBlocos(tx, ids, {
+    ...opcoes,
+    detalharHistorico: opcoes.detalharHistorico ?? pedeHistorico(texto),
+  });
   return {
     texto: montado.texto,
     entidades: montado.entidades.map((e) => ({
@@ -407,8 +424,11 @@ export async function montarBlocos(
   const descrever = (f: (typeof atuais)[number]) => {
     const def = ATRIBUTOS[f.atributo];
     let s = `${def?.rotulo ?? f.atributo} ${formatarValor(f.valor)}`;
+    // Prazo comercial é uma DURAÇÃO contada a partir do pedido, nunca uma data de entrega.
+    if (f.valor.tipo === "prazo") s += " após o pedido";
     const ant = anteriorDe.get(f.id);
-    s += ` (desde ${formatarData(f.validoDe)}${ant ? `; valor anterior, já substituído: ${formatarValor(ant.valor)}` : ""})`;
+    if (opcoes.detalharHistorico)
+      s += ` (registrado no Jardis em ${formatarData(f.validoDe)}${ant ? `; valor anterior, já substituído: ${formatarValor(ant.valor)}` : ""})`;
     if (f.confirmacao !== "fornecido_proprietario")
       s += ` [${ROTULO_CONFIRMACAO[f.confirmacao as Confirmacao]}]`;
     const dias = (Date.now() - f.validoDe.getTime()) / 86_400_000;

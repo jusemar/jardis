@@ -1,7 +1,8 @@
 // Busca semântica (pgvector) — FUNDAÇÃO PREPARADA, DESLIGADA por padrão.
-// Exige um modelo de embeddings local (ex.: nomic-embed-text, 768 dimensões, ~274 MB no Ollama),
+// Exige um modelo de embeddings local de 768 dimensões (recomendado: granite-embedding:278m multilíngue, ver
+// docs/MEMORIA-E-APRENDIZADO.md §20.3),
 // que NÃO está instalado: baixá-lo depende de autorização do proprietário (AGENTS.md, regra 10).
-// Para ligar depois da autorização: JARDIS_MODELO_EMBEDDINGS=nomic-embed-text e reindexar.
+// Para ligar depois da autorização: JARDIS_MODELO_EMBEDDINGS=<modelo> (na CPU, para não expulsar o modelo de conversa) e reindexar.
 export const DIMENSOES_EMBEDDING = 768;
 
 export type GeradorEmbedding = (

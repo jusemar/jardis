@@ -186,5 +186,6 @@ Teste ponta a ponta: ver o cabeçalho de `testes/e2e/conversas.e2e.ts` (precisa 
 
 ## 11. Próxima etapa (somente com autorização)
 
-Conhecimento e memória (PostgreSQL canônico → projeção Markdown/Obsidian por empresa, BM25/tsvector/pgvector, grafo),
-gestão de usuários pelo painel e, depois, as prioridades comerciais da Nooo (`ROADMAP.md`).
+Conhecimento e memória foram entregues na Etapa 11 (§10.1). Próxima, só com autorização: Etapa 12 — agentes de fornecedores,
+cotações e compras da Nooo (primeira prioridade estratégica, `ROADMAP.md`). A **Visão geral** (`/admin`) mostra o estado real
+de cada funcionalidade (implementado, parcial ou planejado) em `src/features/administracao/components/visao-geral.tsx`.

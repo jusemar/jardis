@@ -349,7 +349,7 @@ preços de compra). Propostas de agente entram com origem `agente` e a confirma�
 
 ### 19.6 Busca semântica (pgvector): requisitos antes de qualquer download
 
-- Modelo sugerido: `nomic-embed-text` (Ollama, ~274 MB, 768 dimensões, roda na GPU/CPU local, sem custo). **Não baixado** (regra 10).
+- Modelo sugerido (revisto em §20.3): `granite-embedding:278m` multilíngue (Apache 2.0, 768 dimensões); o `nomic-embed-text` é fraco em PT-BR. **Nenhum baixado** (regra 10).
 - Para ligar: autorização → `ollama pull nomic-embed-text` (no Ollama do Jardis) → `JARDIS_MODELO_EMBEDDINGS=nomic-embed-text` →
   `npm run conhecimento -- reindexar`. O caminho SQL do pgvector já é testado com um gerador determinístico (sem modelo).
 
@@ -361,3 +361,68 @@ preços de compra). Propostas de agente entram com origem `agente` e a confirma�
 - Atributos cobertos nesta etapa: preço, preço de venda, pedido mínimo, prazo, disponibilidade, condição de pagamento, telefone,
   e-mail, SKU, GTIN e observação. Cotações/negociações/compras têm tipos e estrutura, mas o fluxo é da Etapa 12.
 - O modelo continua vendo o **histórico da própria conversa**; "sem contaminação" se refere ao que a memória injeta.
+
+## 20. Correções finais da Etapa 11 (após o teste manual do proprietário, 2026-12-03)
+
+### 20.1 Causas comprovadas (banco, auditoria e mensagens do teste manual)
+
+- **"Atualizei na Nooo" em consultas:** nenhuma consulta gravou nada (`alteracoes_conhecimento` só tem os dois registros
+  legítimos e a correção feita no Obsidian; as consultas têm `naoAvaliado = pergunta`). A frase foi **escrita pelo modelo**, que
+  imitava as confirmações determinísticas de registro presentes no histórico enviado a ele; a resposta errada também entrou no
+  histórico e reforçou o padrão.
+- **"Campanha solicitada":** o bloco "Organização da solicitação: marketing → Netviu" fazia uma pergunta parecer um pedido.
+- **"Prazo… a partir de 03/12/2026":** o bloco de conhecimento marcava cada valor com "(desde dd/mm/aaaa)" (data de registro), e o
+  modelo a tratou como início do prazo.
+- **Lentidão do aprendizado:** o extrator chamava o Ollama com `num_ctx` padrão (4096) e o motor de conversa (OpenJarvis) com
+  16384; a cada troca o Ollama **recarregava o modelo** (5,5–7,6 s medidos) — no aprendizado e de novo na consulta seguinte.
+- **Defeito latente:** `normalizar()` remove o "$", então "R$" nunca contava como sinal comercial (só passavam mensagens com
+  palavras como "preço" ou "fornece").
+- **Regra de domínio:** fornecedor de outra empresa citada explicitamente (ex.: Vincis) ia para a Nooo.
+
+### 20.2 Correções
+
+- **Intenção determinística por frase** (`analisarIntencao` em `interpretar.ts`): consulta, registro, atualização, correção,
+  planejamento, execução, autorização, hipótese ou conversa. **Só frases de registro/atualização/correção chegam ao extrator**; as
+  demais nunca gravam (nem com preços). Mensagem mista ("baixou para R$ 88. Qual o mais barato?") aprende só a frase declarativa.
+  A intenção é gravada nos metadados da mensagem e da auditoria (`conhecimento.intencao`).
+- **Histórico higienizado** (`higiene-resposta.ts`): confirmações do código e listagens "Pelos registros do Jardis" saem do
+  histórico enviado ao modelo (o gravado e mostrado não muda). **Proteção na saída:** resposta do modelo que começa com
+  "Registrei/Atualizei/Solicitei/Enviei…" tem essa frase descartada (decisão na 1ª palavra, sem atrasar a voz).
+- **Prompt:** respostas naturais e diretas; o modelo nunca diz que registrou, solicitou ou executou; perguntar quem faria algo não
+  é pedido; não inventar cargos/agentes; prazo é duração após o pedido. Bloco por intenção ("CONSULTA: nada foi registrado,
+  alterado, solicitado ou executado") e responsáveis em frase afirmativa ("A Netviu é a empresa responsável por marketing da Nooo").
+- **Execução/autorização:** resposta inteira do código quando a mensagem só pede ação ("Ainda não executo ações… Nada foi
+  feito. Quando estiver habilitado, isso ficará com a Nooo (fornecedores e produtos).") — o modelo pequeno chegou a escrever
+  "foi registrado no Jardis: solicitei um desconto". Em mensagem mista, o aviso vem antes e a saída do modelo é filtrada frase a
+  frase (frases com alegação de ação são descartadas).
+- **Quem é responsável:** pergunta do tipo "qual empresa criaria a campanha?" recebe a frase do ecossistema escrita pelo código
+  ao final ("A Netviu é a responsável pelo marketing da Nooo."); o modelo responde só ao restante e frases dele sobre
+  responsáveis são descartadas (o 2B trocava a Netviu pela Vincis ou pela Nooo).
+- **Datas:** o bloco só mostra "registrado no Jardis em dd/mm/aaaa" e o valor anterior quando a pergunta trata de histórico/datas;
+  prazos aparecem como "5 dias úteis após o pedido". Não há vigência de preço registrada: o Jardis não a presume.
+- **Empresa explícita primeiro** (`contextoExplicito`): uma empresa citada recebe o fornecedor (a Vincis ou o pessoal também têm
+  fornecedores), salvo quando aparece como prestadora de outro serviço ("campanha da Netviu"); várias citadas → a responsável
+  por compras entre elas ou pergunta. Sem citação, vale a entidade existente ou a regra de domínio, com aviso
+  "Coloquei na Nooo por ser a empresa de compras; se for de outra empresa, é só dizer." O grafo não ganhou relações novas.
+- **Desempenho:** extrator com o mesmo `num_ctx` do motor (`JARVIS_NUM_CTX`, padrão 16384) — sem recarga do modelo.
+
+### 20.3 Busca semântica: reavaliação (nenhum modelo baixado)
+
+| Modelo (Ollama) | PT-BR | Licença | Disco (f16) | Dimensões | Observação |
+|---|---|---|---|---|---|
+| `nomic-embed-text` v1.5 | fraco (treino essencialmente em inglês) | Apache 2.0 | ~274 MB | 768 | recomendação anterior, **não é a melhor para PT-BR** |
+| `granite-embedding:278m` (multilíngue, IBM) | bom (português entre os idiomas oficiais) | Apache 2.0 (uso comercial) | ~563 MB (q8 ~300 MB) | 768 | **recomendado**: mesma dimensão da coluna atual (sem migração); 512 tokens por texto |
+| `bge-m3` (BAAI) | muito bom (100+ idiomas) | MIT (fonte secundária) | ~1,2 GB | 1024 | melhor qualidade, mas exige migração da coluna e mais memória |
+
+Impacto: a GPU (6 GB) já usa ~4,3–5,2 GB com o `qwen3.5:2b` (16k) e a voz. Um modelo de embeddings na GPU pode **expulsar o
+modelo de conversa** (recarga de 5–8 s). Recomenda-se rodar os embeddings **na CPU** (`num_gpu: 0`): textos curtos, ~0,1–0,4 s por
+consulta estimados, ~0,6–1 GB de RAM. Ganho esperado: sinônimos e paráfrases ("correia" × "corrente", "frete" × "entrega") que o
+BM25 não pega; o BM25/tsvector continuam como base. Para ligar (só com autorização): `ollama pull granite-embedding:278m`, ajustar
+o gerador para CPU, `JARDIS_MODELO_EMBEDDINGS=granite-embedding:278m` e `npm run conhecimento -- reindexar`.
+
+### 20.4 Limitações restantes
+
+- O `qwen3.5:2b` ainda erra em respostas livres (ex.: conta de desconto errada numa hipótese, detalhes inventados como "em
+  estoque"). Os dados comerciais registrados vêm do código; as frases do modelo não são garantidas.
+- A classificação de intenção é por regras: frases muito indiretas podem cair em "conversa" (não grava nada — falha segura).
+- Mensagens já gravadas com a frase errada continuam no histórico visível da conversa antiga (o modelo não as vê mais).

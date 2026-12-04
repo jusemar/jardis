@@ -161,6 +161,9 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     (`jardis_pode_ver_contexto`). Agentes usam `servico-conhecimento.ts` e nunca recebem mais que o usuário responsável.
 30. **Vault integrado** `C:\Users\Junior\Jardis-Vaults\Jardis-Conhecimento` é exclusivo do proprietário; o Jardis organiza as pastas.
     Testes usam vault temporário (`JARDIS_VAULT_PROPRIETARIO`). Modelo de embeddings só com autorização.
+31. **Intenção antes de tudo (Etapa 11):** só frases de registro, atualização ou correção podem virar conhecimento
+    (`analisarIntencao`). Consulta, planejamento, hipótese, pedido de execução e autorização nunca gravam nem são tratados como
+    ação feita. O modelo nunca afirma ter registrado ou executado algo; confirmações são do código. Base para os agentes futuros.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -207,7 +210,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 
 | 09 | Correção da arquitetura: protótipo Vite migrado para Next.js (stack da Nooo); aplicação única com Home pública e estrutura do painel administrativo protegido; Vite proibido; regras 20–24 | Concluída e aprovada pelo proprietário |
 | 10 | Fundação funcional: Git, PostgreSQL + Drizzle + RLS, Better Auth, contextos fictícios, executor OpenJarvis + adaptador, Conversas por texto e voz, inicialização centralizada; regras 25–27 | Login, texto, histórico, isolamento e voz aprovados pelo proprietário; falta validar o fim da fala configurável (2 s) |
-| 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral; memória oficial no PostgreSQL; aprendizado validado; recuperação híbrida; Obsidian bidirecional; contrato para agentes; Jaaa fictício; regras 28–30 | Implementada e testada; **aguarda o teste manual do proprietário** |
+| 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral; memória oficial no PostgreSQL; aprendizado validado; recuperação híbrida; Obsidian bidirecional; contrato para agentes; Jaaa fictício; regras 28–30. Correções finais: intenção por frase, histórico higienizado, datas/prazos, empresa explícita, extrator sem recarga do modelo, Visão geral real (regra 31) | Teste manual aprovado (aprendizado, memória, histórico, Obsidian, grafo, integração); correções finais **aguardam a validação manual** |
 
 Próxima etapa: **somente após a validação manual da Etapa 11** e com autorização (Etapa 12 sugerida: agentes de fornecedores,
 cotações e compras da Nooo — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

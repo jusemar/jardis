@@ -11,20 +11,69 @@ import {
 
 import { MODULOS_ADMIN } from "../constants/navegacao";
 
-// Estado REAL da fundação (Etapa 10). Atualize quando cada item mudar.
-const FUNDACAO = [
-  { item: "Aplicação Next.js (App Router)", estado: "Instalada e testada" },
-  { item: "Autenticação (Better Auth)", estado: "Funcional" },
+// Estado REAL das funcionalidades (atualizado na Etapa 11). Atualize quando cada item mudar.
+// "implementado" = funcional e testado; "parcial" = estrutura pronta, falta algo para funcionar;
+// "planejado" = ainda não existe.
+type Situacao = "implementado" | "parcial" | "planejado";
+const ROTULO_SITUACAO: Record<Situacao, string> = {
+  implementado: "Implementado",
+  parcial: "Parcial",
+  planejado: "Planejado",
+};
+const VARIANTE_SITUACAO = {
+  implementado: "outline",
+  parcial: "secondary",
+  planejado: "aviso",
+} as const;
+
+const FUNCIONALIDADES: ReadonlyArray<{
+  item: string;
+  situacao: Situacao;
+  detalhe?: string;
+}> = [
+  { item: "Aplicação Next.js (App Router)", situacao: "implementado" },
+  { item: "Autenticação (Better Auth)", situacao: "implementado" },
   {
     item: "Banco PostgreSQL + Drizzle (RLS por contexto)",
-    estado: "Funcional",
+    situacao: "implementado",
   },
   {
-    item: "Conversa com o OpenJarvis (texto e voz)",
-    estado: "Funcional, modo seguro sem ferramentas",
+    item: "Conversa por texto e voz",
+    situacao: "implementado",
+    detalhe: "modo seguro, sem ferramentas",
   },
-  { item: "Memória de longo prazo e Obsidian", estado: "Próxima etapa" },
-] as const;
+  {
+    item: "Conversa Geral integrada entre as empresas",
+    situacao: "implementado",
+  },
+  {
+    item: "Memória de longo prazo (aprendizado validado e histórico)",
+    situacao: "implementado",
+  },
+  {
+    item: "Recuperação de conhecimento (BM25 e tsvector)",
+    situacao: "implementado",
+  },
+  {
+    item: "Obsidian bidirecional e grafo de conhecimento",
+    situacao: "implementado",
+  },
+  {
+    item: "Busca semântica (pgvector)",
+    situacao: "parcial",
+    detalhe: "falta o modelo de embeddings (aguarda autorização)",
+  },
+  {
+    item: "Agentes de fornecedores, cotações e compras",
+    situacao: "planejado",
+    detalhe: "próxima etapa",
+  },
+  {
+    item: "Execução de ações (compras, envios, negociações)",
+    situacao: "planejado",
+  },
+  { item: "Marketing da Netviu", situacao: "planejado" },
+];
 
 export function VisaoGeral() {
   return (
@@ -32,8 +81,8 @@ export function VisaoGeral() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Visão geral</h1>
         <p className="text-muted-foreground text-sm">
-          Estrutura do painel administrativo. Os módulos ainda não são
-          operacionais.
+          Estado real da plataforma. Conversas é o módulo funcional; os demais
+          módulos estão planejados.
         </p>
       </header>
 
@@ -42,18 +91,28 @@ export function VisaoGeral() {
           id="titulo-fundacao"
           className="text-muted-foreground mb-3 text-sm font-medium"
         >
-          Estado da fundação
+          Estado das funcionalidades
         </h2>
         <Card className="py-2">
           <CardContent>
             <ul className="divide-y">
-              {FUNDACAO.map(({ item, estado }) => (
+              {FUNCIONALIDADES.map(({ item, situacao, detalhe }) => (
                 <li
                   key={item}
                   className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
                 >
-                  <span>{item}</span>
-                  <Badge variant="outline">{estado}</Badge>
+                  <span>
+                    {item}
+                    {detalhe && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {detalhe}
+                      </span>
+                    )}
+                  </span>
+                  <Badge variant={VARIANTE_SITUACAO[situacao]}>
+                    {ROTULO_SITUACAO[situacao]}
+                  </Badge>
                 </li>
               ))}
             </ul>

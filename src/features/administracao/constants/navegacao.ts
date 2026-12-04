@@ -10,7 +10,7 @@ import {
 
 // Módulos do painel administrativo. A estrutura segue a navegação da
 // interface original do OpenJarvis (referência aprovada pelo proprietário).
-// Nesta etapa NENHUM módulo é operacional: todos estão "planejados".
+// Etapa 11: só Conversas é operacional; os demais módulos estão "planejados".
 export type ModuloAdmin = {
   /** Segmento da URL em /admin/<slug>. Vazio = visão geral (/admin). */
   slug: string;

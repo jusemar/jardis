@@ -21,6 +21,8 @@ export function montarPromptSistema(escopo: EscopoPrompt, modoVoz: boolean) {
     // Consistência do idioma (o modelo 2B às vezes mistura palavras de outros idiomas).
     "Escreva SOMENTE em português do Brasil, com alfabeto latino. Nunca use palavras ou caracteres de outros idiomas (como russo, chinês ou inglês), exceto nomes próprios.",
     "Responda com naturalidade, como um assistente experiente falando com o dono das empresas: comece pela resposta, em frases completas e diretas; sem títulos, negrito ou listas quando forem poucas informações; não repita a pergunta nem o que já foi dito. Quando um dado estiver registrado, afirme-o com segurança.",
+    // Causa comprovada (Etapa 11): o modelo copiava respostas anteriores a perguntas parecidas.
+    "Responda à MENSAGEM ATUAL. Mensagens anteriores servem só quando a atual se refere a elas; nunca copie uma resposta anterior. Não fale de assuntos, empresas ou limitações do sistema que a mensagem atual não mencionou.",
   ];
   if (escopo.modo === "geral") {
     const demo = escopo.contextos.some((c) => c.ficticio);
@@ -57,7 +59,7 @@ export function montarPromptSistema(escopo: EscopoPrompt, modoVoz: boolean) {
 /** Como o modelo deve tratar cada tipo de mensagem (classificação determinística do Jardis). */
 const ORIENTACAO_DA_INTENCAO: Partial<Record<Intencao, string>> = {
   consulta:
-    "Tipo de mensagem: CONSULTA. Responda só ao que foi perguntado. Nada foi registrado, alterado, solicitado ou executado.",
+    "Tipo de mensagem: CONSULTA. Responda só ao que foi perguntado, em uma ou duas frases quando bastar. Nada foi registrado, alterado, solicitado ou executado.",
   planejamento:
     "Tipo de mensagem: pedido de PLANEJAMENTO. Proponha o plano de forma prática; nada foi solicitado nem executado.",
   execucao:
@@ -103,7 +105,7 @@ export function montarBlocosDinamicos(b: {
     );
   if (b.registrosMostrados)
     partes.push(
-      "O Jardis já mostrou ao usuário esses registros, logo antes da sua resposta. Não os repita: em até quatro frases, compare e destaque o que importa para o pedido usando esses valores, e diga o que falta registrar.",
+      "O Jardis já mostrou ao usuário esses registros (e, se pedido, o histórico de valores), logo antes da sua resposta. Não os repita: em até quatro frases, responda ao restante do pedido. Valores anteriores já foram substituídos e não estão disponíveis hoje.",
     );
   return partes.join("\n\n");
 }

@@ -438,6 +438,11 @@ export async function montarBlocos(
   };
 
   const blocos: string[] = [];
+  // Cada fato aparece UMA vez (pelo id oficial). A condição de um produto num fornecedor é UM fato
+  // visto por duas entidades: quando o produto também está na lista, ela fica no bloco do produto
+  // (condições por fornecedor) e o fornecedor mostra só a relação.
+  const noBlocoDoProduto = (f: (typeof atuais)[number]) =>
+    !!f.objetoId && f.objetoId !== f.entidadeId && idsOk.includes(f.objetoId);
   for (const e of linhasEntidades) {
     const linhas = [
       `• [${nomes.get(e.contextoId)}] ${ROTULO_DO_TIPO[e.tipo]}: ${e.nome}`,
@@ -448,12 +453,19 @@ export async function montarBlocos(
     if (ids.length) linhas.push(`  - Identificadores: ${ids.join(", ")}`);
     const proprios = atuais.filter((f) => f.entidadeId === e.id);
     const porObjeto = new Map<string, string[]>();
+    const relacoes = new Set<string>();
     for (const f of proprios) {
+      if (noBlocoDoProduto(f)) {
+        relacoes.add(f.objeto!);
+        continue;
+      }
       const chave = f.objeto ?? "";
       porObjeto.set(chave, [...(porObjeto.get(chave) ?? []), descrever(f)]);
     }
     for (const [obj, itens] of porObjeto)
       linhas.push(`  - ${obj ? `${obj}: ` : ""}${itens.join(" · ")}`);
+    for (const obj of relacoes)
+      linhas.push(`  - Fornece: ${obj} (condições no bloco do produto)`);
     // Para produtos: fornecedores e condições (fatos de outras entidades que apontam para ele).
     const deOutros = atuais.filter(
       (f) =>

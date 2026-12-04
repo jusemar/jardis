@@ -191,7 +191,12 @@ export async function aprenderDaMensagem(p: {
 
   let propostas: PropostaRegistro[];
   try {
-    propostas = await p.extrator.extrair(texto, p.sinal);
+    // A empresa é decidida pelo CÓDIGO (contextoExplicito); o extrator recebe a frase sem ela.
+    // O 2B devolvia [] para "fornece … para a Vincis por R$ 28" e extraía certo sem a menção.
+    propostas = await p.extrator.extrair(
+      semMencaoDeEmpresas(texto, contextosRegistro),
+      p.sinal,
+    );
   } catch {
     return vazio("erro_extrator");
   }
@@ -502,4 +507,25 @@ export async function aplicarFatosPropostos(
   const alvo = [...tocadas];
   await reindexarEntidades(tx, [...alvo, ...(await vizinhosDe(tx, alvo))]);
   resultado.entidadeIds = alvo;
+}
+
+const escaparRegex = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Remove as menções às empresas do ecossistema ("para a Vincis", "da Nooo") do texto do extrator. */
+export function semMencaoDeEmpresas(
+  texto: string,
+  contextos: Array<{ slug: string; nome: string }>,
+): string {
+  let saida = texto;
+  for (const c of contextos) {
+    if (c.slug === "pessoal") continue;
+    saida = saida.replace(
+      new RegExp(
+        `\\s*,?\\s*(?:(?<!\\p{L})(?:para|da|do|na|no|pela|pelo|à|ao)\\s+)?(?:(?<!\\p{L})(?:a|o)\\s+)?(?<!\\p{L})${escaparRegex(c.nome)}(?!\\p{L})`,
+        "giu",
+      ),
+      "",
+    );
+  }
+  return saida.replace(/\s{2,}/g, " ").trim() || texto;
 }

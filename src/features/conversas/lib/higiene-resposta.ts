@@ -191,3 +191,25 @@ export function frasesDeResponsabilidade(
     })
     .join(" ");
 }
+
+/** Quantas mensagens anteriores vão ao modelo quando a pergunta depende do histórico. */
+export const MENSAGENS_DE_CONTINUIDADE = 6;
+
+/**
+ * Histórico SELETIVO: a mensagem atual sempre; as anteriores (limpas) só quando a mensagem depende
+ * delas. O histórico gravado e mostrado ao usuário nunca é apagado.
+ */
+export function selecionarHistorico(
+  mensagens: MensagemMotor[],
+  depende: boolean,
+): MensagemMotor[] {
+  const atual = mensagens.at(-1);
+  if (!atual) return [];
+  if (!depende) return [atual];
+  return [
+    ...historicoParaModelo(mensagens.slice(0, -1)).slice(
+      -MENSAGENS_DE_CONTINUIDADE,
+    ),
+    atual,
+  ];
+}

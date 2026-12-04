@@ -301,3 +301,28 @@ export function analisarIntencao(texto: string): AnaliseIntencao {
     ),
   };
 }
+
+const REFERENCIA_AO_ANTERIOR =
+  /\b(como (eu )?(disse|falei|pedi)|voce (disse|falou|respondeu|mencionou)|anterior(mente)?|acima|de novo|novamente|repita|continue|continua|explique melhor|mais detalhes|detalhe mais|resuma (isso|isto|a resposta)|como assim|por que( isso)?|e depois|outra (dica|opcao|sugestao|ideia)|mais (uma|um|exemplos?|opcoes|ideias)|(a|o) (primeira|primeiro|segunda|segundo|terceira|terceiro|ultima|ultimo)|isso|isto|aquilo|disso|nisso|daquilo)\b/;
+
+/**
+ * A mensagem DEPENDE do que foi dito antes na conversa? Só então o histórico vai ao modelo.
+ * Pergunta completa e autônoma ("Qual é o preço atual do kit na Horizonte?") não depende: mandar o
+ * histórico fazia o modelo pequeno COPIAR a resposta anterior a uma pergunta parecida (causa
+ * comprovada nos testes manuais da Etapa 11).
+ */
+export function dependeDoHistorico(texto: string): boolean {
+  const t = normalizar(texto)
+    .replace(/^(ola|oi)?\s*jardis\s*/, "")
+    .trim();
+  if (!t) return false;
+  if (ehContinuacao(texto) || REFERENCIA_AO_ANTERIOR.test(t)) return true;
+  const palavras = t.split(/\s+/).length;
+  // Muito curta e sem ser cumprimento/agradecimento ("e o prazo?", "por quê?", "e a Vincis?").
+  return (
+    palavras <= 4 &&
+    !/^(ola|oi|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|ok|certo|tchau)\b/.test(
+      t,
+    )
+  );
+}

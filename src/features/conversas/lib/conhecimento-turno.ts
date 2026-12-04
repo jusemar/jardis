@@ -9,10 +9,19 @@ import {
   textoDoAprendizado,
 } from "@/features/conhecimento/lib/aprendizado";
 import {
+  atributosCitados,
+  entidadesDoHistorico,
+  historicoDosAtributos,
+  pedeHistoricoComercial,
+  textoDoHistorico,
+} from "@/features/conhecimento/lib/historico";
+import {
   analisarIntencao,
+  dependeDoHistorico,
   dominiosDaMensagem,
   ehContinuacao,
   ehListagem,
+  INTENCOES_QUE_APRENDEM,
   interpretarSolicitacao,
 } from "@/features/conhecimento/lib/interpretar";
 import {
@@ -29,7 +38,7 @@ import type { MensagemMotor } from "@/features/motores/types/motor";
 
 import {
   frasesDeResponsabilidade,
-  historicoParaModelo,
+  selecionarHistorico,
 } from "./higiene-resposta";
 import type { Turno } from "./turno";
 
@@ -70,6 +79,15 @@ function responsaveisEmFrase(
   });
   return `isso ficará com ${e(partes)}.`;
 }
+
+const ATRIBUTOS_COMERCIAIS = [
+  "preco",
+  "prazo_entrega",
+  "pedido_minimo",
+  "disponibilidade",
+  "condicao_pagamento",
+  "preco_venda",
+];
 
 export const AVISO_EXECUCAO =
   "Ainda não executo ações como negociar, comprar, enviar mensagens ou publicar campanhas; isso virá com os agentes das próximas etapas. Nada foi feito.";
@@ -144,8 +162,25 @@ export async function prepararConhecimento(
     analise.principal === "execucao" || analise.principal === "autorizacao"
       ? AVISO_EXECUCAO
       : null;
+  const querRegistrar = analise.frases.some((f) =>
+    INTENCOES_QUE_APRENDEM.has(f.intencao),
+  );
+  // Frase de registro sem nada registrável: o CÓDIGO diz que nada foi gravado (o modelo alegava
+  // "registrado com sucesso" quando o extrator não identificava os dados).
+  const naoRegistrou =
+    querRegistrar &&
+    aprendizado &&
+    !aprendizado.motivoNaoAvaliado &&
+    !aprendizado.fatos.length &&
+    !aprendizado.esclarecimentos.length
+      ? "Não registrei nada desta mensagem: não identifiquei com segurança os dados comerciais (fornecedor, produto e valores). Pode repetir de forma mais direta?"
+      : null;
   const nota =
-    [aprendizado ? textoDoAprendizado(aprendizado) : null, avisoExecucao]
+    [
+      aprendizado ? textoDoAprendizado(aprendizado) : null,
+      naoRegistrou,
+      avisoExecucao,
+    ]
       .filter(Boolean)
       .join(" ") || null;
   // Resposta inteira do CÓDIGO quando não há nada que dependa do modelo:
@@ -170,10 +205,44 @@ export async function prepararConhecimento(
         : nota
       : null;
   const pergunta = analise.principal === "consulta";
+  // Histórico COMERCIAL pedido ("quais foram os preços anteriores?"): todas as versões vêm do
+  // PostgreSQL, pelo código (o modelo pequeno omitia valores e tratava preços antigos como vigentes).
+  const historicoComercial =
+    !respostaDeterministica &&
+    pergunta &&
+    recuperacao?.entidades.length &&
+    analise.frases.some(
+      (f) => f.intencao === "consulta" && pedeHistoricoComercial(f.frase),
+    )
+      ? await comEscopo(turno.escopo, (tx) =>
+          historicoDosAtributos(
+            tx,
+            entidadesDoHistorico(recuperacao!.entidades),
+            {
+              contextos: acesso.contextos,
+              atributos: atributosCitados(texto).length
+                ? atributosCitados(texto)
+                : ATRIBUTOS_COMERCIAIS,
+            },
+          ),
+        )
+          .then((series) => textoDoHistorico(series, turno.modoVoz))
+          .catch((erro) => {
+            console.error("[conhecimento] histórico", (erro as Error).message);
+            return null;
+          })
+      : null;
+  // Só histórico/valor atual (sem outro assunto): a resposta inteira é do código.
+  const historicoBasta =
+    !!historicoComercial &&
+    !interpretacao?.tarefas.some(
+      (t) => !["fornecedores", "compras", "produtos"].includes(t.dominio),
+    );
   // Listagem/comparação por texto: mostra os registros encontrados ANTES do modelo (determinístico;
   // o modelo pequeno às vezes ignora os dados). Por voz não: seria longo demais para ouvir.
   const registrosMostrados =
     !respostaDeterministica &&
+    !historicoComercial &&
     !turno.modoVoz &&
     pergunta &&
     ehListagem(texto) &&
@@ -199,13 +268,14 @@ export async function prepararConhecimento(
     // Se o código vai dizer quem é responsável, o modelo não recebe o assunto (não o repete nem o erra).
     interpretacao: complemento ? undefined : textoInterpretacao,
     registro: nota,
-    registrosMostrados: !!registrosMostrados,
+    registrosMostrados: !!registrosMostrados || !!historicoComercial,
     responsabilidadeDita: !!complemento,
   });
   // Sistema FIXO por conversa (o Ollama reaproveita o cache do prefixo: sistema + histórico); o que
   // muda a cada turno vai junto da mensagem atual, só no envio ao modelo (o histórico gravado não muda).
   const sistema = montarPromptSistema(escopoPrompt, turno.modoVoz);
-  const historico = historicoParaModelo(turno.historicoMensagens);
+  const depende = dependeDoHistorico(texto);
+  const historico = selecionarHistorico(turno.historicoMensagens, depende);
   const ultima = historico.at(-1);
   if (dinamico && ultima?.papel === "usuario")
     historico[historico.length - 1] = {
@@ -239,6 +309,7 @@ export async function prepararConhecimento(
       naoAvaliado: aprendizado?.motivoNaoAvaliado,
       rejeitados: aprendizado?.rejeitados.length ?? 0,
       intencao: analise.principal,
+      historicoEnviado: historico.length - 1,
       intencoes: analise.frases.map((f) => f.intencao),
       contextosEnvolvidos:
         interpretacao?.empresas ??
@@ -248,14 +319,21 @@ export async function prepararConhecimento(
       preparoMs: Date.now() - t0,
     },
   };
+  const respostaFinal =
+    respostaDeterministica ??
+    (historicoBasta
+      ? [nota, historicoComercial].filter(Boolean).join("\n\n")
+      : null);
   return {
-    filtrarPorFrase: !!avisoExecucao,
-    complemento,
+    filtrarPorFrase: !!avisoExecucao || querRegistrar,
+    complemento: respostaFinal ? null : complemento,
     mensagens: [{ papel: "sistema", conteudo: sistema }, ...historico],
-    respostaDeterministica,
-    nota: respostaDeterministica
+    respostaDeterministica: respostaFinal,
+    nota: respostaFinal
       ? null
-      : [nota, registrosMostrados].filter(Boolean).join("\n\n") || null,
+      : [nota, registrosMostrados ?? historicoComercial]
+          .filter(Boolean)
+          .join("\n\n") || null,
     metadados,
     aprendeu: efetivos.length > 0 || (aprendizado?.fatos.length ?? 0) > 0,
   };

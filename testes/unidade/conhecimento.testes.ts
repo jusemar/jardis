@@ -604,6 +604,7 @@ describe("contexto seletivo e histórico comercial (correções finais)", async 
     assert.deepEqual(atributosCitados("preços anteriores e prazo"), [
       "preco",
       "prazo_entrega",
+      "valor",
     ]);
   });
 
@@ -685,6 +686,76 @@ describe("contexto seletivo e histórico comercial (correções finais)", async 
     assert.equal(
       voz,
       "Preço de Óleo 20W50 na Lubrificantes Sol: antes R$ 30,00; atual R$ 31,00.",
+    );
+  });
+});
+
+describe("aprendizado generalizado: intenção e papéis (Etapa 11, correção final)", async () => {
+  const { analisarIntencao } =
+    await import("@/features/conhecimento/lib/interpretar");
+  const intencoes = (t: string) =>
+    analisarIntencao(t).frases.map((f) => f.intencao);
+
+  test("orientação duradoura × instrução da tarefa atual", () => {
+    assert.deepEqual(
+      intencoes(
+        "Quando eu perguntar somente o preço de um produto, responda apenas o preço.",
+      ),
+      ["orientacao"],
+    );
+    assert.deepEqual(
+      intencoes(
+        "Na Vincis, os documentos dos clientes devem ser conferidos antes do fechamento mensal.",
+      ),
+      ["orientacao"],
+    );
+    assert.deepEqual(intencoes("Não faça essa associação novamente."), [
+      "orientacao",
+    ]);
+    assert.deepEqual(intencoes("Responda em tópicos."), ["conversa"]);
+  });
+
+  test("correções em linguagem natural", () => {
+    for (const t of [
+      "Você registrou na empresa errada.",
+      "Essa informação pertence à Vincis.",
+      "Não é uma despesa, é uma receita.",
+      "Esse valor está incorreto.",
+      "O vencimento correto é dia 20.",
+      "Essa informação não é mais válida.",
+    ])
+      assert.deepEqual(intencoes(t), ["correcao"], t);
+  });
+
+  test("afirmações sobre as empresas viram registro; conversa solta não", () => {
+    assert.deepEqual(
+      intencoes(
+        "A reunião de planejamento da Netviu acontece toda segunda-feira às 9h.",
+      ),
+      ["registro"],
+    );
+    assert.deepEqual(
+      intencoes(
+        "A Vincis cobra R$ 350,00 mensais pela contabilidade. O vencimento é todo dia 15.",
+      ),
+      ["registro", "registro"],
+    );
+    assert.deepEqual(intencoes("Hoje estou cansado."), ["conversa"]);
+    assert.deepEqual(intencoes("Planeje uma campanha para a Nooo."), [
+      "planejamento",
+    ]);
+  });
+});
+
+describe("botão de copiar: texto integral sem marcas de formatação", async () => {
+  const { textoParaCopiar } =
+    await import("@/features/conversas/lib/texto-para-copiar");
+  test("preserva parágrafos, listas, valores e quebras de linha", () => {
+    const md =
+      "Preço — Kit (Nooo):\n  - R$ 85,00 — registrado em 03/12/2026\n  - **R$ 95,00 — atual**\n\n\n\nVeja [a nota](Empresas/Nooo.md) e `código`.";
+    assert.equal(
+      textoParaCopiar(md),
+      "Preço — Kit (Nooo):\n  - R$ 85,00 — registrado em 03/12/2026\n  - R$ 95,00 — atual\n\nVeja a nota (Empresas/Nooo.md) e código.",
     );
   });
 });

@@ -3,6 +3,8 @@
 // valida o que o CÓDIGO garante — ancoragem, resolução, histórico, conflitos, RLS, projeção e sincronização.
 import assert from "node:assert/strict";
 import {
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
@@ -53,6 +55,7 @@ import { sincronizarVault } from "@/features/conhecimento/obsidian/sincronizar";
 import type {
   ExtratorConhecimento,
   PropostaRegistro,
+  PropostaServico,
 } from "@/features/conhecimento/types/conhecimento";
 import type { EscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
 
@@ -61,6 +64,92 @@ import { admin, app, criarUsuario, limpar } from "./apoio";
 // As bibliotecas usam a conexão padrão: aponta-a para o banco de TESTES (nunca o de desenvolvimento).
 process.env.DATABASE_URL = process.env.DATABASE_URL_TESTES;
 assert.ok(process.env.DATABASE_URL?.includes("/jardis_testes"));
+
+const servico = (p: Partial<PropostaServico>): PropostaServico => ({
+  prestador: null,
+  cliente: null,
+  servico: null,
+  valor_reais: null,
+  valor_anterior_reais: null,
+  periodicidade: null,
+  vencimento_dia: null,
+  ...p,
+});
+const G = {
+  a: "A Vincis cobra R$ 350,00 mensais pelos serviços de contabilidade prestados à Comercial Oliveira. O vencimento é todo dia 15.",
+  b: "Quanto a Comercial Oliveira paga mensalmente à Vincis?",
+  c: "A mensalidade da Comercial Oliveira passou para R$ 400,00 e agora vence todo dia 20.",
+  d: "A Netviu paga R$ 49,90 mensais pela hospedagem do seu site.",
+  e: "Na Vincis, os documentos dos clientes devem ser conferidos antes do fechamento mensal.",
+  g: "Quando eu perguntar somente o preço de um produto, responda apenas o preço.",
+  h: "A reunião de planejamento da Netviu acontece toda segunda-feira às 9h.",
+  h2: "A reunião de planejamento da Netviu passou para terça-feira às 10h.",
+  ambigua:
+    "Jardis, a contabilidade da Vincis custa R$ 350,00 por mês e o pagamento vence todo dia 15.",
+  vencimento: "O vencimento correto é dia 25.",
+  invalida: "Essa informação não é mais válida.",
+  errada: "A Gráfica Pontual fornece cartões de visita por R$ 120.",
+  corrigir:
+    "Você registrou na empresa errada. Essa informação pertence à Netviu.",
+};
+const SERVICOS: Record<string, PropostaServico[]> = {
+  // Fornecimento em que o contrato de fornecimento do 2B devolveu [] (e o de serviços acertou).
+  "O Atacado Leste fornece lixas d'água por R$ 4.": [
+    servico({
+      prestador: "Atacado Leste",
+      servico: "lixas d'água",
+      valor_reais: 4,
+      periodicidade: "mensal",
+    }),
+  ],
+  "A Vincis contratou a Papelaria Central para material de escritório por R$ 250 por mês.":
+    [
+      servico({
+        prestador: "Papelaria Central",
+        cliente: "A Vincis",
+        servico: "material de escritório",
+        valor_reais: 250,
+        periodicidade: "mensal",
+      }),
+    ],
+  [G.a]: [
+    servico({
+      prestador: "Vincis",
+      cliente: "Comercial Oliveira",
+      servico: "contabilidade",
+      valor_reais: 350,
+      periodicidade: "mensal",
+      vencimento_dia: 15,
+    }),
+  ],
+  [G.c]: [
+    servico({
+      prestador: "Comercial Oliveira",
+      valor_reais: 400,
+      periodicidade: "mensal",
+      vencimento_dia: 20,
+    }),
+  ],
+  // Papel trocado pelo modelo (Netviu como "prestador"): o código decide pelo verbo "paga".
+  [G.d]: [
+    servico({
+      prestador: "Netviu",
+      servico: "hospedagem do seu site",
+      valor_reais: 49.9,
+      periodicidade: "mensal",
+    }),
+  ],
+  [G.ambigua]: [
+    servico({
+      prestador: "Vincis",
+      cliente: "Jardis",
+      servico: "contabilidade",
+      valor_reais: 350,
+      periodicidade: "mensal",
+      vencimento_dia: 15,
+    }),
+  ],
+};
 
 const vazia: PropostaRegistro = {
   fornecedor: null,
@@ -207,6 +296,16 @@ const extrator: ExtratorConhecimento = {
         ([k]) => semMencaoDeEmpresas(k, ctxs) === texto,
       )?.[1] ??
       []
+    );
+  },
+  // Serviços: o que o qwen3.5:2b devolveu no protótipo desta etapa (inclusive os papéis trocados).
+  async extrairServicos(texto) {
+    chamadasExtrator++;
+    ultimoTextoExtrator = texto;
+    return (
+      Object.entries(SERVICOS).find(
+        ([k]) => k.includes(texto) || texto.includes(k),
+      )?.[1] ?? []
     );
   },
 };
@@ -1050,8 +1149,14 @@ describe("organização por empresa: contexto explícito tem prioridade", () => 
   test("fornecedor da Vincis fica na Vincis (a regra de fornecedores → Nooo não impede)", async () => {
     const r = await aprender(Q.vincis);
     assert.deepEqual([...new Set(r.fatos.map((f) => f.contexto))], ["Vincis"]);
-    // A empresa é decidida pelo código; o extrator recebe a frase sem a menção (o 2B falhava com ela).
-    assert.doesNotMatch(ultimoTextoExtrator, /Vincis/);
+    // "A Vincis contratou… por mês": rota de serviços; o 2B real devolveu os nomes com o papel certo,
+    // mas os papéis são decididos pelo código ("Vincis contratou" → Vincis é cliente → despesa).
+    assert.match(ultimoTextoExtrator, /Vincis contratou/);
+    assert.ok(
+      r.fatos.some(
+        (f) => f.atributo === "Natureza" && /despesa prevista/.test(f.novo),
+      ),
+    );
     const [papelaria] = await admin.db
       .select()
       .from(entidades)
@@ -1115,7 +1220,7 @@ describe("histórico comercial completo e respostas sem duplicidade", () => {
     ]);
     const vincis = await historico(
       "quais foram os preços da Papelaria Central?",
-      ["preco"],
+      ["preco", "valor"],
     );
     assert.ok(vincis.length >= 1);
     assert.ok(vincis.every((s) => s.contexto === "Vincis"));
@@ -1129,5 +1234,367 @@ describe("histórico comercial completo e respostas sem duplicidade", () => {
     const texto = r.texto.replace(/ /g, " ");
     assert.equal(texto.match(/R\$ 91,00/g)?.length, 1, texto);
     assert.match(texto, /condições no bloco do produto/);
+  });
+});
+
+describe("aprendizado empresarial generalizado (além de fornecedores e produtos)", () => {
+  before(async () => {
+    await limparConhecimento();
+  });
+  RESPOSTAS[G.errada] = [
+    {
+      ...vazia,
+      fornecedor: "Gráfica Pontual",
+      produto: "cartões de visita",
+      preco_reais: 120,
+    },
+  ];
+  const entidadeDe = async (nome: string) =>
+    await admin.db.select().from(entidades).where(eq(entidades.nome, nome));
+  const ctxNome = (id_: string) => ctxs.find((c) => c.id === id_)?.nome;
+  const valores = (r: Awaited<ReturnType<typeof aprender>>) =>
+    r.fatos.map((f) => [
+      f.contexto,
+      f.entidade,
+      f.objeto ?? "",
+      f.atributo,
+      f.acao,
+      (f.novo ?? "").replace(/\s/g, " "),
+    ]);
+  let ultimo: Awaited<ReturnType<typeof aprender>>;
+  const anteriores = () => ({
+    registradas: [
+      ...new Set(ultimo.fatos.map((f) => f.entidadeId!).filter(Boolean)),
+    ],
+    fatos: ultimo.fatos.map((f) => f.fatoId!).filter(Boolean),
+    consultadas: [],
+  });
+  const aprenderCom = (texto: string, ant?: ReturnType<typeof anteriores>) =>
+    aprenderDaMensagem({
+      escopo: escopoGeral(),
+      texto,
+      conversaId: null,
+      extrator,
+      sinal: new AbortController().signal,
+      anteriores: ant,
+    });
+
+  test("A. receita de serviço da Vincis: cliente, serviço, valor, periodicidade, vencimento — nada na Nooo", async () => {
+    ultimo = await aprender(G.a);
+    assert.deepEqual(valores(ultimo), [
+      [
+        "Vincis",
+        "Comercial Oliveira",
+        "Contabilidade",
+        "Valor",
+        "criado",
+        "R$ 350,00",
+      ],
+      [
+        "Vincis",
+        "Comercial Oliveira",
+        "Contabilidade",
+        "Periodicidade",
+        "criado",
+        "mensal",
+      ],
+      [
+        "Vincis",
+        "Comercial Oliveira",
+        "Contabilidade",
+        "Vencimento",
+        "criado",
+        "todo dia 15",
+      ],
+      [
+        "Vincis",
+        "Comercial Oliveira",
+        "Contabilidade",
+        "Natureza",
+        "criado",
+        "receita prevista (valor contratado, a receber)",
+      ],
+    ]);
+    const [cliente] = await entidadeDe("Comercial Oliveira");
+    assert.equal(cliente.tipo, "cliente");
+    assert.equal(ctxNome(cliente.contextoId), "Vincis");
+    const [serv] = await entidadeDe("Contabilidade");
+    assert.equal(serv.tipo, "servico");
+    assert.equal(
+      await admin.db.$count(entidades, eq(entidades.contextoId, id("nooo"))),
+      0,
+    );
+    assert.match(
+      textoDoAprendizado(ultimo) ?? "",
+      /^Registrei na Vincis: Comercial Oliveira, Contabilidade/,
+    );
+    assert.doesNotMatch(
+      textoDoAprendizado(ultimo) ?? "",
+      /empresa de compras|recebid|pag[oa]\b/,
+    );
+  });
+
+  test("B. consulta posterior recupera o valor contratado (previsto), sem gravar nada", async () => {
+    const antes = await admin.db.$count(fatos);
+    const r = await aprender(G.b);
+    assert.equal(r.motivoNaoAvaliado, "pergunta");
+    const texto = (await recuperar(G.b)).texto.replace(/\u00a0/g, " ");
+    assert.match(
+      texto,
+      /\[Vincis\] (Cliente: Comercial Oliveira|Serviço: Contabilidade)/,
+    );
+    assert.match(texto, /Valor R\$ 350,00/);
+    assert.match(texto, /receita prevista \(valor contratado, a receber\)/);
+    assert.equal(await admin.db.$count(fatos), antes);
+  });
+
+  test("C. atualização natural sem citar a empresa: acha o cliente e o serviço, preserva o histórico", async () => {
+    ultimo = await aprender(G.c);
+    const efetivos = valores(ultimo).filter((v) => v[4] === "atualizado");
+    assert.deepEqual(
+      efetivos.map((v) => [v[0], v[3], v[5]]),
+      [
+        ["Vincis", "Valor", "R$ 400,00"],
+        ["Vincis", "Vencimento", "todo dia 20"],
+      ],
+    );
+    const [cliente] = await entidadeDe("Comercial Oliveira");
+    const versoes = await admin.db
+      .select()
+      .from(fatos)
+      .where(
+        and(eq(fatos.entidadeId, cliente.id), eq(fatos.atributo, "valor")),
+      );
+    assert.equal(versoes.length, 2);
+    assert.match(
+      textoDoAprendizado(ultimo) ?? "",
+      /valor de R\$\s350,00 para R\$\s400,00/,
+    );
+  });
+
+  test("correção de um valor por referência ('o vencimento correto é dia 25'), com histórico", async () => {
+    ultimo = await aprenderCom(G.vencimento, anteriores());
+    assert.deepEqual(
+      valores(ultimo).map((v) => [v[3], v[4], v[5]]),
+      [["Vencimento", "atualizado", "todo dia 25"]],
+    );
+  });
+
+  test("D. despesa de outra empresa (Netviu): papel decidido pelo verbo, mesmo com o modelo trocando", async () => {
+    ultimo = await aprender(G.d);
+    assert.deepEqual(
+      valores(ultimo).map((v) => [v[0], v[1], v[3], v[5]]),
+      [
+        ["Netviu", "Hospedagem do site", "Valor", "R$ 49,90"],
+        ["Netviu", "Hospedagem do site", "Periodicidade", "mensal"],
+        [
+          "Netviu",
+          "Hospedagem do site",
+          "Natureza",
+          "despesa prevista (valor contratado, a pagar)",
+        ],
+      ],
+    );
+  });
+
+  test("invalidação: 'essa informação não é mais válida' encerra os fatos da última resposta (histórico preservado)", async () => {
+    const r = await aprenderCom(G.invalida, anteriores());
+    assert.match(textoDoAprendizado(r) ?? "", /Encerrei 3 informações/);
+    const [hosp] = await entidadeDe("Hospedagem do site");
+    const abertos = await admin.db
+      .select()
+      .from(fatos)
+      .where(and(eq(fatos.entidadeId, hosp.id), isNull(fatos.validoAte)));
+    assert.equal(abertos.length, 0);
+    assert.ok(
+      (await admin.db.select().from(fatos).where(eq(fatos.entidadeId, hosp.id)))
+        .length >= 3,
+    );
+  });
+
+  test("valor ambíguo quanto à natureza: registra na Vincis (citada) sem presumir receita ou despesa, e pergunta", async () => {
+    const r = await aprender(G.ambigua);
+    assert.ok(r.fatos.length >= 3);
+    assert.ok(r.fatos.every((f) => f.contexto === "Vincis"));
+    assert.ok(!r.fatos.some((f) => f.atributo === "Natureza"));
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /cobrado pela Vincis de um cliente ou é uma despesa da Vincis\?/,
+    );
+    assert.equal(
+      await admin.db.$count(entidades, eq(entidades.contextoId, id("nooo"))),
+      0,
+    );
+  });
+
+  test("E. procedimento da Vincis: orientação empresarial, não produto nem condição de compra", async () => {
+    const r = await aprender(G.e);
+    assert.equal(chamadasExtrator >= 0, true);
+    const [proc] = await admin.db
+      .select()
+      .from(entidades)
+      .where(
+        and(
+          eq(entidades.tipo, "procedimento"),
+          eq(entidades.contextoId, id("vincis")),
+        ),
+      );
+    assert.ok(proc, "procedimento criado na Vincis");
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /^Registrei na Vincis como regra ou procedimento: “Os documentos dos clientes devem ser conferidos/,
+    );
+  });
+
+  test("F. correção de empresa: o registro errado é invalidado (auditado) e recriado na empresa certa", async () => {
+    ultimo = await aprender(G.errada);
+    assert.match(textoDoAprendizado(ultimo) ?? "", /Registrei na Nooo/);
+    const r = await aprenderCom(G.corrigir, anteriores());
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /Corrigi a empresa: “Gráfica Pontual” estava na Nooo por engano/,
+    );
+    const graficas = await entidadeDe("Gráfica Pontual");
+    const naNooo = graficas.find((g) => g.contextoId === id("nooo"))!;
+    const naNetviu = graficas.find((g) => g.contextoId === id("netviu"))!;
+    assert.equal(naNooo.situacao, "arquivada");
+    assert.equal(naNetviu.situacao, "ativa");
+    const produtos = await entidadeDe("Cartões de visita");
+    assert.equal(
+      produtos.find((g) => g.contextoId === id("nooo"))?.situacao,
+      "arquivada",
+    );
+    const preco = await admin.db
+      .select()
+      .from(fatos)
+      .where(
+        and(
+          eq(fatos.entidadeId, naNetviu.id),
+          eq(fatos.atributo, "preco"),
+          isNull(fatos.validoAte),
+        ),
+      );
+    assert.equal(preco.length, 1);
+    const auditoria = await admin.db.execute<{ evento: string }>(
+      sql`select evento from alteracoes_conhecimento where entidade_id = ${naNooo.id} order by id`,
+    );
+    assert.ok(auditoria.rows.some((x) => x.evento === "entidade_invalidada"));
+    // Não aparece mais como conhecimento válido.
+    const texto = (
+      await recuperar("Qual o preço dos cartões de visita da Gráfica Pontual?")
+    ).texto;
+    assert.doesNotMatch(texto, /\[Nooo\]/);
+    assert.match(texto, /\[Netviu\]/);
+  });
+
+  test("G. preferência de comunicação aprendida e usada só quando relevante", async () => {
+    const r = await aprender(G.g);
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /^Guardei como preferência permanente/,
+    );
+    const [pref] = await admin.db
+      .select()
+      .from(entidades)
+      .where(eq(entidades.tipo, "aprendizado"));
+    assert.equal(ctxNome(pref.contextoId), "Pessoal");
+    const { preferenciasRelevantes } =
+      await import("@/features/conhecimento/lib/preferencias");
+    const relevantes = await comEscopo(geral.banco, (tx) =>
+      preferenciasRelevantes(tx, "Qual é o preço do kit de transmissão?", ctxs),
+    );
+    assert.equal(relevantes.length, 1);
+    const alheias = await comEscopo(geral.banco, (tx) =>
+      preferenciasRelevantes(
+        tx,
+        "Me dê uma dica para organizar a semana.",
+        ctxs,
+      ),
+    );
+    assert.equal(alheias.length, 0);
+    // Repetir com outras palavras não duplica: atualiza a mesma orientação.
+    await aprender(
+      "Quando eu perguntar somente o preço de um produto, responda só o preço, sem outros detalhes.",
+    );
+    assert.equal(
+      await admin.db.$count(entidades, eq(entidades.tipo, "aprendizado")),
+      1,
+    );
+  });
+
+  test("H. conhecimento não previsto (reunião da Netviu): registra, recupera e atualiza sem implementação específica", async () => {
+    const r = await aprender(G.h);
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /^Registrei na Netviu \(Reunião de planejamento\)/,
+    );
+    const texto = (
+      await recuperar("Quando acontece a reunião de planejamento da Netviu?")
+    ).texto;
+    assert.match(texto, /segunda-feira às 9h/);
+    const r2 = await aprender(G.h2);
+    assert.match(
+      textoDoAprendizado(r2) ?? "",
+      /^Atualizei na Netviu \(Reunião de planejamento\).*histórico/,
+    );
+    assert.equal(
+      await admin.db.$count(entidades, eq(entidades.tipo, "conhecimento")),
+      1,
+    );
+  });
+
+  test("fornecimento: se o contrato de fornecimento vier vazio, o de serviços é lido como fornecedor/produto/preço", async () => {
+    const r = await aprender("O Atacado Leste fornece lixas d'água por R$ 4.");
+    assert.deepEqual(
+      r.fatos.map((f) => [
+        f.contexto,
+        f.entidade,
+        f.objeto,
+        f.atributo,
+        f.novo.replace(/\s/g, " "),
+      ]),
+      [["Nooo", "Atacado Leste", "Lixas d'água", "Preço", "R$ 4,00"]],
+    );
+    // A periodicidade "mensal" inventada pelo modelo não entra (não está no texto).
+    assert.ok(!r.fatos.some((f) => f.atributo === "Periodicidade"));
+  });
+
+  test("tarefa atual não vira orientação permanente; conversa solta não vira conhecimento", async () => {
+    for (const t of ["Responda em tópicos.", "Hoje estou cansado."]) {
+      const r = await aprender(t);
+      assert.equal(r.fatos.length, 0, t);
+    }
+  });
+});
+
+describe("Obsidian: sem pastas vazias", () => {
+  test("remover a última nota de um tipo remove a pasta vazia; a raiz da empresa e anotações ficam", async () => {
+    const { removerArquivo } =
+      await import("@/features/conhecimento/obsidian/vault");
+    const v = mkdtempSync(path.join(tmpdir(), "jardis-vault-pastas-"));
+    try {
+      mkdirSync(path.join(v, "Empresas/Nooo/Fornecedores"), {
+        recursive: true,
+      });
+      mkdirSync(path.join(v, "Empresas/Vincis/Clientes"), { recursive: true });
+      writeFileSync(
+        path.join(v, "Empresas/Nooo/Fornecedores/Contabilidade.md"),
+        "x",
+      );
+      writeFileSync(path.join(v, "Empresas/Vincis/Clientes/A.md"), "x");
+      writeFileSync(
+        path.join(v, "Empresas/Vincis/Clientes/minha anotação.md"),
+        "x",
+      );
+      await removerArquivo(v, "Empresas/Nooo/Fornecedores/Contabilidade.md");
+      await removerArquivo(v, "Empresas/Vincis/Clientes/A.md");
+      assert.ok(!existsSync(path.join(v, "Empresas/Nooo/Fornecedores")));
+      assert.ok(existsSync(path.join(v, "Empresas/Nooo")));
+      assert.ok(
+        existsSync(path.join(v, "Empresas/Vincis/Clientes/minha anotação.md")),
+      );
+    } finally {
+      rmSync(v, { recursive: true, force: true });
+    }
   });
 });

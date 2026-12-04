@@ -20,7 +20,7 @@ const registrar = (nome: string, ok: boolean, detalhe = "") =>
 async function abrir(navegador: Browser, email: string) {
   const ctx = await navegador.newContext({
     viewport: { width: 1366, height: 860 },
-    permissions: ["microphone"],
+    permissions: ["microphone", "clipboard-read", "clipboard-write"],
   });
   const p = await ctx.newPage();
   const erros: string[] = [];
@@ -52,17 +52,44 @@ async function opcoesDeContexto(p: Page) {
   return nomes;
 }
 
+// O servidor aceita no máximo 20 pedidos por minuto por usuário (limites.ts); com respostas
+// determinísticas rápidas o roteiro passava disso. O teste respeita o limite (18/min).
+const envios: number[] = [];
+async function respeitarLimite(p: Page) {
+  const agora = Date.now();
+  while (envios.length && agora - envios[0] > 61_000) envios.shift();
+  if (envios.length >= 18) await p.waitForTimeout(61_000 - (agora - envios[0]));
+  envios.push(Date.now());
+}
+
 async function enviar(p: Page, texto: string) {
+  await respeitarLimite(p);
   const antes = await p.locator("article[data-papel=assistente]").count();
   const t0 = Date.now();
   await p.fill("textarea[aria-label='Mensagem para o Jardis']", texto);
   await p.keyboard.press("Enter");
-  await p.waitForFunction(
-    (n) =>
-      document.querySelectorAll("article[data-papel=assistente]").length > n,
-    antes,
-    { timeout: 150_000 },
-  );
+  await p
+    .waitForFunction(
+      (n) =>
+        document.querySelectorAll("article[data-papel=assistente]").length > n,
+      antes,
+      { timeout: 150_000 },
+    )
+    .catch(async (e) => {
+      const estado = await p.evaluate(() => ({
+        url: location.href,
+        indicador: document.querySelector("[role=status]")?.textContent,
+        compositor: (
+          document.querySelector(
+            "textarea[aria-label='Mensagem para o Jardis']",
+          ) as HTMLTextAreaElement | null
+        )?.value,
+        artigos: [...document.querySelectorAll("article")].map((a) =>
+          (a as HTMLElement).innerText.slice(0, 60),
+        ),
+      }));
+      throw new Error(`${String(e)} | estado: ${JSON.stringify(estado)}`);
+    });
   await p.waitForTimeout(300);
   const ultima = p.locator("article[data-papel=assistente]").last();
   return { texto: (await ultima.innerText()).trim(), ms: Date.now() - t0 };
@@ -73,7 +100,13 @@ async function novaConversa(p: Page) {
     .getByRole("button", { name: /Nova conversa/ })
     .first()
     .click();
-  await p.waitForTimeout(300);
+  // Espera a conversa nova abrir (vazia): digitar antes disso perde o texto na troca.
+  await p.waitForFunction(
+    () => !document.querySelector("article[data-papel=assistente]"),
+    null,
+    { timeout: 10_000 },
+  );
+  await p.waitForTimeout(200);
 }
 
 async function main(exe: string) {
@@ -239,6 +272,152 @@ async function main(exe: string) {
       `${vc.ms} ms: ${vc.texto}`,
     );
 
+    // Aprendizado empresarial generalizado (modelo real): serviços, despesas, procedimentos,
+    // preferências, correções e um assunto não previsto. Dados fictícios.
+    await novaConversa(p);
+    const gA = await enviar(
+      p,
+      "Jardis, a Vincis cobra R$ 350,00 mensais pelos serviços de contabilidade prestados à empresa fictícia Comercial Oliveira. O vencimento é todo dia 15.",
+    );
+    const tA = gA.texto.replace(/\u00a0/g, " ");
+    registrar(
+      "A. receita de serviço da Vincis: cliente, valor, mensal, vencimento — nada na Nooo",
+      /Registrei na Vincis/.test(tA) &&
+        /Comercial Oliveira/.test(tA) &&
+        /R\$ 350,00/.test(tA) &&
+        /mensal/.test(tA) &&
+        /todo dia 15/.test(tA) &&
+        /receita prevista/.test(tA) &&
+        !/Nooo|empresa de compras|despesa/.test(tA),
+      `${gA.ms} ms: ${gA.texto}`,
+    );
+    await novaConversa(p);
+    const gB = await enviar(
+      p,
+      "Quanto a Comercial Oliveira paga mensalmente à Vincis?",
+    );
+    registrar(
+      "B. consulta: R$ 350,00 por mês, sem dizer que já foi pago/recebido e sem gravar",
+      /350/.test(gB.texto) &&
+        !/Registrei|Atualizei/.test(gB.texto) &&
+        !/Conhecimento ·.*registrad/.test(gB.texto) &&
+        !/\b(foi|foram|já) (pag[oa]s?|recebid[oa]s?)\b/i.test(gB.texto),
+      `${gB.ms} ms: ${gB.texto}`,
+    );
+    const gC = await enviar(
+      p,
+      "A mensalidade da Comercial Oliveira passou para R$ 400,00 e agora vence todo dia 20.",
+    );
+    const tC = gC.texto.replace(/\u00a0/g, " ");
+    registrar(
+      "C. atualização com histórico (valor e vencimento), na Vincis",
+      /Atualizei na Vincis/.test(tC) &&
+        /de R\$ 350,00 para R\$ 400,00/.test(tC) &&
+        /todo dia 15 para todo dia 20/.test(tC),
+      `${gC.ms} ms: ${gC.texto}`,
+    );
+    const gD = await enviar(
+      p,
+      "A Netviu paga R$ 49,90 mensais pela hospedagem do seu site.",
+    );
+    registrar(
+      "D. despesa da Netviu (não receita, não Nooo)",
+      /Registrei na Netviu/.test(gD.texto) &&
+        /49,90/.test(gD.texto) &&
+        /despesa prevista/.test(gD.texto) &&
+        !/Nooo|receita/.test(gD.texto),
+      `${gD.ms} ms: ${gD.texto}`,
+    );
+    const gE = await enviar(
+      p,
+      "Na Vincis, os documentos dos clientes devem ser conferidos antes do fechamento mensal.",
+    );
+    registrar(
+      "E. procedimento da Vincis",
+      /Registrei na Vincis como regra ou procedimento/.test(gE.texto),
+      `${gE.ms} ms: ${gE.texto}`,
+    );
+    const gF1 = await enviar(
+      p,
+      "A Gráfica Pontual fornece cartões de visita por R$ 120.",
+    );
+    const gF2 = await enviar(
+      p,
+      "Você registrou na empresa errada. Essa informação pertence à Netviu.",
+    );
+    registrar(
+      "F. registro na empresa errada corrigido em linguagem natural (antigo invalidado, novo na Netviu)",
+      /Registrei na Nooo/.test(gF1.texto) &&
+        /Corrigi a empresa: “Gráfica Pontual” estava na Nooo/.test(gF2.texto) &&
+        /Netviu/.test(gF2.texto),
+      `${gF1.texto} || ${gF2.ms} ms: ${gF2.texto}`,
+    );
+    const gF3 = await enviar(
+      p,
+      "Qual é o preço dos cartões de visita da Gráfica Pontual?",
+    );
+    registrar(
+      "F. depois da correção a consulta mostra a Netviu, não a Nooo",
+      /120/.test(gF3.texto) &&
+        /Netviu/.test(gF3.texto) &&
+        !/Nooo/.test(gF3.texto),
+      `${gF3.ms} ms: ${gF3.texto}`,
+    );
+    const gG = await enviar(
+      p,
+      "Quando eu perguntar somente o preço de um produto, responda apenas o preço.",
+    );
+    registrar(
+      "G. preferência guardada como permanente",
+      /Guardei como preferência permanente/.test(gG.texto),
+      `${gG.ms} ms: ${gG.texto}`,
+    );
+    await novaConversa(p);
+    const gG2 = await enviar(
+      p,
+      "Qual é o preço do kit de transmissão da Distribuidora Horizonte?",
+    );
+    const corpoG2 = gG2.texto.split(/\n\s*Conhecimento ·/)[0];
+    registrar(
+      "G. preferência respeitada em outra conversa (resposta curta só com o preço)",
+      /92,00/.test(corpoG2) &&
+        !/prazo|pedido mínimo|entrega|Netviu|marketing/i.test(corpoG2) &&
+        corpoG2.length < 260,
+      `${gG2.ms} ms: ${gG2.texto}`,
+    );
+    const gH = await enviar(
+      p,
+      "A reunião de planejamento da Netviu acontece toda segunda-feira às 9h.",
+    );
+    const gH2 = await enviar(
+      p,
+      "Quando acontece a reunião de planejamento da Netviu?",
+    );
+    registrar(
+      "H. assunto não previsto: registra e recupera",
+      /Registrei na Netviu/.test(gH.texto) && /segunda/i.test(gH2.texto),
+      `${gH.texto} || ${gH2.ms} ms: ${gH2.texto}`,
+    );
+
+    // Botão de copiar: ao lado de "Ouvir"; copia só a resposta (sem tempo, botões e metadados).
+    const ultima = p.locator("article[data-papel=assistente]").last();
+    const botao = ultima.getByRole("button", { name: "Copiar resposta" });
+    await botao.click();
+    await p.waitForTimeout(200);
+    const copiado = await p.evaluate(() => navigator.clipboard.readText());
+    const rotulo = await botao.innerText();
+    await p.waitForTimeout(2300);
+    const rotuloDepois = await botao.innerText();
+    registrar(
+      "copiar: texto integral, sem 'Conhecimento ·', tempo ou botões; feedback 'Copiado'",
+      /segunda/i.test(copiado) &&
+        !/Conhecimento ·|Ouvir|Copiar|\d+(,\d)? s$/.test(copiado) &&
+        rotulo.includes("Copiado") &&
+        rotuloDepois.includes("Copiar") &&
+        (await botao.getAttribute("title")) === "Copiar resposta",
+      `copiado=${JSON.stringify(copiado)} rótulo=${rotulo}/${rotuloDepois}`,
+    );
+
     // 17. Não aprende hipótese.
     const h = await enviar(
       p,
@@ -270,6 +449,7 @@ async function main(exe: string) {
     );
 
     // 18. Voz na conversa Geral (fala fictícia → transcrição → resposta).
+    await respeitarLimite(p);
     const antes = await p.locator("article[data-papel=assistente]").count();
     await p.click("button[aria-label='Falar com o Jardis']");
     await p

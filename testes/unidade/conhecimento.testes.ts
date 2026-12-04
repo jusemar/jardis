@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  analisarIntencao,
   classificarCerteza,
   contextosMencionados,
   ehContinuacao,
@@ -31,6 +32,15 @@ import {
   separarRotulo,
 } from "@/features/conhecimento/obsidian/formato";
 import type { PropostaRegistro } from "@/features/conhecimento/types/conhecimento";
+import {
+  filtroDeAlegacoes,
+  filtroDeAlegacoesPorFrase,
+  FRASE_SOBRE_RESPONSAVEL,
+  frasesDeResponsabilidade,
+  historicoParaModelo,
+  semConfirmacoesDeRegistro,
+} from "@/features/conversas/lib/higiene-resposta";
+import { montarBlocosDinamicos } from "@/features/motores/lib/prompt-sistema";
 
 const CONTEXTOS = [
   { id: "1", slug: "nooo", nome: "Nooo" },
@@ -341,5 +351,203 @@ describe("notas do Obsidian", () => {
     );
     assert.equal(lerValorDigitado("preco", "barato"), null);
     assert.equal(lerValorDigitado("observacao", "senha: abc123"), null);
+  });
+});
+
+describe("intenção da mensagem (determinística)", () => {
+  const casos: Array<[string, string, string]> = [
+    // [mensagem, intenção principal, texto que pode virar conhecimento]
+    [
+      "Jardis, qual é o preço atual do kit de transmissão da Distribuidora Horizonte na Nooo e qual empresa do meu ecossistema seria responsável por criar uma campanha de marketing para esse produto?",
+      "consulta",
+      "",
+    ],
+    ["Quem cuida do marketing da Nooo?", "consulta", ""],
+    ["Verifique se a Horizonte tem estoque do kit.", "consulta", ""],
+    ["Compare os fornecedores do kit", "consulta", ""],
+    [
+      "A Horizonte fornece kits por R$ 85, com pedido mínimo de 20 unidades.",
+      "registro",
+      "A Horizonte fornece kits por R$ 85, com pedido mínimo de 20 unidades.",
+    ],
+    [
+      "Registre que o telefone da Horizonte é (00) 4000-1234.",
+      "registro",
+      "Registre que o telefone da Horizonte é (00) 4000-1234.",
+    ],
+    [
+      "A Horizonte aumentou o preço do kit de R$ 85 para R$ 92. O prazo agora é de cinco dias úteis.",
+      "atualizacao",
+      "A Horizonte aumentou o preço do kit de R$ 85 para R$ 92. O prazo agora é de cinco dias úteis.",
+    ],
+    [
+      "Atualize o preço do kit da Horizonte para R$ 99.",
+      "atualizacao",
+      "Atualize o preço do kit da Horizonte para R$ 99.",
+    ],
+    [
+      "Na verdade o pedido mínimo da Horizonte é de 30 unidades.",
+      "correcao",
+      "Na verdade o pedido mínimo da Horizonte é de 30 unidades.",
+    ],
+    ["Monte um plano para negociar o kit abaixo de R$ 85.", "planejamento", ""],
+    ["Como devo organizar as compras da Nooo este mês?", "planejamento", ""],
+    ["Negocie com a Horizonte o kit por R$ 80.", "execucao", ""],
+    ["Peça uma cotação de 50 kits à Horizonte.", "execucao", ""],
+    ["Você pode pedir à Netviu uma campanha para o kit?", "execucao", ""],
+    [
+      "Pode comprar 20 kits da Horizonte por R$ 92, está autorizado.",
+      "autorizacao",
+      "",
+    ],
+    [
+      "Acho que a Horizonte talvez dê desconto de 10% no kit.",
+      "hipotetica",
+      "",
+    ],
+    ["Qual seria o preço se a Horizonte aumentar 10%?", "hipotetica", ""],
+    ["E se a Horizonte cobrar R$ 100 pelo kit?", "hipotetica", ""],
+    [
+      "A Horizonte baixou o preço do kit para R$ 88. Qual fornecedor está mais barato?",
+      "consulta",
+      "A Horizonte baixou o preço do kit para R$ 88.",
+    ],
+    ["Obrigado, Jardis!", "conversa", ""],
+  ];
+  for (const [texto, intencao, aprendivel] of casos)
+    test(`${intencao}: ${texto.slice(0, 60)}`, () => {
+      const a = analisarIntencao(texto);
+      assert.equal(a.principal, intencao);
+      assert.equal(a.textoAprendivel, aprendivel);
+    });
+  test("registro puro não precisa de resposta do modelo; mista precisa", () => {
+    assert.equal(
+      analisarIntencao("A Horizonte vende o kit por R$ 85.").precisaResposta,
+      false,
+    );
+    assert.equal(
+      analisarIntencao("A Horizonte vende o kit por R$ 85. Está bom?")
+        .precisaResposta,
+      true,
+    );
+  });
+});
+
+describe("higiene do que o modelo vê e diz", () => {
+  test("histórico sem confirmações de registro nem listagens (o modelo não imita 'Atualizei')", () => {
+    const h = historicoParaModelo([
+      { papel: "usuario", conteudo: "A Horizonte vende o kit por R$ 85." },
+      {
+        papel: "assistente",
+        conteudo:
+          "Registrei na Nooo: Distribuidora Horizonte, Kit — preço R$ 85,00. Coloquei na Nooo por ser a empresa de compras; se for de outra empresa, é só dizer.",
+      },
+      { papel: "usuario", conteudo: "Qual o preço do kit?" },
+      {
+        papel: "assistente",
+        conteudo:
+          "Atualizei na **Nooo**: Fornecedor Horizonte — preço R$ 98,00. O prazo de entrega é de 5 dias úteis.",
+      },
+      {
+        papel: "assistente",
+        conteudo:
+          "Pelos registros do Jardis:\n• [Nooo] Produto: Kit\n  - preço R$ 98,00\n\nO kit da Horizonte é o mais barato.",
+      },
+    ]);
+    assert.deepEqual(
+      h.map((m) => m.conteudo),
+      [
+        "A Horizonte vende o kit por R$ 85.",
+        "Qual o preço do kit?",
+        "O prazo de entrega é de 5 dias úteis.",
+        "O kit da Horizonte é o mais barato.",
+      ],
+    );
+    assert.equal(
+      semConfirmacoesDeRegistro("O kit custa R$ 98,00."),
+      "O kit custa R$ 98,00.",
+    );
+  });
+
+  test("saída do modelo: primeira frase alegando ação é descartada; o resto passa", () => {
+    const rodar = (pedacos: string[]) => {
+      let saida = "";
+      const f = filtroDeAlegacoes((d) => (saida += d));
+      for (const p of pedacos) f.adicionar(p);
+      f.concluir();
+      return saida;
+    };
+    assert.equal(
+      rodar([
+        "Atualizei na **Nooo**: preço R$ 98,00.",
+        " O kit custa R$ 98,00.",
+      ]),
+      "O kit custa R$ 98,00.",
+    );
+    assert.equal(
+      rodar(["O kit custa ", "R$ 98,00. A Netviu ", "cuida do marketing."]),
+      "O kit custa R$ 98,00. A Netviu cuida do marketing.",
+    );
+    assert.equal(rodar(["Certo"]), "Certo");
+  });
+
+  test("pedido de ação misturado: qualquer frase com alegação de ação é descartada", () => {
+    let saida = "";
+    const f = filtroDeAlegacoesPorFrase((d) => (saida += d));
+    for (const p of [
+      "O pedido de negociação foi registrado no Jardis: solicitei um desconto. ",
+      "O kit custa R$ 92,00 hoje.",
+      " A Nooo cuida das compras.",
+    ])
+      f.adicionar(p);
+    f.concluir();
+    assert.equal(saida, "O kit custa R$ 92,00 hoje. A Nooo cuida das compras.");
+  });
+
+  test("consulta: o modelo é avisado de que nada foi registrado, solicitado ou executado", () => {
+    const bloco = montarBlocosDinamicos({
+      conhecimento: "• [Nooo] Fornecedor: Horizonte",
+      precisaDeDados: true,
+      intencao: "consulta",
+      interpretacao: "A Netviu é a empresa responsável por marketing da Nooo.",
+    });
+    assert.match(bloco, /CONSULTA/);
+    assert.match(
+      bloco,
+      /Nada foi registrado, alterado, solicitado ou executado/,
+    );
+    assert.match(bloco, /não é um pedido/);
+  });
+});
+
+describe("responsável por área: fato do ecossistema dito pelo código", () => {
+  const frase = (t: string) =>
+    frasesDeResponsabilidade(t, interpretarSolicitacao(t, CONTEXTOS));
+  test("pergunta sobre responsável → frase determinística correta", () => {
+    assert.equal(
+      frase(
+        "Qual o preço do kit da Horizonte na Nooo e qual empresa seria responsável por criar uma campanha de marketing para ele?",
+      ),
+      "A Netviu é a responsável pelo marketing da Nooo.",
+    );
+    assert.equal(
+      frase("Quem cuida da contabilidade?"),
+      "A Vincis é a responsável pela contabilidade.",
+    );
+  });
+  test("frases do modelo sobre responsável são descartadas quando o código as diz", () => {
+    let saida = "";
+    const f = filtroDeAlegacoesPorFrase(
+      (d) => (saida += d),
+      FRASE_SOBRE_RESPONSAVEL,
+    );
+    f.adicionar(
+      "O kit custa R$ 92,00. A empresa responsável por criar a campanha seria a Vincis. ",
+    );
+    f.concluir();
+    assert.equal(saida, "O kit custa R$ 92,00. ");
+  });
+  test("pergunta que não é sobre responsável → nada acrescentado", () => {
+    assert.equal(frase("Qual o preço do kit na Horizonte?"), null);
   });
 });

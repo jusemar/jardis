@@ -354,8 +354,9 @@ describe("aprendizado, recuperação e atualização (conversa Geral)", () => {
     );
     assert.equal(historico[1].validoAte, null);
     assert.match(
-      (await recuperar("preço do kit na Distribuidora Horizonte")).texto,
-      /R\$\s?92,00.*valor anterior, já substituído: R\$\s?85,00/,
+      (await recuperar("o preço do kit na Distribuidora Horizonte mudou?"))
+        .texto,
+      /R\$\s?92,00 \(registrado no Jardis em \d{2}\/\d{2}\/\d{4}; valor anterior, já substituído: R\$\s?85,00/,
     );
   });
 
@@ -585,16 +586,14 @@ describe("conversa integrada entre empresas e isolamento", () => {
       comEscopo(
         proprio,
         (tx) =>
-          tx
-            .insert(entidades)
-            .values({
-              contextoId: id("nooo"),
-              tipo: "fornecedor",
-              nome: "Invasor",
-              chave: "invasor",
-              origem: "conversa",
-              confirmacao: "fornecido_usuario",
-            }),
+          tx.insert(entidades).values({
+            contextoId: id("nooo"),
+            tipo: "fornecedor",
+            nome: "Invasor",
+            chave: "invasor",
+            origem: "conversa",
+            confirmacao: "fornecido_usuario",
+          }),
         app.db,
       ),
       negadoPeloRls,
@@ -632,14 +631,12 @@ describe("conversa integrada entre empresas e isolamento", () => {
       sem.entidades.every((e) => e.contexto === "Netviu"),
       "sem delegação, nada da Nooo",
     );
-    await admin.db
-      .insert(delegacoes)
-      .values({
-        prestadorContextoId: id("netviu"),
-        clienteContextoId: id("nooo"),
-        escopos: ["catalogo:ler"],
-        ativa: true,
-      });
+    await admin.db.insert(delegacoes).values({
+      prestadorContextoId: id("netviu"),
+      clienteContextoId: id("nooo"),
+      escopos: ["catalogo:ler"],
+      ativa: true,
+    });
     const com = await consultarComoAgente(
       agente,
       humano,
@@ -874,6 +871,184 @@ describe("Obsidian (vault temporário)", () => {
     assert.match(
       (await recuperar("preço do kit na Distribuidora Horizonte")).texto,
       /R\$\s?90,00/,
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Correções finais da Etapa 11: intenção, datas/prazos e empresa explícita.
+// ---------------------------------------------------------------------------------------------
+const Q = {
+  consulta:
+    "Jardis, qual é o preço atual do kit de transmissão da Distribuidora Horizonte na Nooo e qual empresa do meu ecossistema seria responsável por criar uma campanha de marketing para esse produto?",
+  negociar: "Negocie com a Distribuidora Horizonte o kit por R$ 80.",
+  cotar: "Peça à Distribuidora Horizonte uma cotação de 50 kits por R$ 75.",
+  autorizar:
+    "Pode comprar 20 kits da Distribuidora Horizonte por R$ 92, está autorizado.",
+  hipotese: "E se a Distribuidora Horizonte cobrar R$ 100 pelo kit?",
+  planejar:
+    "Monte um plano para negociar o kit da Distribuidora Horizonte abaixo de R$ 85.",
+  misto:
+    "A Distribuidora Horizonte baixou o preço do kit para R$ 88. Qual fornecedor está mais barato?",
+  vincis:
+    "A Vincis contratou a Papelaria Central para material de escritório por R$ 250 por mês.",
+  atualizar:
+    "A Distribuidora Horizonte aumentou o preço do kit de R$ 88 para R$ 91.",
+  netviu:
+    "A Distribuidora Solar fornece capacetes por R$ 120, bom produto para uma campanha da Netviu.",
+};
+// O extrator falso "alucina" registros até para perguntas e ordens: prova que quem bloqueia é o CÓDIGO.
+for (const t of [
+  Q.consulta,
+  Q.negociar,
+  Q.cotar,
+  Q.autorizar,
+  Q.hipotese,
+  Q.planejar,
+])
+  RESPOSTAS[t] = [
+    {
+      ...vazia,
+      fornecedor: "Distribuidora Horizonte",
+      produto: "kit",
+      preco_reais: 80,
+    },
+  ];
+RESPOSTAS["A Distribuidora Horizonte baixou o preço do kit para R$ 88."] = [
+  {
+    ...vazia,
+    fornecedor: "Distribuidora Horizonte",
+    produto: "kit",
+    preco_reais: 88,
+  },
+];
+RESPOSTAS[Q.atualizar] = [
+  {
+    ...vazia,
+    fornecedor: "Distribuidora Horizonte",
+    produto: "kit",
+    preco_reais: 91,
+    preco_anterior_reais: 88,
+  },
+];
+RESPOSTAS[Q.vincis] = [
+  {
+    ...vazia,
+    fornecedor: "Papelaria Central",
+    produto: "material de escritório",
+    preco_reais: 250,
+  },
+];
+RESPOSTAS[Q.netviu] = [
+  {
+    ...vazia,
+    fornecedor: "Distribuidora Solar",
+    produto: "capacetes",
+    preco_reais: 120,
+  },
+];
+
+describe("intenção: consultas e pedidos não alteram o conhecimento", () => {
+  before(async () => {
+    await limparConhecimento();
+    await aprender(M.aprender);
+  });
+  const contagens = async () => ({
+    fatos: await admin.db.$count(fatos),
+    alteracoes: Number(
+      (
+        await admin.db.execute<{ n: string }>(
+          sql`select count(*) as n from alteracoes_conhecimento`,
+        )
+      ).rows[0].n,
+    ),
+    entidades: await admin.db.$count(entidades),
+  });
+
+  test("consulta, execução, autorização, hipótese e planejamento: nada gravado, extrator nem chamado", async () => {
+    const antes = await contagens();
+    const chamadas = chamadasExtrator;
+    const esperado: Record<string, string> = {
+      [Q.consulta]: "pergunta",
+      [Q.negociar]: "execucao",
+      [Q.cotar]: "execucao",
+      [Q.autorizar]: "autorizacao",
+      [Q.hipotese]: "hipotese",
+      [Q.planejar]: "planejamento",
+    };
+    for (const [texto, motivo] of Object.entries(esperado)) {
+      const r = await aprender(texto);
+      assert.equal(r.motivoNaoAvaliado, motivo, texto);
+      assert.equal(r.fatos.length, 0);
+      assert.equal(textoDoAprendizado(r), null);
+    }
+    assert.equal(chamadasExtrator, chamadas);
+    assert.deepEqual(await contagens(), antes);
+  });
+
+  test("mensagem mista: aprende só a frase de atualização; a pergunta não vira dado", async () => {
+    const r = await aprender(Q.misto);
+    assert.deepEqual(
+      r.fatos.map((f) => [f.acao, f.novo?.replace(/\s/g, " ")]),
+      [["atualizado", "R$ 88,00"]],
+    );
+    assert.match(textoDoAprendizado(r) ?? "", /^Atualizei na Nooo/);
+  });
+
+  test("atualização legítima continua funcionando, com histórico", async () => {
+    const r = await aprender(Q.atualizar);
+    assert.deepEqual(
+      r.fatos.map((f) =>
+        [f.acao, f.anterior, f.novo].map((v) => v?.replace(/\s/g, " ")),
+      ),
+      [["atualizado", "R$ 88,00", "R$ 91,00"]],
+    );
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /^Atualizei na Nooo: .*preço de R\$\s88,00 para R\$\s91,00\. O valor anterior ficou no histórico\.$/,
+    );
+  });
+});
+
+describe("datas e prazos no conhecimento entregue ao modelo", () => {
+  test("prazo é duração após o pedido; data de registro só quando a pergunta pede histórico", async () => {
+    const simples = (
+      await recuperar(
+        "qual o prazo de entrega do kit na Distribuidora Horizonte",
+      )
+    ).texto;
+    assert.match(simples, /Prazo de entrega 3 dias úteis após o pedido/);
+    assert.doesNotMatch(
+      simples,
+      /registrado no Jardis em|desde|\d{2}\/\d{2}\/\d{4}/,
+    );
+    const historico = (
+      await recuperar(
+        "quando o preço do kit da Distribuidora Horizonte foi atualizado?",
+      )
+    ).texto;
+    assert.match(historico, /registrado no Jardis em \d{2}\/\d{2}\/\d{4}/);
+  });
+});
+
+describe("organização por empresa: contexto explícito tem prioridade", () => {
+  test("fornecedor da Vincis fica na Vincis (a regra de fornecedores → Nooo não impede)", async () => {
+    const r = await aprender(Q.vincis);
+    assert.deepEqual([...new Set(r.fatos.map((f) => f.contexto))], ["Vincis"]);
+    const [papelaria] = await admin.db
+      .select()
+      .from(entidades)
+      .where(eq(entidades.nome, "Papelaria Central"));
+    assert.equal(papelaria.contextoId, id("vincis"));
+    assert.doesNotMatch(textoDoAprendizado(r) ?? "", /empresa de compras/);
+  });
+
+  test("empresa citada como prestadora de outro serviço (campanha da Netviu) não recebe o fornecedor", async () => {
+    const r = await aprender(Q.netviu);
+    assert.deepEqual([...new Set(r.fatos.map((f) => f.contexto))], ["Nooo"]);
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /Coloquei na Nooo por ser a empresa de compras/,
     );
   });
 });

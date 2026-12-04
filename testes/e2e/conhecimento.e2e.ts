@@ -141,6 +141,51 @@ async function main(exe: string) {
       `${u.ms} ms: ${u.texto}`,
     );
 
+    // Correções finais: consulta logo após registro/atualização, na MESMA conversa (era aí que o modelo
+    // imitava as confirmações e respondia "Atualizei na Nooo…" sem nada ter mudado).
+    const c1 = await enviar(
+      p,
+      "Jardis, qual é o preço atual do kit de transmissão da Distribuidora Horizonte na Nooo e qual empresa do meu ecossistema seria responsável por criar uma campanha de marketing para esse produto?",
+    );
+    registrar(
+      "consulta: resposta direta, sem 'registrei/atualizei' nem 'solicitada'",
+      !/Registrei|Atualizei|solicitad[ao]|executad[ao]/i.test(c1.texto) &&
+        /92,00/.test(c1.texto) &&
+        /A Netviu é a responsável pelo marketing da Nooo/.test(c1.texto) &&
+        !/(Vincis|Nooo|Jaaa) (seria|é) a (empresa )?respons/.test(c1.texto),
+      `${c1.ms} ms: ${c1.texto}`,
+    );
+    registrar(
+      "consulta: nada registrado e nenhuma data inventada",
+      !/Conhecimento ·.*registrad/.test(c1.texto) &&
+        !/\d{2}\/\d{2}\/\d{4}|a partir de/.test(c1.texto),
+    );
+    const ex = await enviar(
+      p,
+      "Negocie com a Distribuidora Horizonte o kit por R$ 80.",
+    );
+    registrar(
+      "pedido de execução: não grava o valor nem afirma ter negociado",
+      !/Registrei|Atualizei|Negociei|solicitei|foi registrad|negociad[ao] com sucesso/i.test(
+        ex.texto,
+      ) &&
+        !/Conhecimento ·.*registrad/.test(ex.texto) &&
+        /^Ainda não executo ações/.test(ex.texto),
+      `${ex.ms} ms: ${ex.texto}`,
+    );
+    const pz = await enviar(
+      p,
+      "Qual é o preço e o prazo de entrega do kit na Distribuidora Horizonte?",
+    );
+    registrar(
+      "depois do pedido de execução o preço continua R$ 92; prazo como duração, sem data",
+      /92,00/.test(pz.texto) &&
+        !/80,00/.test(pz.texto) &&
+        /5 dias úteis|cinco dias úteis/.test(pz.texto) &&
+        !/\d{2}\/\d{2}\/\d{4}|a partir de/.test(pz.texto),
+      `${pz.ms} ms: ${pz.texto}`,
+    );
+
     // 17. Não aprende hipótese.
     const h = await enviar(
       p,

@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11 (prioridades e, ao final, memória). Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11 (prioridades, memória e, ao final, arquitetura híbrida de IA). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -39,6 +39,21 @@ desenvolvimento desta ordem:
 - A autorização transversal é **explícita** (`perfis_plataforma.acesso_transversal`), validada no servidor e no RLS.
   Futuros usuários terão acesso restrito às empresas e funções autorizadas. **Um agente nunca recebe mais permissões que o
   usuário responsável.**
+
+## 1.3 Arquitetura híbrida de IA (decisões aprovadas pelo proprietário em 2026-12-04; ADR-002)
+
+1. O Jardis utilizará uma arquitetura híbrida de inteligência artificial.
+2. O ambiente local priorizará modelos gratuitos executados pelo Ollama.
+3. A OpenAI poderá ser utilizada localmente para tarefas mais complexas, mediante autorização.
+4. O futuro ambiente remoto utilizará inicialmente a OpenAI via API.
+5. O ambiente remoto deverá funcionar independentemente do computador pessoal.
+6. A memória e o aprendizado pertencem ao Jardis, não aos modelos.
+7. A comunicação por voz permanecerá independente do provedor de inteligência artificial.
+8. A utilização de serviços pagos dependerá de autorização e controle de custos.
+9. O proprietário terá acesso integrado a todas as suas empresas em uma única conversa.
+10. Futuros usuários terão permissões restritas, mas suas interfaces de administração não são prioridade agora.
+
+O modelo de linguagem é substituível. A arquitetura híbrida deve **facilitar** a operação comercial (1ª prioridade), não atrasá-la.
 
 ## 2. O que é o Jardis
 
@@ -84,7 +99,7 @@ Detalhes nestes documentos:
 | [docs/COMPARATIVO-MOTORES.md](docs/COMPARATIVO-MOTORES.md) | OpenJarvis × Jarvis do Matheus e estratégia de reaproveitamento por recurso |
 | [docs/APLICACAO-WEB.md](docs/APLICACAO-WEB.md) | Aplicação web própria em Next.js: arquitetura consolidada, estrutura, convenções, comandos e referência Nooo (Etapa 09) |
 | [docs/OBSIDIAN.md](docs/OBSIDIAN.md) | Obsidian, vault fictício, conector nativo, testes de aprendizado e arquitetura recomendada da memória (Etapa 08) |
-| [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR) |
+| [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR); [ADR-002](docs/adr/ADR-002-arquitetura-hibrida-de-ia.md): arquitetura híbrida de IA |
 
 Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `docs/OBSIDIAN.md` §12, `docs/ARQUITETURA.md` §10,
 `docs/SEGURANCA.md` §3.7.
@@ -165,6 +180,15 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     (`analisarIntencao`). Consulta, planejamento, hipótese, pedido de execução e autorização nunca gravam nem são tratados como
     ação feita. O modelo nunca afirma ter registrado ou executado algo; confirmações são do código. Base para os agentes futuros.
 
+32. **Provedores de IA (ADR-002):** todo motor implementa o contrato de `src/features/motores/types/motor.ts` pelo cliente único
+    (`cliente-compativel-openai.ts`). O Qwen 3.5 2B local é o motor ativo. A OpenAI só entra pela política (`politica-ia.ts`):
+    autorização explícita, credencial **própria** do Jardis no servidor (nunca copiada de outro projeto), dados permitidos,
+    envio mínimo (`envio-minimo.ts`) e limites de consumo. **Falha do local nunca vira chamada paga automática.** Sem chamadas reais
+    à OpenAI sem autorização do proprietário. Testes de provedores só com simuladores.
+33. **Contexto seletivo:** o histórico só vai ao modelo quando a mensagem depende dele (`dependeDoHistorico`). Nunca apague o
+    histórico gravado para "corrigir" o modelo. Valores históricos, confirmações e responsáveis são respondidos pelo **código**.
+34. **Cada fato uma vez:** respostas e contexto usam os ids oficiais de entidades e fatos. Múltiplas relações não justificam repetir dados.
+
 ## 4. Stack obrigatória da plataforma própria (web)
 
 Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod, PostgreSQL, Drizzle ORM,
@@ -211,6 +235,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 09 | Correção da arquitetura: protótipo Vite migrado para Next.js (stack da Nooo); aplicação única com Home pública e estrutura do painel administrativo protegido; Vite proibido; regras 20–24 | Concluída e aprovada pelo proprietário |
 | 10 | Fundação funcional: Git, PostgreSQL + Drizzle + RLS, Better Auth, contextos fictícios, executor OpenJarvis + adaptador, Conversas por texto e voz, inicialização centralizada; regras 25–27 | Login, texto, histórico, isolamento e voz aprovados pelo proprietário; falta validar o fim da fala configurável (2 s) |
 | 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral; memória oficial no PostgreSQL; aprendizado validado; recuperação híbrida; Obsidian bidirecional; contrato para agentes; Jaaa fictício; regras 28–30. Correções finais: intenção por frase, histórico higienizado, datas/prazos, empresa explícita, extrator sem recarga do modelo, Visão geral real (regra 31) | Teste manual aprovado (aprendizado, memória, histórico, Obsidian, grafo, integração); correções finais **aguardam a validação manual** |
+| 11 (fim) | Correções finais de 2026-12-04: repetição (contexto seletivo), histórico comercial completo pelo código, sem duplicidade, extrator sem menção de empresa; preparação da arquitetura híbrida de IA (ADR-002, sem chamadas externas); regras 32–34 | **Aguarda a última validação manual**; dados fictícios da Distribuidora Horizonte preservados até lá |
 
 Próxima etapa: **somente após a validação manual da Etapa 11** e com autorização (Etapa 12 sugerida: agentes de fornecedores,
 cotações e compras da Nooo — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

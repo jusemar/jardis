@@ -7,6 +7,7 @@
 | Decisores | Proprietário do projeto |
 | Substitui | A recomendação provisória da Etapa 05 de "uma instância de OpenJarvis por empresa" |
 | Revisão prevista | Na etapa de fundação da plataforma, após a prova de conceito da camada de adaptação |
+| Complementado por | [ADR-002](ADR-002-arquitetura-hibrida-de-ia.md) — arquitetura híbrida de IA (modelos locais + OpenAI via API), aprovada em 2026-12-04 |
 
 ## 1. Contexto
 

@@ -235,3 +235,30 @@ só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`,
   EgressGuard/configuração das etapas anteriores não foram alterados. O modelo recebe só o bloco mínimo autorizado do turno.
 - **Obsidian:** o vault integrado é exclusivo do proprietário (sem controle de acesso no Obsidian); caminhos são confinados ao
   vault; escrita atômica; sem plugins, Sync ou Publish.
+
+## 3.8 Provedores externos de IA (preparação, 2026-12-04)
+
+- **Credenciais:**
+  - Só no ambiente do servidor: `JARDIS_OPENAI_API_KEY` em `.env.local` agora e no cofre em produção. Fora do Git e nunca no navegador.
+  - **Independentes**: nenhuma credencial é copiada de outros projetos, inclusive a conta OpenAI que o proprietário usa em outro projeto.
+  - O código só verifica **se** a credencial existe; ela nunca é registrada em log nem exibida.
+- **Portão antes de qualquer envio** (`autorizar()` no cliente único). O envio só acontece com:
+  - autorização explícita (`JARDIS_IA_EXTERNO_AUTORIZADO=sim`);
+  - credencial e modelo configurados;
+  - classe de dados permitida;
+  - limites diário e mensal disponíveis (o padrão é 0, ou seja, nada autorizado).
+
+  Sem isso, nenhuma requisição sai do servidor: testado com simulador contando as requisições.
+- **Sem chamada paga automática:**
+  - A falha do modelo local nunca aciona o provedor externo. Isso exige `JARDIS_IA_EXTERNO_SUBSTITUI_LOCAL=sim`, uma autorização separada.
+  - Motores pagos nunca são "aquecidos".
+  - HTTP 429 do provedor vira `limite_atingido`, não uma nova tentativa.
+- **Envio mínimo** (`envio-minimo.ts`, complementa o EgressGuard do OpenJarvis, que continua ativo):
+  - O conhecimento das empresas só sai se "empresarial" estiver autorizado.
+  - Identificadores pessoais e segredos são mascarados.
+  - O histórico enviado é limitado.
+  - Dados "sensível" nunca saem.
+- **Outras regras:**
+  - O motor local continua restrito a `127.0.0.1`.
+  - A OpenAI será a única saída HTTPS prevista, e só quando ativada.
+  - Um agente nunca recebe mais permissões que o usuário responsável, independentemente do modelo.

@@ -221,3 +221,36 @@ Evoluções planejadas:
 - **Contratos para agentes** (`servico-conhecimento.ts`): consulta e proposta no escopo do agente, nunca acima do usuário,
   com delegação por escopo. Base para os agentes de fornecedores, cotações e compras (Etapa 12, primeira prioridade).
 - Laço do conhecimento no próprio processo Next.js (`instrumentation.ts`, a cada 15 s): sem filas distribuídas (§4).
+
+## 11. Arquitetura híbrida de IA (decisão aprovada em 2026-12-04)
+
+*(A preparação técnica está implementada e testada com simuladores. A OpenAI **não** está ativa e nenhuma chamada externa foi feita.)*
+
+- O **modelo de linguagem é substituível**. Memória, conhecimento, regras, agentes, tarefas e permissões pertencem ao Jardis.
+- **Local:**
+  - Ollama com o Qwen 3.5 2B, que é o **modelo ativo**.
+  - Modelos locais melhores no futuro.
+  - A OpenAI só para tarefas complexas, com autorização.
+- **Remoto (futuro):** a OpenAI via API é o provedor principal, sem Ollama nem GPU obrigatórios, independente do PC pessoal.
+- **Camada de motores** (`src/features/motores`):
+  - Contrato comum.
+  - Cliente único compatível com OpenAI (OpenJarvis e OpenAI são configurações dele).
+  - Política com os modos local, OpenAI e automático.
+  - Consumo por tarefa, agente e empresa.
+  - Envio mínimo.
+- **Regra de custo:** uma falha do local nunca vira chamada paga automática.
+- **Voz:** continua independente do provedor (Whisper → qualquer modelo → Kokoro).
+- Detalhes, estratégia local × remoto e memória compartilhada: [ADR-002](adr/ADR-002-arquitetura-hibrida-de-ia.md).
+
+## 12. Contexto enviado ao modelo (correções finais da Etapa 11)
+
+- **Histórico seletivo:**
+  - Pergunta autônoma → vai só a mensagem atual.
+  - Referência ("isso", "a segunda", "explique melhor") ou pergunta curta ("e o preço?") → vão as últimas 6 mensagens, limpas.
+  - O histórico gravado e o exibido não mudam. A continuação também reaproveita as entidades da resposta anterior.
+- **Conhecimento sem duplicidade:** cada fato aparece uma vez (pelo id). A condição de um produto num fornecedor fica no bloco do produto quando ele também é citado.
+- **Respostas determinísticas do código:**
+  - confirmações de registro;
+  - aviso de execução;
+  - responsável por área;
+  - histórico comercial completo.

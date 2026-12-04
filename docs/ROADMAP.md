@@ -65,7 +65,8 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 - [x] Etapa 10 (correção de voz, 2026-12-02): comunicação por voz aprovada pelo proprietário.
 - [ ] Etapa 10 (ajuste final, 2026-12-02): validar o tempo de fim da fala configurável (padrão "Pausado", 2 s).
 - [ ] Etapa 11: teste manual do proprietário (conversa Geral, aprendizado, recuperação, Obsidian `Jardis-Conhecimento`).
-- [ ] Etapa 11: decidir sobre o download do modelo de embeddings (`nomic-embed-text`, ~274 MB) para ligar a busca semântica.
+- [ ] Etapa 11: decidir sobre o download do modelo de embeddings (recomendado: `granite-embedding:278m` na CPU; ver `MEMORIA-E-APRENDIZADO.md` §20.3/§21.6).
+- [ ] Etapa 11 (correções finais de 2026-12-04): validar repetição, histórico comercial completo, sem duplicidade e troca de empresa.
 
 ## Próximas fases em detalhe (dependem de autorização)
 
@@ -98,6 +99,27 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
   catálogo, compras com permissão, memória das negociações.
 - **Netviu (dona do marketing), por delegação a Nooo, Vincis e a si mesma:** pesquisa de mercado, planejamento,
   conteúdo, campanhas, redes sociais, métricas e aprendizado com campanhas.
+
+### Arquitetura híbrida de IA (aprovada em 2026-12-04; ver `adr/ADR-002-arquitetura-hibrida-de-ia.md`)
+- [x] Preparação: contrato comum, cliente único, política (modos local, OpenAI e automático), consumo, envio mínimo, testes com simuladores.
+- [ ] Ativar a OpenAI (local), **só com autorização**: credencial própria do Jardis, modelo, limites diário/mensal, classes de dados
+  permitidas, tabela de consumo no PostgreSQL e roteamento por tarefa (começando por planejamento e agentes comerciais).
+- [ ] Servidor remoto (etapa própria): PostgreSQL oficial central, OpenAI como provedor principal, Whisper/Kokoro em CPU
+  conforme custo, sincronização do Obsidian por agente local, executor local opcional por conexão de saída.
+
+### Avaliação futura do Qwen 3.5 4B quantizado (registrada em 2026-12-04; nada baixado)
+- **Objetivo:** verificar se melhora a interpretação, o raciocínio, a naturalidade em PT-BR e a precisão comercial sem comprar hardware.
+- **Estimativa a confirmar:**
+  - Pesos em Q4_K_M de ~2,5–3 GB, mais o cache de contexto. Com 16k tokens, ~3,5–4,5 GB de VRAM no total.
+  - Cabe na GTX 1660 SUPER (6 GB) **sozinho**, mas aperta junto com o Whisper `small` na GPU. Opções: contexto de 8k, Whisper na
+    CPU ou descarregar camadas para a CPU.
+  - Velocidade esperada: ~1,5–2× mais lento que o 2B.
+- **Medir, com dados fictícios:**
+  - os mesmos testes de ponta a ponta da Etapa 11;
+  - o tempo do primeiro trecho e da voz;
+  - a VRAM e a RAM;
+  - a qualidade comparada.
+- **A evolução local não bloqueia o projeto:** pela arquitetura híbrida, tarefas exigentes podem ir à OpenAI quando autorizado.
 
 ## Fora de escopo até autorização explícita
 

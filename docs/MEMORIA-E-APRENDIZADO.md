@@ -426,3 +426,78 @@ o gerador para CPU, `JARDIS_MODELO_EMBEDDINGS=granite-embedding:278m` e `npm run
   estoque"). Os dados comerciais registrados vêm do código; as frases do modelo não são garantidas.
 - A classificação de intenção é por regras: frases muito indiretas podem cair em "conversa" (não grava nada — falha segura).
 - Mensagens já gravadas com a frase errada continuam no histórico visível da conversa antiga (o modelo não as vê mais).
+
+## 21. Repetição, histórico comercial, duplicidade e preparação híbrida (2026-12-04)
+
+### 21.1 Causa comprovada da repetição
+
+A causa foi encontrada no banco: conversa `408c68bf`, mensagens das 18:35 e 19:08.
+
+- A pergunta "Jardis, qual é o preço atual do kit…?" recebeu, palavra por palavra, a resposta dada antes a "…preço atual… **e qual
+  empresa seria responsável por criar uma campanha de marketing**". A resposta repetida incluía até a frase "A Netviu é a responsável
+  pelo marketing da Nooo".
+- Essa frase era do código na primeira resposta. Na segunda, a interpretação não envolvia marketing, então o código não a acrescentou.
+  **O modelo copiou a mensagem anterior inteira.**
+- O conhecimento recuperado e a intenção ("consulta") estavam certos. **Não há cache de respostas nem reaproveitamento de mensagens.**
+- **Causa:** todo o histórico (até 20 mensagens) ia ao modelo em toda pergunta. Diante de uma pergunta quase igual a uma anterior,
+  o 2B devolvia a resposta anterior.
+- **Correção:**
+  - **Histórico seletivo** (`dependeDoHistorico` + `selecionarHistorico`): a pergunta autônoma vai sozinha, e o histórico só vai
+    quando a mensagem se refere a ele.
+  - Regra no prompt: "responda à mensagem atual; não fale de assuntos, empresas ou limitações não mencionados".
+  - Os metadados registram `historicoEnviado`.
+
+### 21.2 Histórico comercial completo pelo código
+
+- **No PostgreSQL**, os quatro valores estão íntegros: R$ 85 (conversa) → R$ 92 (conversa) → R$ 98 (Obsidian) → R$ 95 (conversa, atual).
+  A nota do Obsidian também lista todos no "## Histórico".
+- **O defeito estava na entrega:** o bloco enviado ao modelo trazia só o valor atual e o imediatamente anterior, e o modelo ainda
+  disse que "ambos estão disponíveis".
+- **Agora** (`historico.ts`):
+  - **Quando aciona:** uma consulta que pede valores anteriores ("anteriores", "histórico", "mudou", "era", "variou"…).
+  - **Busca:** todas as versões dos atributos citados (preço, prazo, pedido mínimo, disponibilidade, pagamento; se nenhum for
+    citado, todos os comerciais) **das entidades citadas**.
+  - **Formato:** para cada valor, a data de registro e a origem (conversa, correção no Obsidian, agente…). O valor atual vem
+    destacado; os anteriores aparecem como "substituído em", com o aviso "não são condições disponíveis hoje" e "Vigência comercial: não informada".
+  - **Quem responde:** se a pergunta é só isso, a resposta é inteira do código. Com outro assunto junto, o histórico é mostrado e o
+    modelo responde ao restante. Por voz, sai uma frase curta ("antes R$ 85, R$ 92…; atual R$ 95").
+
+### 21.3 Duplicidade
+
+- O mesmo fato (preço do produto no fornecedor) aparecia no bloco do fornecedor e no do produto.
+- Agora cada fato aparece **uma vez**. Quando o produto também está na lista, a condição fica no bloco do produto, e o fornecedor
+  mostra "Fornece: X (condições no bloco do produto)".
+- As relações no PostgreSQL e no grafo não mudaram.
+
+### 21.4 Extrator e empresas citadas
+
+- O 2B devolvia `[]` para "A Papelaria Aurora fornece resmas… **para a Vincis** por R$ 28…" e extraía certo sem a menção.
+- A empresa é decidida pelo código (`contextoExplicito`), então o extrator agora recebe a frase sem as menções às empresas
+  (`semMencaoDeEmpresas`). A validação de ancoragem continua sobre o texto original.
+- Frase de registro sem nada registrável: o código responde "Não registrei nada desta mensagem…". O modelo dizia "registrado com sucesso".
+
+### 21.5 Aprendizado leve com as correções do proprietário (avaliado; não implementado)
+
+- **O que é:** aprendizado por memória, **não** treinamento de pesos. Vale para qualquer modelo (Qwen ou OpenAI) porque fica no PostgreSQL.
+- **Proposta para a próxima etapa** (com autorização):
+  - **Tabela:** `orientacoes`, com tipo (preferência de comunicação, orientação duradoura, correção de comportamento, regra
+    empresarial, procedimento), escopo (geral, empresa, agente), texto, origem, `ativa` e histórico.
+  - **Criação:** só por frase **explícita do proprietário** ("de agora em diante…", "prefiro…", "não faça…"), identificada pela intenção.
+  - **Confirmação:** o código confirma a criação, como nos fatos.
+  - **Conflitos:** uma nova orientação contraditória vira pergunta ou substitui a anterior com histórico, nunca as duas ativas.
+  - **Uso:** só as orientações **relevantes** ao assunto e ao escopo vão ao modelo (no máximo 3–5, curtas). Nunca a lista inteira.
+  - **Proibido:** respostas do próprio modelo nunca viram orientação nem fato (mesma regra da memória).
+  - **Edição:** projeção no Obsidian (`Jardis/Orientações.md`), para o proprietário revisar.
+
+### 21.6 Embeddings: compatibilidade e troca de modelo
+
+- Recomendação mantida: **Granite Embedding 278M multilíngue na CPU** (§20.3). Nada foi baixado.
+- **Modelos diferentes produzem vetores incompatíveis, mesmo com a mesma dimensão.** Um vetor do `nomic-embed-text` (768) não é
+  comparável a um do `granite-embedding` (768).
+- Para trocar de modelo:
+  1. Registrar o modelo e a versão de cada vetor (coluna ou metadado `modelo_embedding`).
+  2. Reindexar de forma controlada (`npm run conhecimento -- reindexar`).
+  3. Não misturar modelos numa mesma busca.
+  4. Desligar a busca vetorial enquanto a reindexação não termina (BM25/tsvector seguem funcionando).
+- A memória continua independente do modelo de linguagem. BM25, tsvector, pgvector, grafo, Obsidian e o SQLite interno do
+  OpenJarvis são preservados.

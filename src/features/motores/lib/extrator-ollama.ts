@@ -12,6 +12,10 @@ import type {
 // valida, ancora cada valor no texto, resolve a entidade e só então registra.
 // Fala direto com o Ollama local porque o servidor do OpenJarvis não repassa JSON Schema (só "json").
 const MODELO = process.env.JARDIS_MODELO_EXTRATOR ?? "qwen3.5:2b";
+// MESMO tamanho de contexto do motor de conversa (OpenJarvis envia num_ctx = JARVIS_NUM_CTX, padrão
+// 16384). Com valores diferentes o Ollama RECARREGA o modelo a cada troca (5–8 s medidos), duas vezes
+// por turno com aprendizado: era a maior parte dos 13,6 s do primeiro aprendizado.
+const NUM_CTX = Number(process.env.JARVIS_NUM_CTX ?? 16384) || 16384;
 
 function urlOllama() {
   const url = process.env.JARDIS_OLLAMA_URL ?? "http://127.0.0.1:11434";
@@ -90,7 +94,7 @@ export const extratorOllama: ExtratorConhecimento = {
         stream: false,
         think: false,
         format: ESQUEMA_JSON,
-        options: { temperature: 0 },
+        options: { temperature: 0, num_ctx: NUM_CTX },
         keep_alive: "10m",
         messages: [
           { role: "system", content: INSTRUCOES },

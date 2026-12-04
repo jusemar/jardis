@@ -1,0 +1,266 @@
+// Cliente ÚNICO para provedores com API compatível com OpenAI (chat/completions): o executor
+// OpenJarvis local (Ollama) e, no futuro, a OpenAI e outros. Cada provedor é só uma configuração:
+// URL, modelo, cabeçalhos e o PORTÃO de autorização chamado antes de qualquer envio.
+// Sem "server-only" aqui para que os contratos sejam validados com simuladores (fetch injetado);
+// as instâncias reais (motor-openjarvis.ts, motor-openai.ts) são só do servidor.
+import { z, type ZodType } from "zod";
+
+import {
+  type CapacidadeMotor,
+  ErroMotor,
+  type MotorInteligencia,
+  type PedidoConversa,
+  type ProvedorIA,
+  type RespostaConversa,
+  type UsoTokens,
+} from "../types/motor";
+
+export type ConfigCompativelOpenAI = {
+  id: string;
+  nome: string;
+  provedor: ProvedorIA;
+  modelo: string;
+  local: boolean;
+  pago: boolean;
+  capacidades: readonly CapacidadeMotor[];
+  urlBase: () => string;
+  /** Cabeçalhos extras (ex.: credencial lida do ambiente do servidor; nunca do navegador). */
+  cabecalhos?: () => Record<string, string>;
+  /** Portão chamado ANTES de qualquer envio (autorização, limites, credencial). Lança ErroMotor. */
+  autorizar?: () => void;
+  /** Caminho de saúde (OpenJarvis: /health; OpenAI: /v1/models). */
+  caminhoSaude?: string;
+  /** Simulador nos testes. */
+  buscar?: typeof fetch;
+};
+
+const esquemaResposta = z.object({
+  choices: z
+    .array(z.object({ message: z.object({ content: z.string().nullable() }) }))
+    .min(1),
+  usage: z
+    .object({ prompt_tokens: z.number(), completion_tokens: z.number() })
+    .optional(),
+});
+const esquemaPedaco = z.object({
+  choices: z.array(
+    z.object({
+      delta: z.object({ content: z.string().nullable().optional() }).optional(),
+    }),
+  ),
+});
+
+const PAPEIS = {
+  sistema: "system",
+  usuario: "user",
+  assistente: "assistant",
+} as const;
+
+/** Remove raciocínio interno que alguns modelos devolvem (<think>…</think>). */
+export function limparResposta(texto: string) {
+  return texto.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+export function criarMotorCompativelOpenAI(
+  c: ConfigCompativelOpenAI,
+): MotorInteligencia & {
+  conversarEstruturado<T>(
+    pedido: PedidoConversa,
+    esquema: ZodType<T>,
+  ): Promise<{ dados: T; resposta: RespostaConversa }>;
+} {
+  const buscar = c.buscar ?? fetch;
+
+  function corpo(
+    { mensagens, opcoes }: PedidoConversa,
+    stream: boolean,
+    json = false,
+  ) {
+    return JSON.stringify({
+      model: c.modelo,
+      stream,
+      ...(opcoes?.temperatura !== undefined && {
+        temperature: opcoes.temperatura,
+      }),
+      ...(opcoes?.maxTokens !== undefined && { max_tokens: opcoes.maxTokens }),
+      ...(json && { response_format: { type: "json_object" } }),
+      messages: mensagens.map((m) => ({
+        role: PAPEIS[m.papel],
+        content: m.conteudo,
+      })),
+    });
+  }
+
+  function traduzirErro(erro: unknown, sinal: AbortSignal) {
+    if (erro instanceof ErroMotor) return erro;
+    if (sinal.aborted) {
+      const motivo =
+        sinal.reason instanceof ErroMotor
+          ? sinal.reason.codigo
+          : "interrompido";
+      return new ErroMotor(
+        motivo,
+        motivo === "tempo_esgotado"
+          ? "O motor demorou demais."
+          : "Interrompido.",
+      );
+    }
+    return new ErroMotor(
+      "indisponivel",
+      `Motor indisponível: ${(erro as Error).message}`,
+    );
+  }
+
+  async function chamar(pedido: PedidoConversa, stream: boolean, json = false) {
+    // O portão vem antes de montar o pedido: sem autorização, nada sai do servidor.
+    c.autorizar?.();
+    try {
+      const r = await buscar(`${c.urlBase()}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...c.cabecalhos?.() },
+        body: corpo(pedido, stream, json),
+        signal: pedido.sinal,
+        cache: "no-store",
+      });
+      if (!r.ok)
+        throw new ErroMotor(
+          r.status === 429 ? "limite_atingido" : "indisponivel",
+          `Motor respondeu HTTP ${r.status}.`,
+        );
+      return r;
+    } catch (erro) {
+      throw traduzirErro(erro, pedido.sinal);
+    }
+  }
+
+  async function conversar(
+    pedido: PedidoConversa,
+    json = false,
+  ): Promise<RespostaConversa> {
+    const inicio = Date.now();
+    const resposta = await chamar(pedido, false, json);
+    const dados = esquemaResposta.safeParse(
+      await resposta.json().catch(() => null),
+    );
+    const texto = dados.success
+      ? limparResposta(dados.data.choices[0].message.content ?? "")
+      : "";
+    if (!texto)
+      throw new ErroMotor("resposta_invalida", "O motor não devolveu texto.");
+    const u = dados.success ? dados.data.usage : undefined;
+    const uso: UsoTokens | undefined = u
+      ? { entrada: u.prompt_tokens, saida: u.completion_tokens }
+      : undefined;
+    return {
+      texto,
+      modelo: c.modelo,
+      provedor: c.provedor,
+      duracaoMs: Date.now() - inicio,
+      ...(uso && { uso }),
+    };
+  }
+
+  return {
+    id: c.id,
+    nome: c.nome,
+    provedor: c.provedor,
+    modelo: c.modelo,
+    local: c.local,
+    pago: c.pago,
+    capacidades: c.capacidades,
+
+    async verificarSaude() {
+      try {
+        c.autorizar?.();
+      } catch (erro) {
+        return { disponivel: false, detalhe: (erro as ErroMotor).codigo };
+      }
+      try {
+        const r = await buscar(`${c.urlBase()}${c.caminhoSaude ?? "/health"}`, {
+          headers: c.cabecalhos?.(),
+          signal: AbortSignal.timeout(2500),
+          cache: "no-store",
+        });
+        return r.ok
+          ? { disponivel: true }
+          : { disponivel: false, detalhe: `HTTP ${r.status}` };
+      } catch {
+        return { disponivel: false, detalhe: "sem resposta" };
+      }
+    },
+
+    conversar: (pedido) => conversar(pedido),
+
+    /** Resposta estruturada (JSON validado por Zod); inválida → erro, nunca dado inventado. */
+    async conversarEstruturado<T>(pedido: PedidoConversa, esquema: ZodType<T>) {
+      const resposta = await conversar(pedido, true);
+      let bruto: unknown;
+      try {
+        bruto = JSON.parse(resposta.texto);
+      } catch {
+        throw new ErroMotor("resposta_invalida", "JSON inválido do motor.");
+      }
+      const validado = esquema.safeParse(bruto);
+      if (!validado.success)
+        throw new ErroMotor("resposta_invalida", "JSON fora do contrato.");
+      return { dados: validado.data, resposta };
+    },
+
+    async *conversarEmFluxo(pedido) {
+      const resposta = await chamar(pedido, true);
+      if (!resposta.body)
+        throw new ErroMotor(
+          "resposta_invalida",
+          "O motor não devolveu um fluxo.",
+        );
+      const leitor = resposta.body.getReader();
+      const decodificador = new TextDecoder();
+      let pendente = "";
+      let dentroDePensamento = false;
+      try {
+        for (;;) {
+          const { done, value } = await leitor.read();
+          if (done) break;
+          pendente += decodificador.decode(value, { stream: true });
+          const linhas = pendente.split("\n");
+          pendente = linhas.pop() ?? "";
+          for (const linha of linhas) {
+            const dado = linha.trim();
+            if (!dado.startsWith("data:")) continue;
+            const conteudo = dado.slice(5).trim();
+            if (conteudo === "[DONE]") return;
+            const pedaco = esquemaPedaco.safeParse(JSON.parse(conteudo));
+            let texto = pedaco.success
+              ? (pedaco.data.choices[0]?.delta?.content ?? "")
+              : "";
+            // Descarta raciocínio interno (<think>…</think>) também no fluxo.
+            if (texto.includes("<think>")) dentroDePensamento = true;
+            if (dentroDePensamento) {
+              if (!texto.includes("</think>")) continue;
+              texto = texto.split("</think>").pop() ?? "";
+              dentroDePensamento = false;
+            }
+            if (texto) yield texto;
+          }
+        }
+      } catch (erro) {
+        throw traduzirErro(erro, pedido.sinal);
+      } finally {
+        leitor.releaseLock();
+      }
+    },
+
+    async aquecer() {
+      // Só para modelos locais: carrega o modelo na GPU. Provedor pago nunca é "aquecido" (custo).
+      if (!c.local) return;
+      await chamar(
+        {
+          mensagens: [{ papel: "usuario", conteudo: "ok" }],
+          sinal: AbortSignal.timeout(60_000),
+          opcoes: { maxTokens: 1, temperatura: 0 },
+        },
+        false,
+      ).then((r) => r.body?.cancel());
+    },
+  };
+}

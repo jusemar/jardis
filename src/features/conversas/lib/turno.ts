@@ -39,6 +39,12 @@ export const TEXTO_ERRO: Record<ErroMotor["codigo"], string> = {
     "O motor demorou demais para responder. Tente uma pergunta mais curta.",
   interrompido: "Resposta interrompida.",
   resposta_invalida: "O motor não devolveu uma resposta válida.",
+  nao_autorizado:
+    "Esse modelo externo ainda não foi autorizado pelo proprietário. Nada foi enviado.",
+  limite_atingido:
+    "O limite de consumo autorizado para modelos pagos foi atingido. Nada foi enviado.",
+  sem_credencial:
+    "O modelo externo não está configurado no servidor. Nada foi enviado.",
 };
 
 export type Turno = {

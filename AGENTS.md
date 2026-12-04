@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11 (prioridades, memória e, ao final, arquitetura híbrida de IA). Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10 e 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -188,6 +188,14 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
 33. **Contexto seletivo:** o histórico só vai ao modelo quando a mensagem depende dele (`dependeDoHistorico`). Nunca apague o
     histórico gravado para "corrigir" o modelo. Valores históricos, confirmações e responsáveis são respondidos pelo **código**.
 34. **Cada fato uma vez:** respostas e contexto usam os ids oficiais de entidades e fatos. Múltiplas relações não justificam repetir dados.
+35. **Aprendizado generalizado (2026-12-04):** conhecimento além de fornecimento usa as MESMAS estruturas (tipos `cliente`, `servico`,
+    `conhecimento`, `procedimento`, `aprendizado`), sem ERP/CRM paralelo. O modelo só propõe nomes e valores; **papel da empresa,
+    empresa, natureza (receita/despesa prevista — nunca "pago/recebido") e periodicidade/vencimento são do código**. A empresa citada
+    prevalece; nada fora do fornecimento vai à Nooo por padrão. Ambiguidade relevante → pergunta.
+36. **Correções:** só com alvo inequívoco (nome citado ou ids gravados da última resposta); senão pergunta. Nunca apague: invalide
+    (`invalidarEntidade`, `npm run conhecimento -- invalidar`) e preserve histórico e autoria.
+37. **Preferências e orientações duradouras** são memória do Jardis (fatos `orientacao`), injetadas só quando relevantes (máx. 3).
+    Instrução só da tarefa atual ("responda em tópicos") não vira preferência.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -236,6 +244,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 10 | Fundação funcional: Git, PostgreSQL + Drizzle + RLS, Better Auth, contextos fictícios, executor OpenJarvis + adaptador, Conversas por texto e voz, inicialização centralizada; regras 25–27 | Login, texto, histórico, isolamento e voz aprovados pelo proprietário; falta validar o fim da fala configurável (2 s) |
 | 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral; memória oficial no PostgreSQL; aprendizado validado; recuperação híbrida; Obsidian bidirecional; contrato para agentes; Jaaa fictício; regras 28–30. Correções finais: intenção por frase, histórico higienizado, datas/prazos, empresa explícita, extrator sem recarga do modelo, Visão geral real (regra 31) | Teste manual aprovado (aprendizado, memória, histórico, Obsidian, grafo, integração); correções finais **aguardam a validação manual** |
 | 11 (fim) | Correções finais de 2026-12-04: repetição (contexto seletivo), histórico comercial completo pelo código, sem duplicidade, extrator sem menção de empresa; preparação da arquitetura híbrida de IA (ADR-002, sem chamadas externas); regras 32–34 | **Aguarda a última validação manual**; dados fictícios da Distribuidora Horizonte preservados até lá |
+| 11 (generalizado) | Após a validação manual (testes 4–6 falharam): aprendizado de serviços, clientes, despesas, procedimentos, preferências e conhecimento não previsto; correções em linguagem natural; registro errado "Contabilidade" invalidado com auditoria; botão de copiar; regras 35–37 | **Aguarda a validação manual** |
 
 Próxima etapa: **somente após a validação manual da Etapa 11** e com autorização (Etapa 12 sugerida: agentes de fornecedores,
 cotações e compras da Nooo — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

@@ -501,3 +501,89 @@ A causa foi encontrada no banco: conversa `408c68bf`, mensagens das 18:35 e 19:0
   4. Desligar a busca vetorial enquanto a reindexação não termina (BM25/tsvector seguem funcionando).
 - A memória continua independente do modelo de linguagem. BM25, tsvector, pgvector, grafo, Obsidian e o SQLite interno do
   OpenJarvis são preservados.
+
+## 22. Aprendizado empresarial generalizado e correções (2026-12-04, após a validação manual)
+
+### 22.1 Causas comprovadas das falhas dos testes 4, 5 e 6
+
+- **Teste 4** ("a contabilidade da Vincis custa R$ 350,00 por mês e o pagamento vence todo dia 15" → fornecedor "Contabilidade" na Nooo):
+  - **Contrato só comercial:** o extrator (`extrator-ollama.ts`) só tinha campos de fornecimento (fornecedor, produto, preço…).
+    Reexecutado com a mesma frase, o 2B devolveu `fornecedor:"contabilidade"`, `produto:"serviço mensal de contabilidade"`
+    (rejeitado: não ancorado) e preço 350 (rejeitado: "preço sem produto identificado"). Sobrou só `condicao_pagamento`.
+  - **Empresa:** `contextoExplicito` tratou a Vincis citada como "presta outro serviço" (contabilidade é domínio da Vincis) e
+    devolveu `{}`; `aplicarFatosPropostos` então inferiu "fornecedor → Nooo" (`contextoInferido: true` na auditoria).
+- **Teste 6** ("a Vincis cobra R$ 350,00 mensais… Comercial Oliveira… vencimento dia 15" → "Não registrei nada"):
+  - o extrator devolveu `[]` (não havia campos de cliente nem de serviço);
+  - `semMencaoDeEmpresas` transformava "Jardis, a Vincis cobra…" em "Jardis cobra…", apagando o sujeito.
+- **Teste 5** (correção): a frase foi classificada como `correcao`, mas **não existia nenhum mecanismo de correção**
+  (nem de relacionamento) e o extrator não devolveu nada.
+
+### 22.2 Solução (mesmas estruturas oficiais; sem ERP/CRM)
+
+`src/features/conhecimento/lib/aprendizado-geral.ts`, chamado por `aprenderDaMensagem` conforme a intenção de cada frase:
+
+| Frase | Caminho | Quem decide |
+|---|---|---|
+| Correção | `aplicarCorrecoes` | código; alvo = entidades citadas pelo nome ou registradas na **última resposta** (`metadados.conhecimento.registro`) |
+| Orientação duradoura | `aprenderOrientacao` | código, sem modelo: preferência/comportamento → Pessoal (`aprendizado`); regra/procedimento → empresa citada (`procedimento`) |
+| Dados de serviço/valor recorrente | `aprenderServicos` | modelo propõe **nomes e valores** (`extrairServicos`); **papéis, empresa, periodicidade e vencimento são do código** |
+| Dados de fornecimento | caminho comercial existente | sem mudança; se o contrato de fornecimento vier vazio, a proposta de serviços é lida como fornecedor/produto/preço, com a mesma validação |
+| Afirmação sem estrutura | `aprenderConhecimentoGeral` | código: entidade `conhecimento` (assunto = sujeito da frase), fato `conteudo` com a frase do proprietário; atualiza o mesmo assunto com histórico |
+
+- **Tipos novos:** `cliente` e `servico` (migração `0006`). Atributos novos: `valor`, `periodicidade`, `vencimento`, `natureza`,
+  `orientacao`, `conteudo`, `categoria`. Relação nova: `contrata` (cliente → serviço). O vocabulário é aberto: o conhecimento geral
+  cobre assuntos não previstos sem código novo (teste H: reunião de planejamento).
+- **Papel da empresa pelos verbos** (`papelDaEmpresa`): "<Empresa> paga/contrata/assina/usa" → cliente (despesa); "<Empresa> cobra/
+  recebe/presta/vende", "paga… à <Empresa>", "prestados pela <Empresa>" → prestadora (receita). "despesa"/"receita" explícitos
+  prevalecem. O 2B trocava os papéis (ex.: Netviu como prestadora em "a Netviu paga…"); o código não depende disso.
+- **Natureza:** sempre "valor contratado/previsto" (`receita prevista (valor contratado, a receber)` ou `despesa prevista…`). Nunca
+  "pago" ou "recebido"; regra no prompt para o modelo não afirmar pagamento. Sem contraparte nem verbo claro → registra sem natureza e
+  **pergunta**.
+- **Empresa:** a citada tem prioridade, com o seu papel. Sem empresa citada, vale a da contraparte já conhecida (cenário C: "a
+  mensalidade da Comercial Oliveira passou…"). Várias empresas sem papel claro → pergunta. Nada é enviado à Nooo por padrão fora do
+  fornecimento de produtos.
+- **`semMencaoDeEmpresas`** agora só remove menções com preposição ("para a Vincis"), nunca o sujeito.
+
+### 22.3 Correções em linguagem natural
+
+| Tipo | Exemplo | Efeito |
+|---|---|---|
+| Empresa errada | "Você registrou na empresa errada. Essa informação pertence à Netviu." | `invalidarEntidade` no registro errado (fatos encerrados, relações desativadas, entidade arquivada, auditoria `entidade_invalidada`), objetos criados pelo mesmo engano também; recriação na empresa certa com os mesmos fatos |
+| Atualização/valor | "O vencimento correto é dia 25." | novo valor no fato atual do alvo, com histórico |
+| Invalidação | "Essa informação não é mais válida." | encerra os fatos da última resposta (ficam no histórico) |
+| Natureza | "Não é despesa, é receita." | fato `natureza` corrigido |
+| Sem valor novo | "Esse valor está incorreto." | pergunta qual é o valor certo; nada muda |
+| Alvo ambíguo | vários registros possíveis | pergunta; nada muda |
+
+Nada é apagado. As respostas do modelo nunca viram conhecimento: o alvo vem dos ids gravados pelo código.
+
+### 22.4 Preferências e orientações duradouras
+
+- `ORIENTACAO_RE` (intenção `orientacao`): "quando eu perguntar…", "de agora em diante", "a partir de agora", "nunca mais", "não
+  repita/associe… novamente", "prefiro que", "é regra", "devem/precisam ser"… "Responda em tópicos." (só a tarefa atual) continua
+  sendo conversa.
+- Gravadas como fatos `orientacao` + `categoria` (memória do Jardis, não treinamento do modelo); orientação parecida (Jaccard ≥ 0,5)
+  **atualiza** a existente.
+- `preferencias.ts`: no máximo 3 preferências **relevantes à mensagem** (palavras em comum, sem as da forma "quando eu perguntar…")
+  vão ao prompt. Teste G: depois da preferência, "Qual é o preço do kit…?" em outra conversa respondeu só o preço.
+
+### 22.5 Registro incorreto real (Teste 4)
+
+- Entidade `00e8128a-f37c-4fe6-a8ee-9f92c6c792b6` (fornecedor "Contabilidade", Nooo), fato `b0db672c…` (`condicao_pagamento`),
+  origem: conversa `1900cd9a…` às 20:18:53 de 2026-12-04, `contextoInferido: true`. Nenhuma relação.
+- Backup antes da correção: `~/jardes-stack/backups/etapa11-antes-invalidar-contabilidade-20261204-175145.dump`.
+- Invalidada com `npm run conhecimento -- invalidar <id> <motivo>` (comando novo, auditado): fato encerrado, entidade arquivada,
+  documento de busca removido, nota `Empresas/Nooo/Fornecedores/Contabilidade.md` removida pela projeção. A auditoria guarda
+  criação, fato, encerramento e invalidação. Os dados da Distribuidora Horizonte ficaram intactos. A Comercial Oliveira **não**
+  foi registrada no banco de desenvolvimento (só no `jardis_testes`, já limpo).
+
+### 22.6 Limitações conhecidas
+
+- O conhecimento geral guarda a frase inteira por assunto. Não decompõe a frase em atributos, nem relaciona assuntos entre si.
+- A identificação do assunto é heurística (sujeito antes do verbo). Frases sem verbo reconhecido usam as 6 primeiras palavras.
+- A relevância das preferências é por palavras em comum. Sinônimos sem palavra compartilhada não ativam a preferência.
+- A correção de empresa precisa de um alvo (nome citado ou registro da última resposta); correções sobre conversas antigas sem nome
+  geram pergunta.
+- Com o 2B, perguntas amplas ainda podem trazer itens pouco relevantes (ex.: a reunião da Netviu numa pergunta sobre produtos da
+  Nooo e campanha da Netviu).
+- O limite de 20 pedidos por minuto (proteção existente) devolve erro, e a mensagem digitada não é restaurada no campo.

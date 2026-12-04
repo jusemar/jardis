@@ -67,6 +67,8 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 - [ ] Etapa 11: teste manual do proprietário (conversa Geral, aprendizado, recuperação, Obsidian `Jardis-Conhecimento`).
 - [ ] Etapa 11: decidir sobre o download do modelo de embeddings (recomendado: `granite-embedding:278m` na CPU; ver `MEMORIA-E-APRENDIZADO.md` §20.3/§21.6).
 - [ ] Etapa 11 (correções finais de 2026-12-04): validar repetição, histórico comercial completo, sem duplicidade e troca de empresa.
+- [ ] Etapa 11 (aprendizado generalizado, 2026-12-04): validar serviços/clientes/despesas, procedimentos, preferências, correções em
+  linguagem natural, conhecimento não previsto e o botão de copiar (`MEMORIA-E-APRENDIZADO.md` §22).
 
 ## Próximas fases em detalhe (dependem de autorização)
 

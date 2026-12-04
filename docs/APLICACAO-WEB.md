@@ -189,3 +189,16 @@ Teste ponta a ponta: ver o cabeçalho de `testes/e2e/conversas.e2e.ts` (precisa 
 Conhecimento e memória foram entregues na Etapa 11 (§10.1). Próxima, só com autorização: Etapa 12 — agentes de fornecedores,
 cotações e compras da Nooo (primeira prioridade estratégica, `ROADMAP.md`). A **Visão geral** (`/admin`) mostra o estado real
 de cada funcionalidade (implementado, parcial ou planejado) em `src/features/administracao/components/visao-geral.tsx`.
+
+## Botão "Copiar" nas respostas (2026-12-04)
+
+- `src/features/conversas/components/botao-copiar.tsx`, ao lado de "Ouvir" em cada resposta concluída, com ícones `Copy`/`Check`
+  do lucide-react e o `Button` ghost do shadcn/ui.
+- **O que copia:** só o conteúdo da resposta (`texto-para-copiar.ts`), com parágrafos, listas e quebras de linha preservados e as
+  marcas Markdown removidas. Ficam de fora o tempo, os botões e a linha "Conhecimento ·".
+- **Comportamento:**
+  - feedback "Copiado" por 2 s, e é possível copiar de novo;
+  - `aria-label` e `title` "Copiar resposta";
+  - sem `navigator.clipboard`, usa a seleção de um campo oculto; em falha, mostra "Não foi possível copiar".
+- **Correção no painel:** um turno já encerrado não envia mais interrupção ao servidor. O `finally` de um turno antigo também não
+  apaga mais a tela do turno seguinte. Antes, "Nova conversa" logo após uma resposta podia perder a mensagem seguinte.

@@ -258,3 +258,13 @@ Só valem se o OpenJarvis continuar lendo vaults diretamente. Na arquitetura aci
 2. No Jardis (conversa Geral), informe um fornecedor fictício com preço e prazo; em até ~15 s a nota aparece em
    `Empresas/Nooo/Fornecedores/` e o produto em `Empresas/Nooo/Produtos/`. Veja o grafo (Ctrl+G): cores por empresa.
 3. Corrija um valor em **Dados** ou escreva em **Anotações do proprietário**, salve e pergunte ao Jardis: a correção vale.
+
+## 13. Pastas por empresa e assunto (2026-12-04)
+
+- Novas pastas de tipo, criadas **só quando há nota**: `Clientes/`, `Serviços/` (além de `Fornecedores/`, `Produtos/`,
+  `Processos e procedimentos/`, `Conhecimento geral/`, `Aprendizados/` etc.). Ex.: `Empresas/Vincis/Clientes/Comercial Oliveira.md`
+  com link para `Empresas/Vincis/Serviços/Contabilidade.md` (relação "Contrata").
+- Preferências do proprietário ficam em `Pessoal/Aprendizados/`.
+- Registro invalidado (empresa errada) → a nota sai do vault; o histórico continua no PostgreSQL (`alteracoes_conhecimento`).
+- **Sem pastas vazias:** ao remover a última nota de uma pasta de tipo, a pasta também é removida (só se estiver realmente vazia;
+  anotações do proprietário impedem a remoção). As raízes `Empresas/<Empresa>` e `Pessoal` são mantidas.

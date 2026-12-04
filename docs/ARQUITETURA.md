@@ -254,3 +254,10 @@ Evoluções planejadas:
   - aviso de execução;
   - responsável por área;
   - histórico comercial completo.
+
+## 13. Aprendizado generalizado (2026-12-04)
+
+O aprendizado deixou de ser só de fornecimento sem criar sistemas paralelos. As mesmas tabelas (entidades, fatos com histórico,
+relações, auditoria, busca e projeção) recebem os tipos `cliente` e `servico` e o conhecimento geral. Há também orientações e
+preferências (memória do Jardis) e correções em linguagem natural. O modelo propõe nomes e valores; papéis, empresa, natureza e
+alvo das correções são decididos por código. Detalhes: `MEMORIA-E-APRENDIZADO.md` §22.

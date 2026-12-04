@@ -26,7 +26,23 @@ export type PropostaRegistro = {
 export interface ExtratorConhecimento {
   id: string;
   extrair(texto: string, sinal: AbortSignal): Promise<PropostaRegistro[]>;
+  /** Serviços, contratos e valores recorrentes (qualquer empresa). Opcional: sem ele, não aprende serviços. */
+  extrairServicos?(
+    texto: string,
+    sinal: AbortSignal,
+  ): Promise<PropostaServico[]>;
 }
+
+/** Proposta do modelo para serviços/valores recorrentes: só NOMES e VALORES; os papéis são do código. */
+export type PropostaServico = {
+  prestador: string | null;
+  cliente: string | null;
+  servico: string | null;
+  valor_reais: number | null;
+  valor_anterior_reais: number | null;
+  periodicidade: "mensal" | "anual" | "semanal" | "trimestral" | "unico" | null;
+  vencimento_dia: number | null;
+};
 
 /** Fato validado e ancorado no texto, pronto para resolução de entidade e registro. */
 export type FatoProposto = {
@@ -55,6 +71,11 @@ export type Proveniencia = {
 
 export type ResultadoFato = {
   acao: "criado" | "atualizado" | "inalterado" | "conflito";
+  /** Ids oficiais (correções posteriores: "essa informação não é mais válida"). */
+  entidadeId?: string;
+  fatoId?: string;
+  /** Tipo da entidade (define como a confirmação é escrita: preferência, procedimento, informação…). */
+  tipoEntidade?: string;
   contexto: string;
   entidade: string;
   objeto?: string;
@@ -87,4 +108,6 @@ export type ResultadoAprendizado = {
     | "credencial"
     | "sem_permissao"
     | "erro_extrator";
+  /** Correções e invalidações aplicadas nesta mensagem (texto determinístico). */
+  correcoes?: string[];
 };

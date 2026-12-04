@@ -39,6 +39,8 @@ export const tipoEntidade = pgEnum("tipo_entidade", [
   "procedimento",
   "pessoa",
   "conhecimento",
+  "cliente",
+  "servico",
 ]);
 export const situacaoEntidade = pgEnum("situacao_entidade", [
   "ativa",

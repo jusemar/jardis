@@ -43,6 +43,13 @@
       "when": 1796286704763,
       "tag": "0005_conhecimento_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796416713361,
+      "tag": "0006_tipos_cliente_servico",
+      "breakpoints": true
     }
   ]
 }

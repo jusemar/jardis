@@ -14,6 +14,8 @@ export const TIPOS_ENTIDADE = [
   "procedimento",
   "pessoa",
   "conhecimento",
+  "cliente",
+  "servico",
 ] as const;
 export type TipoEntidade = (typeof TIPOS_ENTIDADE)[number];
 
@@ -30,6 +32,8 @@ export const PASTA_DO_TIPO: Record<TipoEntidade, string> = {
   procedimento: "Processos e procedimentos",
   pessoa: "Pessoas",
   conhecimento: "Conhecimento geral",
+  cliente: "Clientes",
+  servico: "Serviços",
 };
 
 export const ROTULO_DO_TIPO: Record<TipoEntidade, string> = {
@@ -44,6 +48,8 @@ export const ROTULO_DO_TIPO: Record<TipoEntidade, string> = {
   procedimento: "Procedimento",
   pessoa: "Pessoa",
   conhecimento: "Conhecimento",
+  cliente: "Cliente",
+  servico: "Serviço",
 };
 
 /** Palavras que indicam uma consulta POR TIPO ("quais fornecedores temos?"). Normalizadas, com radical. */
@@ -54,6 +60,9 @@ export const PALAVRAS_DO_TIPO: Partial<Record<TipoEntidade, string[]>> = {
   negociacao: ["negociacao"],
   compra: ["compra", "pedido"],
   contato: ["contato"],
+  cliente: ["cliente", "clientes"],
+  servico: ["servico", "servicos"],
+  procedimento: ["procedimento", "procedimentos", "regra", "regras"],
 };
 
 /** Tipo de valor de um atributo (define validação, formatação e leitura de correções no Obsidian). */
@@ -109,6 +118,22 @@ export const ATRIBUTOS: Record<string, DefinicaoAtributo> = {
     desatualizaEmDias: 60,
   },
   observacao: { rotulo: "Observação", tipo: "texto", escopo: "geral" },
+  // Serviços, contratos e valores recorrentes (qualquer empresa): valor CONTRATADO/previsto, nunca
+  // "pago" ou "recebido" (isso é movimento financeiro, fora do escopo da memória).
+  valor: {
+    rotulo: "Valor",
+    tipo: "dinheiro",
+    escopo: "oferta",
+    desatualizaEmDias: 365,
+  },
+  periodicidade: { rotulo: "Periodicidade", tipo: "texto", escopo: "oferta" },
+  vencimento: { rotulo: "Vencimento", tipo: "texto", escopo: "oferta" },
+  natureza: { rotulo: "Natureza", tipo: "texto", escopo: "oferta" },
+  // Conhecimento textual (procedimentos, regras, preferências, informações gerais): a frase do
+  // proprietário, inteira, com proveniência e histórico.
+  orientacao: { rotulo: "Orientação", tipo: "texto", escopo: "geral" },
+  conteudo: { rotulo: "Informação", tipo: "texto", escopo: "geral" },
+  categoria: { rotulo: "Categoria", tipo: "texto", escopo: "geral" },
 };
 
 /** Atributo a partir do rótulo escrito numa nota (correção ou acréscimo pelo proprietário). */
@@ -164,6 +189,7 @@ export type OrigemConhecimento = (typeof ORIGENS)[number];
 /** Tipos de relação do grafo de conhecimento (relações tipadas, não só links). */
 export const TIPOS_RELACAO = [
   "fornece",
+  "contrata",
   "contato_de",
   "cotacao_de",
   "referente_a",
@@ -176,6 +202,7 @@ export const ROTULO_RELACAO: Record<
   { ida: string; volta: string }
 > = {
   fornece: { ida: "Fornece", volta: "Fornecido por" },
+  contrata: { ida: "Contrata", volta: "Contratado por" },
   contato_de: { ida: "Contato de", volta: "Contatos" },
   cotacao_de: { ida: "Cotação de", volta: "Cotações" },
   referente_a: { ida: "Referente a", volta: "Referências" },

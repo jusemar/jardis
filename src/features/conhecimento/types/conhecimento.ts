@@ -80,6 +80,9 @@ export type ResultadoAprendizado = {
   motivoNaoAvaliado?:
     | "sem_sinais"
     | "pergunta"
+    | "planejamento"
+    | "execucao"
+    | "autorizacao"
     | "hipotese"
     | "credencial"
     | "sem_permissao"

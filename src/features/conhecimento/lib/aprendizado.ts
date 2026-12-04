@@ -23,10 +23,12 @@ import type {
 } from "../types/conhecimento";
 import { reindexarEntidades, vizinhosDe } from "./indexar";
 import {
+  analisarIntencao,
   classificarCerteza,
   contextosMencionados,
   contextosParaTipo,
-  ehPerguntaDireta,
+  dominiosDaMensagem,
+  type Intencao,
   temSinaisDeConhecimento,
 } from "./interpretar";
 import { garantirEntidade, garantirRelacao, registrarFato } from "./registrar";
@@ -127,10 +129,25 @@ function confirmacaoDe(
     : "fornecido_usuario";
 }
 
-const lista = (nomes: string[]) =>
+const MOTIVO_DA_INTENCAO: Record<
+  Intencao,
+  NonNullable<ResultadoAprendizado["motivoNaoAvaliado"]>
+> = {
+  consulta: "pergunta",
+  hipotetica: "hipotese",
+  planejamento: "planejamento",
+  execucao: "execucao",
+  autorizacao: "autorizacao",
+  conversa: "sem_sinais",
+  registro: "sem_sinais",
+  atualizacao: "sem_sinais",
+  correcao: "sem_sinais",
+};
+
+const lista = (nomes: string[], conjuncao: "ou" | "e" = "ou") =>
   nomes.length <= 1
     ? (nomes[0] ?? "")
-    : `${nomes.slice(0, -1).join(", ")} ou ${nomes[nomes.length - 1]}`;
+    : `${nomes.slice(0, -1).join(", ")} ${conjuncao} ${nomes[nomes.length - 1]}`;
 
 export async function aprenderDaMensagem(p: {
   escopo: EscopoConversa;
@@ -139,11 +156,15 @@ export async function aprenderDaMensagem(p: {
   extrator: ExtratorConhecimento;
   sinal: AbortSignal;
 }): Promise<ResultadoAprendizado> {
-  const { escopo, texto } = p;
+  const { escopo } = p;
   if (!escopo.permissoes.has("conhecimento:registrar"))
     return vazio("sem_permissao");
-  if (contemCredencial(texto)) return vazio("credencial");
-  if (ehPerguntaDireta(texto)) return vazio("pergunta");
+  if (contemCredencial(p.texto)) return vazio("credencial");
+  // Só frases de registro, atualização ou correção podem virar conhecimento. Consulta, planejamento,
+  // pedido de execução, autorização e hipótese nunca gravam (nem quando citam preços e prazos).
+  const analise = analisarIntencao(p.texto);
+  const texto = analise.textoAprendivel;
+  if (!texto) return vazio(MOTIVO_DA_INTENCAO[analise.principal]);
   if (!temSinaisDeConhecimento(texto)) return vazio("sem_sinais");
   const confirmacao = confirmacaoDe(texto, escopo.papel);
   if (!confirmacao) return vazio("hipotese");
@@ -214,27 +235,34 @@ export function textoDoAprendizado(r: ResultadoAprendizado): string | null {
     (f) => f.acao === "criado" || f.acao === "atualizado",
   );
   const porAlvo = new Map<string, typeof efetivos>();
+  const inferidos = new Set<string>();
   for (const f of efetivos) {
     const k = `${f.contexto}|${f.entidade}|${f.objeto ?? ""}`;
     porAlvo.set(k, [...(porAlvo.get(k) ?? []), f]);
   }
   for (const [k, itens] of porAlvo) {
     const [contexto, entidade, objeto] = k.split("|");
-    const desc = itens
-      .map((f) =>
+    const desc = lista(
+      itens.map((f) =>
         f.acao === "atualizado"
           ? `${f.atributo.toLowerCase()} de ${f.anterior} para ${f.novo}`
           : `${f.atributo.toLowerCase()} ${f.novo}`,
-      )
-      .join("; ");
+      ),
+      "e",
+    );
     const verbo = itens.some((f) => f.acao === "atualizado")
       ? "Atualizei"
       : "Registrei";
-    const inferido = itens.some((f) => f.motivo === "contexto inferido");
+    if (itens.some((f) => f.motivo === "contexto inferido"))
+      inferidos.add(contexto);
     partes.push(
-      `${verbo} na ${contexto}${inferido ? " (empresa responsável por fornecedores e compras)" : ""}: ${entidade}${objeto ? `, ${objeto}` : ""} — ${desc}.`,
+      `${verbo} na ${contexto}: ${entidade}${objeto ? `, ${objeto}` : ""} — ${desc}.`,
     );
   }
+  for (const c of inferidos)
+    partes.push(
+      `Coloquei na ${c} por ser a empresa de compras; se for de outra empresa, é só dizer.`,
+    );
   if (efetivos.some((f) => f.acao === "atualizado"))
     partes.push("O valor anterior ficou no histórico.");
   const inalterados = r.fatos.filter((f) => f.acao === "inalterado");
@@ -255,6 +283,42 @@ export function textoDoAprendizado(r: ResultadoAprendizado): string | null {
       `Ficou marcado como ${r.confirmacao === "terceiro" ? "informação de terceiro" : "não confirmado"}.`,
     );
   return partes.length ? partes.join(" ") : null;
+}
+
+const DOMINIOS_DE_FORNECIMENTO = new Set([
+  "compras",
+  "fornecedores",
+  "produtos",
+  "catalogo",
+]);
+
+/**
+ * Empresa explicitamente indicada para um fornecedor na conversa Geral:
+ * - uma empresa citada → ela (a Vincis ou o pessoal também podem ter fornecedores), exceto quando ela
+ *   aparece como prestadora de outro serviço na frase ("campanha da Netviu") — aí é ambíguo;
+ * - várias citadas → a única responsável por compras entre elas; senão, pergunta entre as citadas;
+ * - nenhuma → sem indicação (vale a entidade já existente ou a regra de domínio).
+ */
+export function contextoExplicito<
+  T extends { id: string; slug: string; nome: string },
+>(texto: string, contextosRegistro: T[]): { contexto?: T; candidatos?: T[] } {
+  const citados = contextosMencionados(texto, contextosRegistro);
+  if (!citados.length) return {};
+  const responsaveis = contextosParaTipo("fornecedor", contextosRegistro);
+  if (citados.length === 1) {
+    const c = citados[0];
+    if (responsaveis.includes(c)) return { contexto: c };
+    const prestaOutroServico = dominiosDaMensagem(texto).some(
+      (d) =>
+        !DOMINIOS_DE_FORNECIMENTO.has(d) &&
+        ECOSSISTEMA[c.slug]?.dominios.includes(d),
+    );
+    return prestaOutroServico ? {} : { contexto: c };
+  }
+  const citadosResponsaveis = citados.filter((c) => responsaveis.includes(c));
+  return citadosResponsaveis.length === 1
+    ? { contexto: citadosResponsaveis[0] }
+    : { candidatos: citados };
 }
 
 /**
@@ -283,13 +347,20 @@ export async function aplicarFatosPropostos(
       f,
     ]);
 
+  // Empresa dita pelo proprietário tem prioridade sobre a regra de domínio (fornecedores → Nooo).
+  const explicito =
+    escopo.modo === "geral"
+      ? contextoExplicito(texto, contextosRegistro)
+      : { contexto: contextosRegistro[0] };
+
   for (const [nomeFornecedor, grupo] of porFornecedor) {
     const produtoCitado = grupo.find((g) => g.objeto)?.objeto?.nome;
-    // 1) Fornecedor: existente em algum contexto autorizado, ambíguo ou novo.
+    // 1) Fornecedor: existente (na empresa citada, se houver; senão em qualquer contexto autorizado),
+    //    ambíguo ou novo. Cada empresa pode ter os próprios fornecedores, inclusive homônimos.
     const res = await resolverEntidade(
       tx,
       { tipo: "fornecedor", nome: nomeFornecedor },
-      ids,
+      explicito.contexto ? [explicito.contexto.id] : ids,
     );
     let existente: EntidadeResumo | null = null;
     if (res.tipo === "existente") existente = res.entidade;
@@ -313,24 +384,19 @@ export async function aplicarFatosPropostos(
     let inferido = false;
     if (existente)
       contexto = contextosRegistro.find((c) => c.id === existente!.contextoId);
-    else if (escopo.modo === "contexto") contexto = contextosRegistro[0];
+    else if (explicito.contexto) contexto = explicito.contexto;
     else {
       const responsaveis = contextosParaTipo("fornecedor", contextosRegistro);
-      const citados = contextosMencionados(texto, contextosRegistro).filter(
-        (c) => responsaveis.includes(c),
-      );
-      if (citados.length === 1) contexto = citados[0];
-      else if (!citados.length && responsaveis.length === 1) {
+      if (!explicito.candidatos && responsaveis.length === 1) {
         contexto = responsaveis[0];
         inferido = true;
       }
       if (!contexto) {
+        const opcoes = explicito.candidatos ?? responsaveis;
         resultado.esclarecimentos.push({
           pergunta: `Em qual empresa devo registrar o fornecedor ${nomeFornecedor}: ${lista(
-            (responsaveis.length ? responsaveis : contextosRegistro).map(
-              (c) => c.nome,
-            ),
-          )}?`,
+            (opcoes.length ? opcoes : contextosRegistro).map((c) => c.nome),
+          )}? Não registrei nada ainda.`,
         });
         continue;
       }

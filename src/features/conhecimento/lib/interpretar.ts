@@ -125,12 +125,14 @@ const SINAL_COMERCIAL =
  * Exige um sinal comercial e algo concreto (número, e-mail ou telefone).
  */
 export function temSinaisDeConhecimento(texto: string): boolean {
-  const n = ` ${normalizar(texto.replace(/R\$/g, " r$ "))} `;
+  // "R$" é testado no texto original: a normalização remove o "$".
+  const dinheiro = /R\$/i.test(texto);
+  const n = ` ${normalizar(texto)} `;
   const concreto =
     /\d|@|\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta)\b/.test(
       n,
     );
-  return concreto && (SINAL_COMERCIAL.test(n) || /r\$/.test(n));
+  return concreto && (dinheiro || SINAL_COMERCIAL.test(n));
 }
 
 /** Contexto(s) candidatos para registrar um tipo de entidade, pelo domínio. */
@@ -177,4 +179,125 @@ export function ehListagem(texto: string): boolean {
   return /\b(quais|compar\w*|list\w*|melhores?|mais barat\w*|menor preco|ranking)\b/.test(
     normalizar(texto),
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// INTENÇÃO (determinística, por frase). Decide o que o Jardis pode fazer com cada parte da mensagem:
+// só registro, atualização e correção viram conhecimento; consulta, planejamento, execução, autorização
+// e hipótese nunca gravam nada — e nenhuma delas é tratada como ação executada.
+// ---------------------------------------------------------------------------------------------
+
+export type Intencao =
+  | "consulta"
+  | "registro"
+  | "atualizacao"
+  | "correcao"
+  | "planejamento"
+  | "execucao"
+  | "autorizacao"
+  | "hipotetica"
+  | "conversa";
+
+/** Intenções que podem gerar conhecimento (o resto nunca grava). */
+export const INTENCOES_QUE_APRENDEM: ReadonlySet<Intencao> = new Set([
+  "registro",
+  "atualizacao",
+  "correcao",
+]);
+
+const ACAO_REAL =
+  "compr\\w*|ped\\w*|encomend\\w*|envi\\w*|mand\\w*|negoci\\w*|solicit\\w*|pe[cç]\\w*|cot\\w*|public\\w*|divulg\\w*|cri\\w*|contrat\\w*|pag\\w*|lig\\w*|agend\\w*|dispar\\w*|lanc\\w*|cancel\\w*|fech\\w*|pesquis\\w*|procur\\w*|busqu\\w*|fa[cz]\\w*";
+const HIPOTETICA_RE =
+  /(^|[,.;:]\s*|\be\s)se\s|(?<!\b(diga|dizer|saber|sabe|verifique|verificar|veja|ver|confira|conferir|informe|pergunte|cheque|checar)\s)\bse (a|o|os|as|eu|ele|ela|nos|a gente|houver|tiver|for|fosse|aumentar|subir|cair|baixar|mudar)\b|\b(suponha|supondo|hipotetic\w*|imagine|imaginando|digamos que|caso (eu|a|o|ele|ela|a gente|nos))\b/;
+const AUTORIZACAO_RE =
+  /\b(autorizo|autorizad[oa]s?|aprovo|aprovad[oa]|tem (a )?minha autorizacao|fica autorizad\w*|pode (comprar|fechar|enviar|mandar|pagar|negociar|seguir|prosseguir|encomendar|contratar|publicar|fazer o pedido))\b/;
+const PLANEJAMENTO_RE =
+  /\b(planej\w*|plano|estrategia|roteiro|cronograma|passo a passo|proximos passos|como (devo|deveria|posso|podemos|faco|fazer para|organizar)|o que (devo|deveria|voce sugere|voce recomenda|recomenda|sugere)|sugir\w*|sugere|recomend\w*|organiz\w*|prepar\w* (um|uma) (plano|proposta|estrategia|roteiro))\b/;
+const EXECUCAO_RE = new RegExp(
+  // Imperativo de ação real ("compre", "envie", "peça cotação", "crie a campanha"), inclusive
+  // "quero que você…" e o pedido educado "pode/poderia/consegue comprar…?".
+  `(^|[,;:]\\s*)(por favor\\s+)?(compre|encomende|envie|mande|negocie|solicite|peca|cote|publique|divulgue|crie|contrate|pague|ligue|agende|dispare|lance|cancele|feche|pesquise|procure|busque|faca)\\b|\\b(quero|preciso) que (voce )?(${ACAO_REAL})\\b|^(voce )?(pode|poderia|consegue) (${ACAO_REAL})\\b|\\bentre em contato\\b`,
+);
+const CONSULTA_RE =
+  /(^|[,;:]\s*)(consulte|liste|mostre|compare|verifique|confira|veja|me diga|me fale|diga|fale|informe|explique|resuma|me mostre|me lembre|lembre-me)\b/;
+const CORRECAO_RE =
+  /\b(na verdade|corrigindo|correcao|corrija|errei|estava errad\w*|esta errad\w*|o correto e|o certo e|e sim)\b/;
+const ATUALIZACAO_RE =
+  /\b(aumentou|aumentaram|baixou|baixaram|subiu|subiram|caiu|cairam|mudou|mudaram|alterou|reduziu|reajust\w*|passou a|passou para|agora (e|custa|custam|sao|esta|o|a)|atualize|atualizar|atualizou|novo preco|nova condicao)\b|\bde rs \d+( \d+)? para\b/;
+const REGISTRO_RE = /^(registre|anote|guarde|memorize|lembre que|saiba que)\b/;
+
+/** Divide a mensagem em frases (sem quebrar "R$ 85,00" nem abreviações comuns). */
+export function frasesDe(texto: string): string[] {
+  return texto
+    .split(/(?<=[.!?;])\s+(?=["“(]?[A-ZÀ-Ú0-9])|\n+/)
+    .map((f) => f.trim())
+    .filter((f) => /[\p{L}\d]/u.test(f));
+}
+
+/** Intenção de UMA frase. */
+export function intencaoDaFrase(frase: string): Intencao {
+  const n = normalizar(frase.replace(/R\$/gi, " rs "))
+    .replace(/^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/, "")
+    .trim();
+  if (!n) return "conversa";
+  const pergunta = frase.includes("?") || INTERROGATIVO.test(n);
+  if (HIPOTETICA_RE.test(n) || HIPOTESE.test(n)) return "hipotetica";
+  if (pergunta) {
+    if (EXECUCAO_RE.test(n) && /^(voce )?(pode|poderia|consegue)\b/.test(n))
+      return "execucao";
+    if (PLANEJAMENTO_RE.test(n)) return "planejamento";
+    return "consulta";
+  }
+  if (AUTORIZACAO_RE.test(n)) return "autorizacao";
+  if (REGISTRO_RE.test(n)) return "registro";
+  if (PLANEJAMENTO_RE.test(n)) return "planejamento";
+  if (EXECUCAO_RE.test(n)) return "execucao";
+  if (CONSULTA_RE.test(n)) return "consulta";
+  if (CORRECAO_RE.test(n)) return "correcao";
+  if (ATUALIZACAO_RE.test(n)) return "atualizacao";
+  if (temSinaisDeConhecimento(frase)) return "registro";
+  return "conversa";
+}
+
+export type AnaliseIntencao = {
+  /** Intenção que define a resposta (a mais exigente da mensagem). */
+  principal: Intencao;
+  frases: Array<{ frase: string; intencao: Intencao }>;
+  /** Só as frases que podem virar conhecimento (registro/atualização/correção). */
+  textoAprendivel: string;
+  /** Há algo além do registro para responder (pergunta, plano, pedido de ação, hipótese)? */
+  precisaResposta: boolean;
+};
+
+const PRIORIDADE: Intencao[] = [
+  "autorizacao",
+  "execucao",
+  "planejamento",
+  "consulta",
+  "hipotetica",
+  "correcao",
+  "atualizacao",
+  "registro",
+  "conversa",
+];
+
+export function analisarIntencao(texto: string): AnaliseIntencao {
+  const frases = frasesDe(texto).map((frase) => ({
+    frase,
+    intencao: intencaoDaFrase(frase),
+  }));
+  const presentes = new Set(frases.map((f) => f.intencao));
+  const principal = PRIORIDADE.find((i) => presentes.has(i)) ?? "conversa";
+  return {
+    principal,
+    frases,
+    textoAprendivel: frases
+      .filter((f) => INTENCOES_QUE_APRENDEM.has(f.intencao))
+      .map((f) => f.frase)
+      .join(" "),
+    precisaResposta: frases.some(
+      (f) =>
+        !INTENCOES_QUE_APRENDEM.has(f.intencao) && f.intencao !== "conversa",
+    ),
+  };
 }

@@ -37,7 +37,7 @@ PY
   curl -fs -m 120 -o /dev/null -X POST "$URL/v1/speech/synthesize" -H 'Content-Type: application/json' -d '{"text":"Olá."}' || aviso "aquecimento da síntese falhou"
   curl -fs -m 120 -o /dev/null -F "file=@$wav" -F language=pt "$URL/v1/speech/transcribe" || aviso "aquecimento da transcrição falhou"
   curl -fs -m 120 -o /dev/null "$URL/v1/chat/completions" -H 'Content-Type: application/json' \
-    -d '{"model":"qwen3.5:2b","max_tokens":1,"messages":[{"role":"user","content":"ok"}]}' || aviso "aquecimento do modelo falhou"
+    -d "{\"model\":\"${JARDIS_MODELO_MOTOR:-qwen3.5:2b}\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}]}" || aviso "aquecimento do modelo falhou"
   rm -f "$wav"
   ok "Voz e modelo aquecidos ($((SECONDS - t0)) s)"
 }

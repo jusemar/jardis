@@ -21,7 +21,9 @@ export const motorOpenJarvis = criarMotorCompativelOpenAI({
   id: "openjarvis",
   nome: "OpenJarvis (executor do Jardis)",
   provedor: "openjarvis",
-  modelo: "qwen3.5:2b",
+  // Padrão: qwen3.5:2b. Outro modelo LOCAL do Ollama só por configuração do servidor (avaliação do 4B);
+  // o executor OpenJarvis repassa o modelo pedido ao Ollama.
+  modelo: process.env.JARDIS_MODELO_MOTOR ?? "qwen3.5:2b",
   local: true,
   pago: false,
   capacidades: ["conversar", "fluxo"],

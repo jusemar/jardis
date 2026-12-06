@@ -99,7 +99,7 @@ export async function POST(request: Request) {
               estado: "concluida",
               metadados: {
                 motor: motor.id,
-                modelo: "qwen3.5:2b",
+                modelo: motor.modelo,
                 modo: "fluxo",
                 ...extras,
                 duracaoMs: geracaoMs,

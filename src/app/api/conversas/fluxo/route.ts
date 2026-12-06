@@ -52,7 +52,11 @@ export async function POST(request: Request) {
     const fila = falar ? new FilaDeFala(enviar, turno.sinal, t0) : null;
     let texto = "";
     let primeiroTokenMs: number | undefined;
-    enviar({ tipo: "inicio", conversaId: turno.conversaId });
+    enviar({
+      tipo: "inicio",
+      conversaId: turno.conversaId,
+      ...(fila ? { fluxo: fila.id } : {}),
+    });
     let aprendeu = false;
     try {
       let resultado: Parameters<typeof concluirTurno>[1];

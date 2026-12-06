@@ -1,16 +1,24 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { SegmentadorFala } from "./segmentador-fala";
 import { ErroVoz, sintetizar } from "./servico-voz";
 import { limparParaFala } from "./tratamento-texto";
 
 /** Evento enviado ao navegador (uma linha JSON por evento, formato NDJSON). */
 export type EventoFluxo =
-  | { tipo: "inicio"; conversaId?: string }
+  /** `fluxo`: id desta resposta falada (o mesmo de cada evento "audio"); ausente quando não há fala. */
+  | { tipo: "inicio"; conversaId?: string; fluxo?: string }
   | { tipo: "texto"; delta: string }
   /** Etapa interna (ex.: "Consultando o conhecimento…"), só para o indicador de estado. */
   | { tipo: "etapa"; detalhe: string }
-  | { tipo: "audio"; indice: number; wav: string }
+  /**
+   * Um segmento falado, em ordem (`indice` começa em 0). `texto` é exatamente o que foi sintetizado
+   * (já limpo para a fala) e `fluxo` identifica a resposta: a interface descarta áudio de um fluxo
+   * interrompido. Campos acrescentados em 2026-12-06; consumidores antigos podem ignorá-los.
+   */
+  | { tipo: "audio"; indice: number; wav: string; texto: string; fluxo: string }
   | { tipo: "audio-indisponivel" }
   | {
       tipo: "fim";
@@ -28,6 +36,8 @@ export class FilaDeFala {
   private cadeia: Promise<void> = Promise.resolve();
   private indice = 0;
   private falhou = false;
+  /** Identificador desta resposta falada (enviado no "inicio" e em cada "audio"). */
+  readonly id = randomUUID();
   primeiroAudioMs?: number;
   segmentos = 0;
 
@@ -63,6 +73,8 @@ export class FilaDeFala {
           tipo: "audio",
           indice,
           wav: Buffer.from(audio).toString("base64"),
+          texto: fala,
+          fluxo: this.id,
         });
       } catch (erro) {
         if (this.sinal.aborted) return;

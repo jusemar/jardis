@@ -52,15 +52,21 @@ export function contemEscritaNaoLatina(texto: string) {
 
 /** Prepara um texto para a fala: sem markdown, links, listas ou outros alfabetos. */
 export function limparParaFala(texto: string, limite = 5000) {
-  return texto
-    .replace(ESCRITA_NAO_LATINA, " ")
-    .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, "")
-    .replace(/[*_#`>|~]/g, "")
-    .replace(/^\s*(?:[-•+]|\d+[.)])\s+/gm, "")
-    .split(/\s+/)
-    .filter(Boolean)
-    .join(" ")
-    .slice(0, limite);
+  return (
+    texto
+      .replace(ESCRITA_NAO_LATINA, " ")
+      .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, "")
+      // Tabelas Markdown: a linha separadora (| :--- | --- |) não é falada; células viram pausas.
+      .replace(/:?-{3,}:?/g, " ")
+      .replace(/\s*\|[\s|]*/g, ", ")
+      .replace(/^[\s,]+|[\s,]+$/gm, "")
+      .replace(/[*_#`>~]/g, "")
+      .replace(/^\s*(?:[-•+]|\d+[.)])\s+/gm, "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, limite)
+  );
 }

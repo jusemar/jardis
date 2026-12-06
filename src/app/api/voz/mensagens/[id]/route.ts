@@ -46,6 +46,7 @@ export async function GET(
   return respostaNdjson(async (enviar) => {
     const t0 = Date.now();
     const fila = new FilaDeFala(enviar, request.signal, t0);
+    enviar({ tipo: "inicio", fluxo: fila.id });
     fila.adicionar(conteudo);
     await fila.concluir();
     enviar({

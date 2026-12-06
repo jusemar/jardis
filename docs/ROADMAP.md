@@ -34,8 +34,8 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 | 4 | Consolidação dos recursos reaproveitáveis | 09 (proposta) | ⏳ Pendente (**próxima recomendada**). Insumos prontos: `COMPARATIVO-MOTORES.md`, `OBSIDIAN.md` §9 |
 | 5 | Validação final da arquitetura híbrida (ADR-001) | 10 (proposta) | 🟠 **Parcial**: evidências da Etapa 06 (executores isolados, sem multi-tenancy nativo) e da Etapa 07 (Claude Code como segundo motor via stream-json). Faltam a PoC do adaptador com fila e os testes de isolamento |
 | 6 | Fundação da plataforma própria Jardis com Next.js | 09 + 10 | ✅ **Funcional localmente** (Etapa 10): banco exclusivo com RLS, Better Auth, contextos, conversa real por texto e voz pelo painel, inicialização centralizada (`APLICACAO-WEB.md`). Falta o teste manual do proprietário |
-| 7 | Construção da memória híbrida própria + conversa Geral integrada | 11 | 🟢 **Implementada e testada** (Etapa 11, dados fictícios): PostgreSQL como fonte oficial, aprendizado validado, recuperação BM25/tsvector/grafo (pgvector pronto, desligado), Obsidian bidirecional, conversa Geral com RLS. **Aguarda o teste manual do proprietário** |
-| 8 | Agentes de compras, cotações, negociações, preços e catálogo da **Nooo** | 12 (proposta) | ⏳ Próxima (primeira prioridade estratégica); só com autorização |
+| 7 | Construção da memória híbrida própria + conversa Geral integrada | 11 | ✅ **Concluída e aprovada pelo proprietário** (2026-12-06): PostgreSQL como fonte oficial, aprendizado validado, recuperação BM25/tsvector/grafo (pgvector pronto, desligado), Obsidian bidirecional, conversa Geral com RLS. Limitações conhecidas em "Encerramento da Etapa 11" |
+| 8 | Agentes de compras, cotações, negociações, preços e catálogo da **Nooo** | 12.1–12.4 | 🟢 **12.1 implementada e testada** (2026-12-06): arquitetura multiagentes, tarefas persistentes, Pesquisa de Fornecedores e Análise Comercial (`AGENTES.md`). 12.2–12.4 só com autorização |
 | 9 | Agentes de marketing da **Netviu** (para Nooo, Vincis e ela mesma) | 13 (proposta) | ⏳ Pendente |
 | 10 | Demais funcionalidades pessoais e empresariais | 15+ | ⏳ Pendente |
 
@@ -64,11 +64,13 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 - [x] Etapa 10: login, texto, continuidade, histórico e isolamento aprovados pelo proprietário.
 - [x] Etapa 10 (correção de voz, 2026-12-02): comunicação por voz aprovada pelo proprietário.
 - [ ] Etapa 10 (ajuste final, 2026-12-02): validar o tempo de fim da fala configurável (padrão "Pausado", 2 s).
-- [ ] Etapa 11: teste manual do proprietário (conversa Geral, aprendizado, recuperação, Obsidian `Jardis-Conhecimento`).
+- [x] Etapa 11: teste manual do proprietário (conversa Geral, aprendizado, recuperação, Obsidian `Jardis-Conhecimento`) — encerramento aprovado em 2026-12-06.
 - [ ] Etapa 11: decidir sobre o download do modelo de embeddings (recomendado: `granite-embedding:278m` na CPU; ver `MEMORIA-E-APRENDIZADO.md` §20.3/§21.6).
-- [ ] Etapa 11 (correções finais de 2026-12-04): validar repetição, histórico comercial completo, sem duplicidade e troca de empresa.
-- [ ] Etapa 11 (aprendizado generalizado, 2026-12-04): validar serviços/clientes/despesas, procedimentos, preferências, correções em
+- [x] Etapa 11 (correções finais de 2026-12-04): validar repetição, histórico comercial completo, sem duplicidade e troca de empresa.
+- [x] Etapa 11 (aprendizado generalizado, 2026-12-04): validar serviços/clientes/despesas, procedimentos, preferências, correções em
   linguagem natural, conhecimento não previsto e o botão de copiar (`MEMORIA-E-APRENDIZADO.md` §22).
+- [ ] Etapa 12.1: pedir uma pesquisa de fornecedores pela conversa, acompanhar em Tarefas, conferir fontes, cancelar uma tarefa e
+  testar "Guardar no conhecimento" (`AGENTES.md` §11).
 
 ## Próximas fases em detalhe (dependem de autorização)
 
@@ -173,18 +175,39 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
   mercado, campanhas, conteúdo, redes sociais, resultados); depois administração, financeiro, documentos, atendimento, vendas,
   catálogo, desenvolvimento, pesquisa e organização pessoal (possibilidades, não autorização).
 
+### Encerramento da Etapa 11 (aprovado pelo proprietário em 2026-12-06)
+- Encerrada com aprovação do proprietário. Divergência R$ 95 × R$ 92 conferida sem alterar o conhecimento: o banco do proprietário
+  tem R$ 95 (o valor de R$ 92 vinha do banco de testes).
+- Correção residual (Etapa 12.1): a proteção determinística de "sem registro" vale também para perguntas sobre fatos de empresas
+  citadas (`perguntaSobreFatoDaEmpresa`), sem regras por assunto; conselhos, explicações e conversa geral seguem com o modelo. A
+  interpretação do ecossistema só prevalece em pergunta de responsabilidade ("quem cuida do marketing?"). E2E: 8/8 consultas
+  sem registro respondidas pelo código em duas rodadas.
+- **Limitações conhecidas:** o 2B ainda pode errar em perguntas abertas com conhecimento parcialmente relacionado (a resposta é do
+  modelo quando há registros); recuperação lexical sem embeddings (pgvector pronto e desligado); o teste manual do Obsidian
+  (Etapa 08) e o tempo de fim da fala (Etapa 10) seguem pendentes de validação.
+
 ### Critérios para encerrar a Etapa 11 (2026-12-06)
 - [x] Aprendizado geral, pessoal e comercial por critérios gerais; confirmação só depois de gravar.
 - [x] Recuperação em outra conversa, inclusive pergunta genérica (teste 13) e atualização com histórico (testes 14–15).
 - [x] Conversa de propósito geral sem regras comerciais em assuntos gerais (teste 17).
 - [x] Nenhuma gravação por consulta, hipótese, resposta do modelo ou conversa; memória independente do modelo.
 - [x] Decisão 2B × 4B registrada; requisitos de provedores, painel e multiagentes no ROADMAP.
-- [ ] **Validação manual do proprietário** dos cenários finais (sem ela a etapa não é encerrada).
+- [x] **Validação manual do proprietário** dos cenários finais (aprovada em 2026-12-06).
 
-### Preparação para a Etapa 12 (não iniciada; depende de autorização)
-- Antes dos agentes: executor por empresa com ferramentas sob EgressGuard; registro de tarefas/execuções no PostgreSQL
-  (estado, auditoria, retomada); aprovação humana gravada no banco para ações externas.
-- Durante os agentes: pesquisa web de fornecedores, cotações por e-mail, comparação e recomendação; busca semântica
+### Etapa 12 — agentes comerciais da Nooo (sequência aprovada em 2026-12-06)
+| Subetapa | Conteúdo | Situação |
+|---|---|---|
+| **12.1** | Arquitetura multiagentes (orquestrador, contrato comum, tarefas persistentes, fila do modelo local, aprovações), Pesquisa de Fornecedores (web pública, só leitura), Análise Comercial, painéis Agentes/Tarefas, incorporação segura ao conhecimento | 🟢 **Implementada e testada** (`AGENTES.md`); aguarda validação manual |
+| 12.2 | Cotações e análise: pedido de cotação com aprovação específica, acompanhamento de respostas, comparação de propostas | ⏳ Só com autorização |
+| 12.3 | Negociação e compras dentro de limites autorizados | ⏳ Só com autorização |
+| 12.4 | Integração comercial com a Nooo (cadastro de fornecedores, preços e disponibilidade no catálogo) | ⏳ Só com autorização |
+| depois | Marketing da Netviu (para Nooo, Vincis e ela mesma) | ⏳ |
+
+### Preparação para a Etapa 12 (registrada antes da 12.1; itens marcados foram feitos na 12.1)
+- [x] Registro de tarefas/execuções no PostgreSQL (estado, auditoria, retomada) e aprovação humana gravada no banco (12.1).
+- [x] Ferramentas sob EgressGuard, SSRF e robots (ponte sem estado; isolamento lógico por empresa). Executor por empresa: só quando
+  houver ferramenta com credencial por empresa (12.2+), ver `AGENTES.md` §4.
+- Durante os agentes: pesquisa web de fornecedores e comparação/recomendação (12.1 ✅); cotações por e-mail (12.2); busca semântica
   (embeddings) se a recuperação lexical se mostrar insuficiente com dados reais.
 - Antes da primeira API paga: o painel e os controles acima.
 
@@ -194,10 +217,10 @@ n8n, novos modelos de linguagem, serviços pagos (ElevenLabs, Zernio, API da Ant
 publicação ou exposição à internet, integração definitiva dos motores e agentes comerciais.
 (A migração do protótipo para Next.js foi autorizada e feita na Etapa 09.)
 
-## Prioridades comerciais (registradas na Etapa 10; ainda NÃO iniciadas)
+## Prioridades comerciais (registradas na Etapa 10; item 1 iniciado na Etapa 12.1)
 
 **1ª prioridade — Nooo (compras e catálogo):**
-1. Pesquisa real de fornecedores e identificação de contatos.
+1. Pesquisa real de fornecedores e identificação de contatos — **feita na 12.1** (páginas públicas, com fontes; `AGENTES.md`).
 2. Cadastro automático de fornecedores e contatos.
 3. Solicitação de cotações, acompanhamento e comparação de propostas.
 4. Negociação dentro de limites autorizados.

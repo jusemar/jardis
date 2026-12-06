@@ -299,7 +299,7 @@ só de compras. Os modos abaixo são **responsabilidades dentro do mesmo fluxo**
 - Segurança limita **ações**, não conversas legítimas. O modelo nunca diz que pesquisou, consultou ou executou algo.
 - Distinção de fontes: fato informado pelo proprietário (memória) × inferência × conhecimento geral do modelo.
 
-## 16. Arquitetura multiagentes e provedores (requisitos de 2026-12-06; não implementada)
+## 16. Arquitetura multiagentes e provedores (requisitos de 2026-12-06; base implementada na Etapa 12.1)
 
 - **Orquestrador central (Jardis)** → tarefas com dependências → **agentes** (identidade, especialidade, instruções, ferramentas,
   conhecimento autorizado, permissões, modelo configurável, limites operacionais e financeiros, critérios de conclusão).
@@ -308,6 +308,13 @@ só de compras. Os modos abaixo são **responsabilidades dentro do mesmo fluxo**
   auditoria (`registros_auditoria`, `alteracoes_conhecimento`), executor OpenJarvis (agentes e ferramentas nativos, ADR-001).
 - **Falta antes dos primeiros agentes:** tabela de tarefas/execuções (estado, tentativas, retomada, cancelamento), aprovação humana
   gravada, executor por empresa com ferramentas sob EgressGuard e fila de uso da GPU (um modelo local por vez).
+  **Feito na Etapa 12.1** (detalhes em `AGENTES.md`): `tarefas`, `tarefa_eventos`, `aprovacoes` e `agentes` com RLS
+  (`drizzle/0007`); executor no processo do servidor (fila no PostgreSQL, uma tarefa por vez, sinal de vida, recuperação,
+  cancelamento, limites); coordenação do modelo local com prioridade da conversa (`fila-modelo.ts`); orquestrador determinístico
+  a partir do contrato dos agentes; ferramentas do OpenJarvis por uma ponte sem estado (isolamento **lógico** por empresa — o
+  executor OpenJarvis por empresa fica para quando houver ferramentas com credenciais, 12.2+).
+- **Agentes reais (12.1):** Pesquisa de Fornecedores (web pública, só leitura, modelo local só classifica) e Análise Comercial
+  (determinística), em colaboração coordenada pelo Jardis. Nenhuma ação externa habilitada.
 - **Provedores:** Ollama (padrão), OpenAI, Gemini, Claude e outros aprovados pelo mesmo contrato; seleção por interface, por
   conversa ("use a OpenAI…") e por agente/tarefa, sempre submetida à política de autorização, limites e envio mínimo
   (`SEGURANCA.md` §3.9). Painel de consumo e custos: `ROADMAP.md`.

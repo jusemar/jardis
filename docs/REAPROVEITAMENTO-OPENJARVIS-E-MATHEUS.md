@@ -65,3 +65,15 @@ Legenda: ✅ já aproveitado · ♻️ reutilizável direto · 🔧 exige adapta
    agentes de fornecedores (1ª prioridade).
 3. **Aprovações** (OpenJarvis) + **trava de confirmação** (Matheus) como referência para compras com autorização.
 4. **Aviso falado** durante tarefas longas (Matheus).
+
+## 4. Reaproveitado na Etapa 12.1 (2026-12-06)
+
+- **OpenJarvis (Apache-2.0, sem modificação):** `WebSearchTool` (motor DuckDuckGo via `ddgs`), `_fetch_url` com `check_ssrf`,
+  `EgressGuard` e `InjectionScanner`, chamados por uma ponte sem estado (`scripts/ferramentas/openjarvis_ferramentas.py`) com o
+  Python do próprio OpenJarvis. Motivo da ponte: não há endpoint REST para executar uma ferramenta isolada, e o agente/servidor do
+  OpenJarvis traria memória, traces e ferramentas padrão que o Jardis mantém desligados (regra 25).
+- **Não usados agora:** `http_request` (a leitura de página já tem SSRF), `pdf_tool` (PDF fora da 12.1), aprovações do OpenJarvis (o
+  Jardis precisa da aprovação no PostgreSQL com RLS e assinatura da ação exata; o conceito foi a referência).
+- **Jarvis do Matheus (MIT):** a trava de confirmação serviu de referência de UX para a aprovação específica; o aviso falado em
+  tarefas longas fica para a integração com a voz (a conversa já recebe o aviso de conclusão por texto).
+

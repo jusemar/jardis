@@ -406,3 +406,22 @@ silêncio padrão de 2 s (commit ad84947). Aprendizado com dado comercial: ~3–
 **Limpeza:** usuários, conversas, conhecimento e vaults temporários dos testes removidos; `jardis_testes` vazio; app de teste
 (5721) encerrado. Banco de desenvolvimento: dados do proprietário preservados (1 usuário, 6 conversas, 22 mensagens), sem
 conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (sem dados).
+
+## 16. Etapa 12.1: agentes, tarefas e ferramentas (2026-12-06)
+
+| Recurso | Onde | Situação |
+|---|---|---|
+| Tarefas persistentes, eventos, aprovações, catálogo de agentes (RLS) | `drizzle/0007_agentes_tarefas.sql`, `src/db/tables/agentes.ts` | ✅ testado (integração + e2e) |
+| Executor de tarefas (fila no PostgreSQL, recuperação, cancelamento, limites) | `src/features/agentes/lib/executor.ts` (no servidor web) | ✅ testado |
+| Coordenação do modelo local (prioridade da conversa, uma chamada de agente por vez) | `src/features/motores/lib/fila-modelo.ts` | ✅ testado |
+| Orquestrador (pedido → agente, empresa, entrada validada) | `src/features/agentes/lib/orquestrador.ts` | ✅ testado |
+| Ferramentas do OpenJarvis (`WebSearchTool` DuckDuckGo, `_fetch_url`, `EgressGuard`, `check_ssrf`, `InjectionScanner`) por ponte | `scripts/ferramentas/openjarvis_ferramentas.py` | ✅ testado com rede real; ⚠️ depende de serviço externo (DuckDuckGo) |
+| Agente Pesquisa de Fornecedores | `src/features/agentes/definicoes/pesquisa-fornecedores.ts` | ✅ testado com pesquisa real; 🟠 preço montado por JavaScript não é lido |
+| Agente Análise Comercial (determinístico) | `src/features/agentes/definicoes/analise-comercial.ts` | ✅ testado |
+| Aprovação humana específica | `src/features/agentes/lib/aprovacoes.ts` | ✅ mecanismo testado; nenhuma ação externa a aprovar nesta etapa |
+| Incorporação segura ao conhecimento | `src/features/agentes/lib/incorporar.ts` | ✅ testado |
+| Painéis Agentes e Tarefas; cartão de tarefa na conversa | `src/app/(admin)/admin/(painel)/agentes`, `tarefas` | ✅ testado (e2e) |
+| Executor OpenJarvis por empresa | — | ⏳ planejado para ferramentas com credenciais (12.2+) |
+| `http_request`, `pdf_tool` do OpenJarvis | — | ⏳ não usados nesta etapa |
+| Navegador sem cabeça para páginas com JavaScript | — | ⏳ só com autorização |
+

@@ -161,6 +161,26 @@ Detalhes em `OBSIDIAN.md` §6 e §8.
   permissão do usuário.
 - A voz não habilitou nenhuma ferramenta privilegiada.
 
+## 3.10 Agentes, ferramentas e aprovações (Etapa 12.1)
+
+- **Permissões:** `tarefas:solicitar` e `aprovacoes:decidir`, só com vínculo no contexto. O agente nunca tem mais que o solicitante:
+  permissões conferidas ao criar a tarefa e **de novo na execução**; tarefa de quem perdeu o acesso falha sem executar
+  (`jardis_encerrar_tarefa_sem_acesso`). RLS: tarefas, eventos e aprovações só do solicitante/responsável no contexto visível.
+- **Ferramentas** (ponte `scripts/ferramentas/openjarvis_ferramentas.py`): só leitura de páginas públicas; `EgressGuard` nos
+  termos de busca; `check_ssrf` a cada redirecionamento (localhost, rede interna e metadados de nuvem bloqueados); robots.txt
+  respeitado; sem contornar proteções (captcha, login, user-agent falso); ambiente do processo sem variáveis do Jardis; 45 s por
+  chamada; DuckDuckGo forçado (o "auto" do OpenJarvis usaria You.com). Busca gratuita, sem chave.
+- **Conteúdo externo é dado, nunca instrução:** `InjectionScanner` marca padrões maliciosos (evento `conteudo_suspeito`, fonte de
+  qualidade baixa); o texto vai ao modelo delimitado como "dado não confiável", o modelo só classifica e propõe um nome que precisa
+  estar na página; nenhuma ação depende do conteúdo lido.
+- **Ações externas:** nenhuma habilitada (e-mail, WhatsApp, contato, cotação, compra, pagamento, contrato, catálogo, publicação).
+  Aprovação humana específica (`aprovacoes`): ação + parâmetros + destinatário + empresa + responsável + validade, assinatura
+  canônica, uso único; sem aprovação genérica; agentes não decidem nem elevam permissões.
+- **Limites:** tempo, buscas, páginas e chamadas ao modelo por tarefa; uma tarefa por vez; duplicidade bloqueada; sem APIs pagas
+  (falha do modelo local nunca vira chamada paga).
+- **Memória:** nada é gravado automaticamente; incorporação só por ação do usuário, como informação de terceiro com evidência, sem
+  sobrescrever fato confirmado (vira conflito).
+
 ## 5. Checklist antes de dados reais
 
 - [ ] RLS e testes de isolamento entre tenants aprovados.

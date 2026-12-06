@@ -693,3 +693,17 @@ Nada é apagado. As respostas do modelo nunca viram conhecimento: o alvo vem dos
 4. Reprodução com dados fictícios em `jardis_testes` e correção **geral**.
 5. Teste de regressão: unidade (regra pura), integração (banco de testes) ou e2e (fluxo completo com o modelo).
 6. Registro na documentação (como nesta seção).
+
+## 25. Resultados de agentes e memória (Etapa 12.1, 2026-12-06)
+
+- **Categorias:** resultado bruto (fica na tarefa, com origem, data e condição de cada informação) · informação externa verificada
+  (`verificado_na_pagina`, com URL e trecho) · conhecimento consolidado (fato incorporado com confirmação `terceiro`) · informação
+  confirmada pelo proprietário (`fornecido_proprietario`).
+- **Nada é gravado automaticamente** pelo agente. "Guardar no conhecimento" é ação do usuário na página da tarefa; só dados
+  verificados na página entram, pelo contrato `proporComoAgente` (origem `agente`, evidência = URL + data + trecho + id da tarefa).
+- Fonte mais fraca nunca sobrescreve a do proprietário: vira conflito (teste de integração com e-mail divergente). Sem memória por
+  agente nem cópia paralela: PostgreSQL → Obsidian, com histórico e auditoria existentes.
+- Pedido de trabalho ("pesquise fornecedores de…") não é conhecimento: vira tarefa, sem passar pelo aprendizado.
+- Correção residual da Etapa 11: "sem registro" determinístico também para fatos de empresa citada; a interpretação do ecossistema
+  só prevalece em pergunta de responsabilidade (`perguntaDeResponsabilidade`). Ver `AGENTES.md` §13.
+

@@ -323,6 +323,16 @@ const PRONOME_DO_PROPRIETARIO = /\b(eu|meu|minha|meus|minhas|mim|comigo)\b/;
 const CONSELHO_OU_MODAL =
   /\b(posso|podia|poderia|devo|deveria|consigo|conseguiria|preciso|precisaria|(para|pra) (mim|\w+(ar|er|ir))|recomenda\w*|sugere|sugest\w*|acha|melhor|ideia|dica\w*)\b/;
 
+/**
+ * A mensagem pede ANÁLISE além dos dados (comparar, escolher, recomendar, explicar, avaliar)? Sem isso,
+ * uma listagem é só listagem e a resposta inteira são os registros (pelo código).
+ */
+const PEDE_ANALISE =
+  /\b(compar\w*|melhor\w*|pior\w*|mais barat\w*|mais car\w*|menor\w*|maior\w*|recomend\w*|sugir\w*|sugest\w*|sugere|analis\w*|avali\w*|por que|porque|explique|explica|resum\w*|vale a pena|devo|deveria|vantage\w*|desvantage\w*|diferen\w*|escolh\w*|prioriz\w*|ranking|risco\w*|confiave\w*|o que acha|qual deles|qual delas|(?:o|a|os|as) (?:mais|menos) \w+)\b/;
+export function pedeAnalise(texto: string): boolean {
+  return PEDE_ANALISE.test(normalizar(texto));
+}
+
 /** Pedido de conselho, opinião, possibilidade ou finalidade ("o que acha?", "como posso…?"). */
 export function pedeConselhoOuOpiniao(frase: string): boolean {
   return CONSELHO_OU_MODAL.test(normalizar(frase));

@@ -65,13 +65,18 @@ const ALEGACAO_NA_FRASE =
  */
 export function filtroDeAlegacoesPorFrase(
   emitir: (delta: string) => void,
-  descartarTambem?: RegExp,
+  descartarTambem?: RegExp | RegExp[],
 ) {
+  const extras = descartarTambem
+    ? Array.isArray(descartarTambem)
+      ? descartarTambem
+      : [descartarTambem]
+    : [];
   let buffer = "";
   let emitiu = false;
   const soltar = (frase: string) => {
     if (ALEGACAO_NA_FRASE.test(frase)) return;
-    if (descartarTambem?.test(frase)) return;
+    if (extras.some((re) => re.test(frase))) return;
     const t = emitiu ? frase : frase.replace(/^\s+/, "");
     if (t) {
       emitir(t);
@@ -212,4 +217,67 @@ export function selecionarHistorico(
     ),
     atual,
   ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Coerência com os REGISTROS recuperados (2026-12-06, relatório do Codex): depois de o Jardis listar um
+// fornecedor, o 2B complementou "Não há registros de fornecedores registrados no sistema" (causa
+// comprovada: o bloco "(sem dados comerciais registrados)" era lido como ausência de registros). Uma
+// frase do modelo que NEGA DE FORMA GLOBAL a existência de registros de um tipo que o Jardis recuperou
+// neste turno é descartada. Ausência ESPECÍFICA ("não há registro do prazo de entrega") continua: é a
+// lacuna legítima que o modelo deve apontar. Vale para todos os tipos de entidade (não só fornecedores).
+// ---------------------------------------------------------------------------------------------
+
+/** Palavras com que o modelo se refere a cada tipo de entidade (com plural e acentos opcionais). */
+const PALAVRAS_DO_TIPO_NA_RESPOSTA: Partial<Record<string, string>> = {
+  fornecedor: "fornecedor(?:es)?|distribuidor(?:a|as|es)?",
+  produto: "produtos?|itens|item|kits?|pe[çc]as?",
+  contato: "contatos?|e-?mails?|telefones?",
+  cotacao: "cota[çc](?:ão|ao|ões|oes)|or[çc]amentos?",
+  negociacao: "negocia[çc](?:ão|ao|ões|oes)",
+  compra: "compras?|pedidos?",
+  catalogo: "cat[áa]logos?",
+  procedimento: "procedimentos?|regras?",
+  pessoa: "pessoas?",
+  cliente: "clientes?",
+  servico: "servi[çc]os?",
+};
+const GENERICOS =
+  "registros?|informa[çc](?:ão|ao|ões|oes)|dados|conhecimentos?";
+
+/**
+ * Expressão das frases que negam globalmente os registros dos tipos presentes, ou null sem registros.
+ * "Não há registros de fornecedores", "nenhum fornecedor registrado", "não existem dados…" → descartadas;
+ * "não há registro do prazo", "não há informação sobre o preço" → mantidas (alvo específico).
+ */
+export function negacaoDosRegistros(tiposPresentes: string[]): RegExp | null {
+  if (!tiposPresentes.length) return null;
+  const tipos = [
+    ...new Set(
+      tiposPresentes
+        .map((t) => PALAVRAS_DO_TIPO_NA_RESPOSTA[t])
+        .filter((x): x is string => !!x),
+    ),
+  ].join("|");
+  const alvo = tipos ? `${GENERICOS}|${tipos}` : GENERICOS;
+  // "de/do/da/sobre" + palavra que NÃO é um dos tipos presentes = ausência específica (mantida).
+  const especifico = `\\s+(?:d[eoa]s?|sobre|para)\\s+(?:[oa]s?\\s+|este|esta|esse|essa)?(?!(?:${alvo})\\b)\\p{L}`;
+  return new RegExp(
+    `(?:\\bn[ãa]o\\s+(?:h[áa]|existem?|encontrei|encontramos|constam?|tenho|temos|possu\\p{L}*|foi\\s+\\p{L}+|foram\\s+\\p{L}+)|\\bnenhum[a]?|\\binexist\\p{L}*)\\s+(?:\\p{L}+\\s+){0,3}?(?:${alvo})\\b(?!${especifico})`,
+    "iu",
+  );
+}
+
+/**
+ * Filtro da saída do modelo num turno (texto e voz), o MESMO para a Home e o Admin: por frase quando há
+ * pedido de ação/registro ou frases a descartar (responsável dito pelo código, negação dos registros
+ * recuperados); senão, só a primeira frase é verificada (sem atrasar o 1º segmento da voz).
+ */
+export function filtroDoTurno(
+  emitir: (delta: string) => void,
+  p: { filtrarPorFrase: boolean; descartar?: RegExp[] },
+) {
+  return p.filtrarPorFrase || p.descartar?.length
+    ? filtroDeAlegacoesPorFrase(emitir, p.descartar ?? [])
+    : filtroDeAlegacoes(emitir);
 }

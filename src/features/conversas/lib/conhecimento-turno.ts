@@ -32,6 +32,7 @@ import {
   intencaoDaFrase,
   INTENCOES_QUE_APRENDEM,
   interpretarSolicitacao,
+  pedeAnalise,
   pedeConselhoOuOpiniao,
   perguntaDeResponsabilidade,
   perguntaSobreFatoDaEmpresa,
@@ -46,6 +47,7 @@ import { normalizar } from "@/features/conhecimento/lib/texto";
 import type { ResultadoAprendizado } from "@/features/conhecimento/types/conhecimento";
 import { extratorOllama } from "@/features/motores/lib/extrator-ollama";
 import {
+  descreverContextoAtivo,
   descreverEcossistema,
   montarBlocosDinamicos,
   montarPromptSistema,
@@ -53,7 +55,9 @@ import {
 import type { MensagemMotor } from "@/features/motores/types/motor";
 
 import {
+  FRASE_SOBRE_RESPONSAVEL,
   frasesDeResponsabilidade,
+  negacaoDosRegistros,
   selecionarHistorico,
 } from "./higiene-resposta";
 import type { Turno } from "./turno";
@@ -70,6 +74,11 @@ export type PreparoConhecimento = {
   filtrarPorFrase: boolean;
   /** Frase determinística acrescentada DEPOIS da resposta do modelo (ex.: quem é responsável). */
   complemento: string | null;
+  /**
+   * Frases do modelo a descartar (filtro por frase): quem é responsável, quando o código vai dizer, e a
+   * negação global dos registros que o Jardis recuperou neste turno (o modelo não contradiz os registros).
+   */
+  descartar: RegExp[];
 };
 
 /** "isso ficará com a Nooo (compras) e a Netviu (marketing, para a Nooo)." */
@@ -156,6 +165,7 @@ export async function prepararConhecimento(
       aprendeu: false,
       filtrarPorFrase: false,
       complemento: null,
+      descartar: [],
     };
   }
 
@@ -182,6 +192,7 @@ export async function prepararConhecimento(
       aprendeu: false,
       filtrarPorFrase: false,
       complemento: null,
+      descartar: [],
     };
 
   let aprendizado: ResultadoAprendizado | null = null;
@@ -318,7 +329,8 @@ export async function prepararConhecimento(
     !respostaDeterministica &&
     !historicoComercial &&
     !turno.modoVoz &&
-    pergunta &&
+    // Consulta, ou planejamento que também pede a lista ("quais tenho e qual priorizar?").
+    (pergunta || analise.principal === "planejamento") &&
     // Listagem pedida ("quais…", "mostre…") ou consulta por TIPO ("meus fornecedores"): o código mostra.
     (ehListagem(texto) ||
       // Todos os registros vieram da consulta por TIPO ("meus fornecedores"); com entidade citada
@@ -330,6 +342,12 @@ export async function prepararConhecimento(
     recuperacao?.texto
       ? `Pelos registros do Jardis:\n${recuperacao.texto}`
       : null;
+  // Só listagem, sem pedido de análise e sem outro assunto na mensagem.
+  const listagemPura =
+    !!registrosMostrados &&
+    analise.frases.length > 0 &&
+    analise.frases.every((f) => f.intencao === "consulta") &&
+    !pedeAnalise(texto);
 
   // Pergunta sobre QUEM é responsável por uma área ("qual empresa criaria a campanha?"): a resposta é
   // um fato do ecossistema, dita pelo CÓDIGO ao final; o modelo responde só ao restante.
@@ -407,7 +425,7 @@ export async function prepararConhecimento(
     ecossistema:
       acesso.modo === "geral"
         ? descreverEcossistema(acesso.contextos)
-        : undefined,
+        : descreverContextoAtivo(acesso.contexto),
     intencao:
       analise.principal === "consulta" && !precisaDeDados && !recuperacao?.texto
         ? undefined
@@ -495,6 +513,11 @@ export async function prepararConhecimento(
       rejeitados: aprendizado?.rejeitados.length ?? 0,
       intencao: analise.principal,
       semRegistroDoProprietario: !!semRegistroDoProprietario,
+      listagem: registrosMostrados
+        ? listagemPura
+          ? "pura"
+          : "com_analise"
+        : undefined,
       // O que ESTA resposta registrou: alvo de correções na próxima mensagem ("essa informação…").
       registro: {
         entidadeIds: [
@@ -526,10 +549,24 @@ export async function prepararConhecimento(
     semRegistroDoProprietario ??
     (historicoBasta
       ? [nota, historicoComercial].filter(Boolean).join("\n\n")
+      : null) ??
+    // Listagem PURA ("mostre/quais são os meus clientes?"): a resposta são os registros, pelo código. O
+    // complemento do modelo só repetia a lista ou a contradizia ("não há registros…", causa comprovada).
+    (listagemPura
+      ? [nota, registrosMostrados].filter(Boolean).join("\n\n")
       : null);
+  const negacao = negacaoDosRegistros([
+    ...new Set(recuperacao?.entidades.map((e) => e.tipo) ?? []),
+  ]);
   return {
     filtrarPorFrase: !!avisoExecucao || querRegistrar,
     complemento: respostaFinal ? null : complemento,
+    descartar: respostaFinal
+      ? []
+      : [
+          ...(complemento ? [FRASE_SOBRE_RESPONSAVEL] : []),
+          ...(negacao ? [negacao] : []),
+        ],
     mensagens: [{ papel: "sistema", conteudo: sistema }, ...historico],
     respostaDeterministica: respostaFinal,
     nota: respostaFinal

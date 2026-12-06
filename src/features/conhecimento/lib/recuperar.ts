@@ -96,7 +96,12 @@ const GENERICAS_CONSULTA = new Set(
   ).split(" "),
 );
 
-type Candidato = { id: string; motivo: string; pontuacao?: number };
+type Candidato = {
+  id: string;
+  motivo: string;
+  pontuacao?: number;
+  termos?: string[];
+};
 
 async function mencoesExatas(
   tx: TransacaoJardis,
@@ -190,6 +195,7 @@ async function bm25(
       id: l.id,
       motivo: "BM25",
       pontuacao: Number(l.pontuacao),
+      termos: l.termos,
     }));
 }
 
@@ -267,12 +273,12 @@ export function contextosAlvo(texto: string, contextos: ContextoRecuperacao[]) {
   return citados.length ? citados : contextos;
 }
 
-/** Há um qualificador após a palavra do tipo ("fornecedor de embalagens"), que não seja uma empresa? */
-export function qualificadorSemRegistro(
+/** Qualificadores após a palavra do tipo ("fornecedor DE EMBALAGENS"), exceto nomes de empresa. */
+export function qualificadoresDoTipo(
   texto: string,
   palavras: string[],
   contextos: ContextoRecuperacao[],
-): boolean {
+): string[] {
   const n = normalizar(texto);
   const empresas = new Set(
     contextos.flatMap((c) => [normalizar(c.slug), ...tokenizar(c.nome)]),
@@ -281,8 +287,16 @@ export function qualificadorSemRegistro(
     `\\b(?:${palavras.join("|")})(?:e?s)?\\s+(?:de|do|da|dos|das|para)\\s+(\\w{3,})`,
     "g",
   );
-  for (const m of n.matchAll(re)) if (!empresas.has(m[1]!)) return true;
-  return false;
+  return [...n.matchAll(re)].map((m) => m[1]!).filter((q) => !empresas.has(q));
+}
+
+/** Há um qualificador após a palavra do tipo ("fornecedor de embalagens"), que não seja uma empresa? */
+export function qualificadorSemRegistro(
+  texto: string,
+  palavras: string[],
+  contextos: ContextoRecuperacao[],
+): boolean {
+  return qualificadoresDoTipo(texto, palavras, contextos).length > 0;
 }
 
 export async function recuperarConhecimento(
@@ -332,6 +346,21 @@ export async function recuperarConhecimento(
         : (noBm25.get(b) ?? 0) - (noBm25.get(a) ?? 0);
     });
 
+  // Qualificador do tipo ("fornecedor DE EMBALAGENS", "cliente DE CONSULTORIA"): sem menção exata, só
+  // vale o candidato que casa com o próprio qualificador. Casar só "prazo"/"entrega" puxava um
+  // fornecedor de outro produto e o 2B o apresentava como "o fornecedor de embalagens" (2026-12-06).
+  const qualificadores = exatas.length
+    ? []
+    : (Object.values(PALAVRAS_DO_TIPO) as string[][]).flatMap((palavras) =>
+        qualificadoresDoTipo(texto, palavras, opcoes.contextos).flatMap((q) =>
+          termosDeBusca(q),
+        ),
+      );
+  const termosPorId = new Map(lexicos.map((c) => [c.id, c.termos ?? []]));
+  const casaQualificador = (id: string) =>
+    !qualificadores.length ||
+    (termosPorId.get(id) ?? []).some((t) => qualificadores.includes(t));
+
   const selecionados = new Map<string, string>();
   for (const e of exatas) selecionados.set(e.id, e.motivo);
   if (exatas.length) {
@@ -357,7 +386,7 @@ export async function recuperarConhecimento(
         selecionados.set(id, "relacionada à entidade citada");
   } else {
     for (const id of aprovados)
-      if (!selecionados.has(id))
+      if (!selecionados.has(id) && casaQualificador(id))
         selecionados.set(id, noBm25.has(id) ? "BM25" : "tsvector + semântica");
   }
 
@@ -374,8 +403,8 @@ export async function recuperarConhecimento(
     // listar todos os fornecedores contaminaria a resposta (o 2B atribuía o prazo de um fornecedor a
     // outro). Fica a ausência de registro. Nome de empresa não é qualificador ("fornecedores da Nooo").
     if (
-      !lexicos.length &&
       !exatas.length &&
+      !aprovados.some(casaQualificador) &&
       qualificadorSemRegistro(texto, palavras, opcoes.contextos)
     )
       continue;

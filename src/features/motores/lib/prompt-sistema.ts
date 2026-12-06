@@ -27,6 +27,14 @@ export function descreverEcossistema(contextos: ContextoPrompt[]) {
   );
 }
 
+/** Contexto ativo (modo contexto), incluído no bloco dinâmico só em mensagem empresarial. */
+export function descreverContextoAtivo(c: ContextoPrompt) {
+  return (
+    `Contexto ativo desta conversa: ${c.tipo === "pessoal" ? "ambiente pessoal" : `empresa ${c.nome}${ECOSSISTEMA[c.slug] ? ` — ${ECOSSISTEMA[c.slug]!.descricao}` : ""}`}` +
+    (c.ficticio ? " (ambiente de demonstração com dados fictícios)." : ".")
+  );
+}
+
 export function montarPromptSistema(escopo: EscopoPrompt, modoVoz: boolean) {
   // Personalidade ÚNICA do Jardis (Home e Admin usam este mesmo prompt; as diferenças entre interfaces vêm
   // só de permissões, contexto e histórico). Curta de propósito: o modelo local é pequeno. Comparação
@@ -47,13 +55,10 @@ export function montarPromptSistema(escopo: EscopoPrompt, modoVoz: boolean) {
     linhas.push(
       "Conversa Geral do proprietário: você atende as empresas autorizadas e o contexto pessoal na MESMA conversa, sem que ele precise trocar de empresa. Identifique a empresa de cada assunto pelo que foi dito; se não der para saber com segurança, pergunte em vez de presumir.",
     );
-  } else {
-    const c = escopo.contexto;
-    linhas.push(
-      `Contexto ativo: ${c.tipo === "pessoal" ? "ambiente pessoal" : `empresa ${c.nome}`}` +
-        (c.ficticio ? " (ambiente de demonstração com dados fictícios)." : "."),
-    );
   }
+  // Modo contexto: a empresa ativa NÃO fica no prompt fixo (2026-12-06: o 2B a citava em saudações,
+  // "Como posso ajudar na Loja X?"). Ela entra no bloco dinâmico só em mensagem empresarial
+  // (`descreverContextoAtivo`); os dados continuam restritos ao contexto pelo código e pelo RLS.
   linhas.push(
     // Propósito geral (Etapa 11, teste 17): a falta de ferramentas limita AÇÕES, não a conversa.
     "Você também é um assistente de propósito geral: converse, explique, ensine e ajude a planejar sobre qualquer assunto, usando o seu conhecimento; não diga que um assunto está fora do seu escopo.",

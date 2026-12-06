@@ -54,6 +54,7 @@ async function verificar() {
         DATABASE_URL: conexao,
         BETTER_AUTH_URL: base,
         BETTER_AUTH_SECRET: randomUUID() + randomUUID(),
+        JARDIS_AGENTES: "desligado",
         JARDIS_OBSIDIAN: "desligado",
         NEXT_TELEMETRY_DISABLED: "1",
         HF_HUB_OFFLINE: "1",
@@ -137,9 +138,9 @@ async function verificar() {
     await pagina
       .getByRole("heading", { name: "Olá, eu sou o Jardis." })
       .waitFor();
-    const esfera = pagina.locator("canvas");
+    const esfera = pagina.locator("canvas.esfera");
     await pagina.waitForFunction(
-      () => (document.querySelector("canvas")?.width ?? 0) > 300,
+      () => (document.querySelector("canvas.esfera")?.width ?? 0) > 300,
     );
     const a = await esfera.evaluate((el: HTMLCanvasElement) => el.toDataURL());
     await esperar(140);
@@ -200,6 +201,17 @@ async function verificar() {
       name: "Mensagem para o Jardis",
     });
     await campo.waitFor();
+    if (process.env.JARDIS_CAPTURAS) {
+      await pagina.setViewportSize({ width: 1254, height: 1254 });
+      await pagina.screenshot({
+        path: resolve(process.env.JARDIS_CAPTURAS, "home-refino-desktop.png"),
+      });
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      await pagina.screenshot({
+        path: resolve(process.env.JARDIS_CAPTURAS, "home-refino-celular.png"),
+      });
+      await pagina.setViewportSize({ width: 1366, height: 840 });
+    }
     assert.equal(pagina.url(), base + "/");
     assert.deepEqual(await pagina.locator("select option").allTextContents(), [
       "home fictício",
@@ -243,7 +255,7 @@ async function verificar() {
     await pagina.reload();
     assert.equal(
       await pagina
-        .locator("canvas")
+        .locator("canvas.esfera")
         .evaluate((el: HTMLCanvasElement) => el.getContext("2d")),
       null,
     );
@@ -301,10 +313,31 @@ async function verificar() {
         ),
       ),
     );
+    await pagina.waitForFunction(
+      () =>
+        (window as typeof window & { capturas: MediaStream[] }).capturas
+          .length >= 2,
+      null,
+      { timeout: 150000 },
+    );
+    await pagina
+      .locator('[data-estado="respondendo"]')
+      .waitFor({ timeout: 150000 });
     await pagina
       .getByRole("button", { name: "Interromper resposta ou gravação" })
       .click();
-    await pagina.locator('[data-estado="interrompido"]').waitFor();
+    await pagina.locator('[data-estado="escutando"]').waitFor();
+    await pagina
+      .getByRole("button", { name: "Encerrar voz", exact: true })
+      .click();
+    await pagina.getByRole("button", { name: "Falar com o Jardis" }).waitFor();
+    assert.ok(
+      await pagina.evaluate(() =>
+        (window as typeof window & { capturas: MediaStream[] }).capturas.every(
+          (s) => s.getTracks().every((t) => t.readyState === "ended"),
+        ),
+      ),
+    );
     assert.ok(
       (
         await admin.db

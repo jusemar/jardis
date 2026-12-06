@@ -261,3 +261,53 @@ O aprendizado deixou de ser só de fornecimento sem criar sistemas paralelos. As
 relações, auditoria, busca e projeção) recebem os tipos `cliente` e `servico` e o conhecimento geral. Há também orientações e
 preferências (memória do Jardis) e correções em linguagem natural. O modelo propõe nomes e valores; papéis, empresa, natureza e
 alvo das correções são decididos por código. Detalhes: `MEMORIA-E-APRENDIZADO.md` §22.
+
+## 14. Desenvolvimento paralelo: equipes Codex e Claude Code (2026-12-06)
+
+Um único projeto (`/home/junior/jardis`, Next.js obrigatório), duas equipes trabalhando ao mesmo tempo:
+
+| Equipe | Responsável por | Arquivos típicos |
+|---|---|---|
+| **Codex** | Home pública: interface, experiência visual, animações, representação visual da IA, navegação pública, componentes da Home, consumo dos serviços por contratos definidos | `src/app/(publico)/`, `src/app/(demonstracao)/`, `src/features/home/`, `public/`, `docs/HOME-PUBLICA.md`, `testes/*/home.*` |
+| **Claude Code** | Área administrativa, conversas, IA, modelos e provedores, memória e conhecimento, PostgreSQL e Obsidian, APIs internas, agentes e orquestração, ferramentas e integrações, segurança e permissões, monitoramento e custos, automação empresarial | `src/app/admin/`, `src/app/api/`, `src/features/{conversas,conhecimento,motores,…}`, `src/db/`, `scripts/` |
+
+- **Contratos compartilhados** (ex.: `src/features/home/contratos.ts` consumindo APIs do painel) mudam só com avaliação do
+  impacto nas duas equipes; o mesmo vale para dependências, configurações globais, autenticação e infraestrutura.
+- Cada equipe confere o `git status` antes de começar, não altera, reverte ou sobrescreve o trabalho da outra, não usa limpeza
+  ou restauração global do repositório e só inclui nos seus commits os próprios arquivos.
+- O build de produção e o servidor em :5720 são compartilhados: reconstruir ou reiniciar inclui o trabalho em andamento da
+  outra equipe; se o build falhar por arquivos da outra equipe, avisar o proprietário em vez de "consertar".
+- Conflito real de responsabilidade: preservar o trabalho existente e informar o proprietário.
+
+## 15. Inteligência de propósito geral e modos de execução (2026-12-06)
+
+O Jardis é uma plataforma de IA de **propósito geral** (empresas, segmentos, profissões e assuntos pessoais), não um sistema
+só de compras. Os modos abaixo são **responsabilidades dentro do mesmo fluxo** (`conhecimento-turno.ts`), não aplicações separadas:
+
+| Modo | Quem decide | Comportamento |
+|---|---|---|
+| **Conversação natural** | intenção `conversa`/`planejamento` | Capacidade geral do modelo (ensinar, explicar, planejar, discutir ideias). Sem regras de negócio no contexto; a falta de ferramentas não impede conversar |
+| **Consulta de conhecimento** | intenção `consulta` + recuperação | Fatos do proprietário e das empresas só do conhecimento recuperado; sem registro → "não encontrei registro" (ausência ≠ inexistência) |
+| **Aprendizado** | intenções `registro`/`atualizacao`/`correcao` (código) | Código valida, grava com histórico e confirma só depois de persistir |
+| **Execução de tarefas** | intenções `execucao`/`autorizacao` | Hoje: aviso do código de que nada foi feito. Futuro: ferramentas, permissões e autorização gravada |
+| **Orquestração de agentes** | futuro (§16) | Planejar, delegar, acompanhar e consolidar |
+
+- As **regras de negócio** (lista das empresas, valores contratados, prazo de entrega, ações não habilitadas) entram no contexto
+  só quando a mensagem é empresarial: empresa citada, conhecimento recuperado, domínio comercial, responsabilidade de área ou
+  pedido de ação.
+- Pergunta sobre fato do próprio proprietário sem nenhum registro: "não encontrei registro" dito pelo **código** (o 2B inventava).
+- Segurança limita **ações**, não conversas legítimas. O modelo nunca diz que pesquisou, consultou ou executou algo.
+- Distinção de fontes: fato informado pelo proprietário (memória) × inferência × conhecimento geral do modelo.
+
+## 16. Arquitetura multiagentes e provedores (requisitos de 2026-12-06; não implementada)
+
+- **Orquestrador central (Jardis)** → tarefas com dependências → **agentes** (identidade, especialidade, instruções, ferramentas,
+  conhecimento autorizado, permissões, modelo configurável, limites operacionais e financeiros, critérios de conclusão).
+- **Base que já existe e será reaproveitada:** contextos e RLS (`comEscopo`), `delegacoes` (Netviu → Nooo/Vincis), serviço de
+  conhecimento para agentes (`servico-conhecimento.ts`, nunca mais que o usuário), contrato de motores e política de IA,
+  auditoria (`registros_auditoria`, `alteracoes_conhecimento`), executor OpenJarvis (agentes e ferramentas nativos, ADR-001).
+- **Falta antes dos primeiros agentes:** tabela de tarefas/execuções (estado, tentativas, retomada, cancelamento), aprovação humana
+  gravada, executor por empresa com ferramentas sob EgressGuard e fila de uso da GPU (um modelo local por vez).
+- **Provedores:** Ollama (padrão), OpenAI, Gemini, Claude e outros aprovados pelo mesmo contrato; seleção por interface, por
+  conversa ("use a OpenAI…") e por agente/tarefa, sempre submetida à política de autorização, limites e envio mínimo
+  (`SEGURANCA.md` §3.9). Painel de consumo e custos: `ROADMAP.md`.

@@ -104,24 +104,44 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 
 ### Arquitetura híbrida de IA (aprovada em 2026-12-04; ver `adr/ADR-002-arquitetura-hibrida-de-ia.md`)
 - [x] Preparação: contrato comum, cliente único, política (modos local, OpenAI e automático), consumo, envio mínimo, testes com simuladores.
-- [ ] **Pré-requisito da OpenAI — painel de consumo e controles persistentes** (registrado em 2026-12-06; ver
+- [ ] **Provedores (requisito aprovado em 2026-12-06):** Ollama/modelos locais (padrão gratuito: Qwen 3.5 2B), OpenAI, Google
+  Gemini, Anthropic Claude e outros compatíveis que forem aprovados — todos pelo contrato único de `src/features/motores`.
+  - Seleção pela interface (por conversa e por agente/tipo de tarefa) e **pela conversa** ("use a OpenAI para esta pergunta",
+    "responda usando o Qwen", "compare a resposta do Qwen com a da OpenAI", "qual IA está sendo usada agora?"). Pedir um
+    provedor pago na conversa **não autoriza** o pagamento: vale a política (autorização, limites, classes de dados).
+  - A resposta "qual IA está sendo usada" vem do **código** (metadado `modelo` de cada resposta, já gravado), não do modelo.
+  - Memória, ferramentas, conhecimento e permissões continuam do Jardis: trocar de modelo não perde nada. Um provedor externo
+    recebe só o necessário para a tarefa (`envio-minimo.ts`), nunca a memória inteira.
+- [ ] **Pré-requisito de qualquer API paga — painel de modelos, consumo e custos e controles persistentes** (registrado em
+  2026-12-06, ampliado no mesmo dia; disponível também no localhost; não exige contratar API para existir; ver
   `REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md` §1 e `AVALIACAO-MODELOS-LOCAIS.md` §7):
   - tabela de consumo no PostgreSQL (esquema inspirado na telemetria do OpenJarvis): provedor, modelo, local × pago, tokens de
     entrada/saída/em cache, latência, TTFT, conversa, agente, empresa, usuário, tarefa;
   - quatro naturezas de valor **separadas**: custo **estimado** (tokens × preço autorizado), consumo **reportado** pelo provedor
     (`usage` da API), valor **faturado** (quando disponível) e processamento **local sem cobrança**;
   - limites diário e mensal em USD **persistentes**, com bloqueio de novas chamadas antes do envio (portão `autorizar()`);
-  - painel em Next.js: modelo e provedor ativos, custo por requisição/conversa/agente/empresa, consumo diário e mensal,
-    latência e histórico; estimativa ao vivo durante a geração, sempre rotulada como estimativa.
+  - painel em Next.js: provedor e modelo ativos (o efetivamente usado), provedores disponíveis, modelos locais × remotos,
+    ativar/desativar provedores, seleção manual por conversa e por agente, comparação de respostas, custo por
+    requisição/conversa/agente/empresa, consumo diário e mensal, histórico, latência e recursos locais (GPU por NVML, quando
+    disponível); estimativa ao vivo durante a geração, sempre rotulada como estimativa;
+  - credenciais configuradas com segurança (só no servidor/cofre; o painel mostra se existem, nunca o valor);
+  - valores em **USD**, com conversão estimada em BRL opcional **identificando a taxa e a data**;
+  - **tabela de preços versionada e atualizável** (com vigência e fonte); nenhuma tabela fixa no código como fonte permanente;
+  - controles robustos: **reserva de orçamento** antes da chamada (chamadas simultâneas não estouram o limite), tentativas
+    repetidas contadas, falhas e streaming interrompido registrados, **reconciliação** com o `usage` reportado; o limite reduz,
+    mas não elimina, diferenças em relação ao faturamento externo;
+  - **interruptor imediato** que desliga todos os provedores pagos;
+  - os controles de orçamento do OpenJarvis **não** são reaproveitados (em memória e sem bloqueio).
+  - O painel e os controles precisam estar **operacionais antes do primeiro teste real com uma API paga**.
 - [ ] Ativar a OpenAI (local), **só com autorização e depois do painel acima**: credencial própria do Jardis, modelo, limites diário/mensal, classes de dados
   permitidas, tabela de consumo no PostgreSQL e roteamento por tarefa (começando por planejamento e agentes comerciais).
 - [ ] Servidor remoto (etapa própria): PostgreSQL oficial central, OpenAI como provedor principal, Whisper/Kokoro em CPU
   conforme custo, sincronização do Obsidian por agente local, executor local opcional por conexão de saída.
 
 ### Avaliação do Qwen 3.5 4B quantizado — **realizada em 2026-12-06** (ver `AVALIACAO-MODELOS-LOCAIS.md`)
-- [x] `qwen3.5:4b-q4_K_M` baixado (autorizado) e comparado com o 2B; o 2B continua padrão até a decisão do proprietário.
-- [ ] Decisão do proprietário sobre adotar o 4B (troca só por configuração: `JARDIS_MODELO_MOTOR`/`JARDIS_MODELO_EXTRATOR` e o
-  modelo do executor).
+- [x] `qwen3.5:4b-q4_K_M` baixado (autorizado) e comparado com o 2B.
+- [x] **Decisão do proprietário (2026-12-06): o Qwen 3.5 2B continua padrão.** O 4B foi removido (3.170 MiB recuperados);
+  resultados preservados em `AVALIACAO-MODELOS-LOCAIS.md`. Outro modelo pode ser escolhido no futuro só por configuração.
 
 #### Registro original (2026-12-04)
 - **Objetivo:** verificar se melhora a interpretação, o raciocínio, a naturalidade em PT-BR e a precisão comercial sem comprar hardware.
@@ -136,6 +156,37 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
   - a VRAM e a RAM;
   - a qualidade comparada.
 - **A evolução local não bloqueia o projeto:** pela arquitetura híbrida, tarefas exigentes podem ir à OpenAI quando autorizado.
+
+### Arquitetura multiagentes (requisito central, registrado em 2026-12-06; ver `ARQUITETURA.md` §15)
+- O Jardis é o **orquestrador central**: entende objetivos, planeja, divide em tarefas, delega, acompanha e consolida.
+- Cada agente: identidade, especialidade, objetivos, instruções, ferramentas, conhecimento autorizado, permissões, modelo
+  configurável, histórico, limites operacionais e financeiros, critérios de conclusão, pedidos de esclarecimento e de autorização.
+- Recursos progressivos: delegação, dependências, execução sequencial (paralela quando o equipamento permitir), comunicação
+  estruturada, memória compartilhada por permissão, retomada, agendamento, acompanhamento, aprovação humana, cancelamento,
+  auditoria e proteção contra execuções repetidas ou descontroladas.
+- **Autonomia progressiva e controlada:** autonomia não é autorização para acessar dados, enviar mensagens, comprar ou alterar
+  sistemas externos. Um agente nunca tem mais permissão que o usuário responsável.
+- Os agentes podem compartilhar o Qwen 2B local (uma execução por vez na GPU, com fila); não é preciso um modelo por agente.
+- **Ordem:** 1º compras e pesquisa comercial da Nooo (fornecedores, produtos, cotações, comparação de preços/prazos/condições,
+  negociação dentro das permissões, acompanhamento de respostas, análise de propostas, recomendações, compra mediante
+  autorização, atualização de preços e disponibilidade no catálogo mesmo sem compra); 2º marketing da Netviu (pesquisa de
+  mercado, campanhas, conteúdo, redes sociais, resultados); depois administração, financeiro, documentos, atendimento, vendas,
+  catálogo, desenvolvimento, pesquisa e organização pessoal (possibilidades, não autorização).
+
+### Critérios para encerrar a Etapa 11 (2026-12-06)
+- [x] Aprendizado geral, pessoal e comercial por critérios gerais; confirmação só depois de gravar.
+- [x] Recuperação em outra conversa, inclusive pergunta genérica (teste 13) e atualização com histórico (testes 14–15).
+- [x] Conversa de propósito geral sem regras comerciais em assuntos gerais (teste 17).
+- [x] Nenhuma gravação por consulta, hipótese, resposta do modelo ou conversa; memória independente do modelo.
+- [x] Decisão 2B × 4B registrada; requisitos de provedores, painel e multiagentes no ROADMAP.
+- [ ] **Validação manual do proprietário** dos cenários finais (sem ela a etapa não é encerrada).
+
+### Preparação para a Etapa 12 (não iniciada; depende de autorização)
+- Antes dos agentes: executor por empresa com ferramentas sob EgressGuard; registro de tarefas/execuções no PostgreSQL
+  (estado, auditoria, retomada); aprovação humana gravada no banco para ações externas.
+- Durante os agentes: pesquisa web de fornecedores, cotações por e-mail, comparação e recomendação; busca semântica
+  (embeddings) se a recuperação lexical se mostrar insuficiente com dados reais.
+- Antes da primeira API paga: o painel e os controles acima.
 
 ## Fora de escopo até autorização explícita
 

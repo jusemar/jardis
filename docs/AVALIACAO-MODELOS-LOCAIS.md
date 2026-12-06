@@ -1,6 +1,10 @@
 # Avaliação de modelos locais: Qwen 3.5 2B × 4B (2026-12-06)
 
-Comparação controlada com dados fictícios, sem chamadas externas. **O 2B continua padrão** até a decisão do proprietário.
+Comparação controlada com dados fictícios, sem chamadas externas.
+
+> **Decisão do proprietário (2026-12-06): o Qwen 3.5 2B continua padrão.** O `qwen3.5:4b-q4_K_M` foi removido do Ollama no
+> mesmo dia (nenhum serviço dependia dele; 3.170 MiB recuperados). Os resultados abaixo ficam como registro. Para avaliar outro
+> modelo no futuro: baixar com autorização e usar `scripts/avaliar-modelos.ts` + e2e com `JARDIS_MODELO_MOTOR`/`JARDIS_MODELO_EXTRATOR`.
 Script reutilizável: `scripts/avaliar-modelos.ts` (fases 1–3); fases 4–5 pelo e2e (`testes/e2e/conhecimento.e2e.ts` e
 `conversas.e2e.ts`), trocando só `JARDIS_MODELO_MOTOR`/`JARDIS_MODELO_EXTRATOR`. Ollama com `OLLAMA_MAX_LOADED_MODELS=1`
 durante a avaliação (nunca dois modelos na GPU).
@@ -72,12 +76,21 @@ a opção intermediária é usar o 4B só no motor de conversa e manter o 2B no 
 mensagem com aprendizado** (carga de ~7 s), por isso não é recomendada sem novo teste. A troca é só por configuração
 (`JARDIS_MODELO_MOTOR`, `JARDIS_MODELO_EXTRATOR` e `default_model` do executor).
 
-## 6. Limitações da avaliação
+## 6. Limitações conhecidas do Qwen 2B (modelo padrão)
+
+- Cede a instruções carregadas (por isso as regras de negócio só entram em mensagens empresariais).
+- Sem conhecimento recuperado, tende a "completar" com fatos plausíveis: a resposta "não encontrei registro" depende do bloco
+  dinâmico e não é 100% garantida.
+- Erros ocasionais de português ("Você estudia") e de periodicidade na extração (trimestral → mensal).
+- Contexto curto para planejamento longo; raciocínio de múltiplas etapas limitado — adequado para conversa, consulta e extração
+  com validação do código; agentes complexos poderão exigir um provedor mais capaz, mediante autorização.
+
+## 7. Limitações da avaliação
 
 Amostras pequenas (18 + 8 casos, um e2e completo por modelo), temperatura de produção, um único computador. A variação entre
 execuções do mesmo modelo foi da mesma ordem de algumas diferenças medidas.
 
-## 7. Painel de consumo (pré-requisito da OpenAI)
+## 8. Painel de consumo (pré-requisito da OpenAI)
 
 Ver `ROADMAP.md` (arquitetura híbrida) e `REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md` §1. Em resumo: a telemetria do OpenJarvis
 serve de referência de **esquema**; seus limites de orçamento não bloqueiam nada e seus preços são fixos no código, então os

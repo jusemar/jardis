@@ -262,3 +262,17 @@ só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`,
   - O motor local continua restrito a `127.0.0.1`.
   - A OpenAI será a única saída HTTPS prevista, e só quando ativada.
   - Um agente nunca recebe mais permissões que o usuário responsável, independentemente do modelo.
+
+## 3.9 Pré-requisitos para ativar qualquer API externa de IA (2026-12-06)
+
+Nenhum provedor pago (OpenAI, Gemini, Claude ou outro) é ativado sem **todos** os itens abaixo, além do portão da §3.8:
+
+1. Autorização explícita do proprietário para aquele provedor e modelo.
+2. Credencial **própria do Jardis**, no servidor ou no cofre (nunca no navegador, no Git, em logs ou copiada de outro projeto).
+3. Painel de consumo e custos operacional (`ROADMAP.md`), com limites diário e mensal **persistentes**, reserva de orçamento
+   antes do envio, reconciliação com o consumo reportado e **interruptor imediato** que desliga todos os pagos.
+4. Tabela de preços versionada, com vigência e fonte.
+5. Envio mínimo: só o necessário para a tarefa, respeitando permissões e classes de dados; a memória inteira nunca é enviada.
+6. Pedido na conversa ("use a OpenAI") escolhe o provedor **dentro** da política; não autoriza pagamento nem amplia dados.
+7. Falha do modelo local nunca vira chamada paga automática; nenhuma nova tentativa paga sem contabilizar.
+8. Testes de provedores só com simuladores até a autorização do primeiro teste real.

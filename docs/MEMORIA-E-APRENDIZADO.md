@@ -632,3 +632,64 @@ Nada é apagado. As respostas do modelo nunca viram conhecimento: o alvo vem dos
 - **Prompt:** regra geral de não acrescentar datas, horários, valores, prazos, durações ou obrigações a uma informação, nem
   transformar rotina em evento ou informação em tarefa. Fatos do proprietário só do conhecimento fornecido.
 - **Confirmação:** continua escrita pelo código e só depois de gravar ("Registrei na Vincis: “…”", "Registrei no seu contexto pessoal: “…”").
+
+## 24. Recuperação por pergunta genérica e conversa de propósito geral (testes 13 e 17, 2026-12-06)
+
+### 24.1 Rastro e causas comprovadas (banco do proprietário, só leitura)
+
+| Teste | Rastro (metadados) | Causa |
+|---|---|---|
+| 13 — "o que eu faço às quartas-feiras?" | intenção `consulta`; termos `faco`, `quartas-feira`; BM25 0, tsvector 0; nada enviado ao modelo; o 2B inventou "dia de descanso" | **Recuperação:** a nota existia e casava em `quartas-feira`, mas o filtro de texto livre (≥ 2 termos em comum, criado na etapa anterior) a descartou — `faco` (verbo genérico) contava como termo de conteúdo. O tsvector ignorava termos com hífen. **Instruções:** sem conhecimento, o bloco "nada encontrado" só falava de empresas, e o modelo tratou ausência como inexistência |
+| 13.1 — pergunta específica | 4 termos em comum → recuperou | (confirma a causa acima) |
+| 17 — "eu gostaria de aprender inglês" | intenção `conversa` (vontade não grava: correto); nenhum conhecimento | **Instruções:** o prompt fixo dizia "você NÃO tem ferramentas… NÃO executa ações", listava o ecossistema e as regras comerciais em toda conversa e terminava com "sem citar as empresas"; o 2B ecoou isso ("o ecossistema não inclui cursos…") |
+
+- Classificação de intenção: correta nos dois. Validação da resposta: não se aplicava (nada a confirmar).
+- **Gravações indevidas: nenhuma.** Na validação de 2026-12-06 foram criados só 3 fatos (testes 10, 12 e 14), todos legítimos; o teste 14 encerrou o fato anterior
+  (`valido_ate` + `substituido_por`) e auditou `fato_atualizado` e `entidade_renomeada`.
+
+### 24.2 Correções (gerais)
+
+- **Termos de busca** (`termosDeBusca`): palavras compostas também contam pelas partes ("quartas-feiras" → "quarta", "feira"),
+  no índice e na consulta; as chaves de identidade não mudam. Exige `npm run conhecimento -- reindexar` (só o índice).
+- **Cobertura da pergunta** (`cobreAPergunta`): nota de texto livre entra com 2 termos em comum **ou** cobrindo metade dos termos
+  de conteúdo da pergunta. Conjugações de verbos auxiliares/genéricos (ter, fazer, costumar, estar, ir) não são conteúdo.
+- **Contextos pesquisados:** sem empresa citada, todos os autorizados, inclusive o pessoal (o português omite o sujeito:
+  "Tenho algum hábito…?"). A separação continua pelo RLS e pela relevância.
+- **Sem registro:** "não encontrei registro sobre isso — o que não significa que não exista"; nada de deduzir.
+- **Pergunta sobre fato do próprio proprietário sem nenhum registro** (`perguntaSobreFatoDoProprietario`: pergunta em primeira
+  pessoa que não seja "como…", conselho, opinião ou modal): a resposta é do **código**. Reprodução com o prompt real, 5 vezes:
+  "Que esporte eu pratico às quintas?" teve invenção do 2B em **5/5** mesmo com a instrução (e em 3/5 com o aviso repetido no fim
+  da mensagem). Pedidos de conselho ("Como eu faço para…") continuam com o modelo.
+- **Lista das empresas fora do prompt fixo:** entra só no bloco empresarial. Com ela fixa, o 2B citava Netviu/Vincis em
+  conversas gerais (inglês, podcast); sem ela, 0/5 nas mesmas mensagens.
+- **Prompt de propósito geral:** parte fixa sem regras de negócio; as regras empresariais entram só em mensagem empresarial
+  (`ARQUITETURA.md` §15).
+
+### 24.3 Abrangência × precisão e busca semântica
+
+- A recuperação continua **lexical** (BM25 + tsvector + menções exatas + grafo), com no máximo 5 entidades: nada de enviar a
+  memória inteira.
+- Limite conhecido: sinônimos sem palavra em comum ("meus treinos" × "eu corro") não são encontrados; o Jardis diz que não
+  encontrou registro.
+- **Busca semântica** é a solução para isso. O pgvector e a coluna `embedding` já existem (`embeddings.ts`, desligado). Exigiria um
+  modelo multilíngue de embeddings no Ollama (ex.: da família `bge-m3`/`multilingual-e5`, a avaliar em licença, VRAM e
+  qualidade em PT-BR), **só com autorização**. Recomendação: avaliar durante a Etapa 12, com dados reais de fornecedores, se a
+  busca lexical se mostrar insuficiente.
+
+### 24.4 Memória não é treinamento (melhoria contínua)
+
+| Tipo | O que muda | Situação |
+|---|---|---|
+| **Aprendizado por memória** | Conhecimento pessoal e empresarial no PostgreSQL; os parâmetros do modelo não mudam | Em uso |
+| **Melhoria de arquitetura** | Recuperação, classificação, contexto, validação, ferramentas e instruções | Contínua |
+| **Melhoria do modelo** | Troca por outro modelo (configuração) | Avaliada (2B × 4B); 2B mantido |
+| **Treinamento / fine-tuning** | Parâmetros do modelo | **Não autorizado** |
+
+**Processo de melhoria contínua** (sem plataforma nova):
+1. Uma falha relevante de uso real é identificada pela mensagem (data e frase).
+2. O rastro vem dos **metadados já gravados** em cada resposta (intenção, contextos, diagnóstico da busca, entidades usadas,
+   registros, modelo, tempos) e da auditoria (`alteracoes_conhecimento`, `registros_auditoria`).
+3. A causa é classificada: intenção, recuperação, seleção de contexto, instruções, capacidade do modelo ou validação.
+4. Reprodução com dados fictícios em `jardis_testes` e correção **geral**.
+5. Teste de regressão: unidade (regra pura), integração (banco de testes) ou e2e (fluxo completo com o modelo).
+6. Registro na documentação (como nesta seção).

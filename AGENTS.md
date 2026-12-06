@@ -55,6 +55,25 @@ desenvolvimento desta ordem:
 
 O modelo de linguagem é substituível. A arquitetura híbrida deve **facilitar** a operação comercial (1ª prioridade), não atrasá-la.
 
+## 1.4 Desenvolvimento paralelo: equipes Codex e Claude Code (2026-12-06, determinação do proprietário)
+
+- **Codex — Home pública:** interface e navegação públicas, experiência visual, animações, representação visual da IA,
+  componentes da Home e consumo dos serviços por contratos definidos (`src/app/(publico)`, `src/app/(demonstracao)`,
+  `src/features/home`, `public/`, `docs/HOME-PUBLICA.md`, `testes/*/home.*`).
+- **Claude Code — administração e IA:** área administrativa, conversas, IA, modelos e provedores, memória e conhecimento,
+  PostgreSQL e Obsidian, APIs internas, agentes e orquestração, ferramentas e integrações, segurança e permissões, monitoramento
+  e custos, automação empresarial.
+- Regras de convivência:
+  - um único projeto em `/home/junior/jardis` (Next.js obrigatório), sem branches, worktrees ou clones sem autorização;
+  - conferir o `git status` antes de começar; **não presumir que todo arquivo modificado é da própria sessão**;
+  - nunca modificar, reverter, apagar ou sobrescrever o trabalho da outra equipe; sem limpeza/restauração global do repositório;
+  - commits só com os próprios arquivos;
+  - não interromper serviços usados pela outra equipe sem coordenação;
+  - dependências, configurações globais, autenticação, contratos compartilhados e infraestrutura: avaliar o impacto nas duas;
+  - conflito real de responsabilidade: preservar o trabalho existente e informar o proprietário;
+  - documentação compartilhada só com alterações pontuais, preservando o que a outra equipe acrescentou.
+- Detalhes: `docs/ARQUITETURA.md` §14.
+
 ## 2. O que é o Jardis
 
 O Jardis é uma plataforma de IA agêntica, multiusuário e multiempresa, que atua como assistente
@@ -204,7 +223,15 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     do proprietário, com contexto, autoria e histórico.
 39. **Modelo local por configuração:** `JARDIS_MODELO_MOTOR` e `JARDIS_MODELO_EXTRATOR` (padrão `qwen3.5:2b`). Nunca dois modelos
     na GPU ao mesmo tempo (em avaliações, `OLLAMA_MAX_LOADED_MODELS=1`). Comparações de modelos usam `scripts/avaliar-modelos.ts` e
-    o e2e, com dados fictícios. Trocar o padrão só com decisão do proprietário.
+    o e2e, com dados fictícios. Trocar o padrão só com decisão do proprietário. **Decisão de 2026-12-06: o 2B é o padrão**; o 4B avaliado foi removido.
+40. **Propósito geral (2026-12-06):** o Jardis conversa, ensina e ajuda em qualquer assunto. Regras de negócio entram no contexto só
+    em mensagem empresarial (empresa citada, conhecimento recuperado, domínio comercial, pedido de ação). Segurança limita ações,
+    não conversas. A lista das empresas também só entra em mensagem empresarial. Sem registro, "não encontrei registro"
+    (ausência ≠ inexistência); para fato do próprio proprietário, essa resposta é do código. Sem empresa citada, a busca usa todos os
+    contextos autorizados (inclusive o pessoal), sempre pela relevância e com no máximo 5 entidades — nunca a memória inteira.
+41. **Melhoria contínua sem treinamento:** falha real → rastro pelos metadados da mensagem e pela auditoria → causa classificada
+    (intenção, recuperação, contexto, instruções, modelo, validação) → correção geral → teste de regressão → documentação
+    (`docs/MEMORIA-E-APRENDIZADO.md` §24.4). Fine-tuning e treinamento não estão autorizados.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -255,6 +282,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 11 (fim) | Correções finais de 2026-12-04: repetição (contexto seletivo), histórico comercial completo pelo código, sem duplicidade, extrator sem menção de empresa; preparação da arquitetura híbrida de IA (ADR-002, sem chamadas externas); regras 32–34 | **Aguarda a última validação manual**; dados fictícios da Distribuidora Horizonte preservados até lá |
 | 11 (generalizado) | Após a validação manual (testes 4–6 falharam): aprendizado de serviços, clientes, despesas, procedimentos, preferências e conhecimento não previsto; correções em linguagem natural; registro errado "Contabilidade" invalidado com auditoria; botão de copiar; regras 35–37 | **Aguarda a validação manual** |
 | 11 (Qwen 4B) | Testes 10–12 (conhecimento geral e pessoal) corrigidos por critérios gerais; Qwen 3.5 4B Q4_K_M avaliado contra o 2B; levantamento do OpenJarvis e do Jarvis do Matheus; painel de consumo registrado como pré-requisito da OpenAI; regras 38–39 | **Aguarda a validação manual e a decisão sobre o 4B** (2B segue padrão) |
+| 11 (consolidação) | Teste 13 (pergunta genérica: termos compostos, cobertura da pergunta, contextos sem sujeito) e teste 17 (prompt de propósito geral; regras de negócio só em mensagem empresarial); 4B removido; divisão Codex × Claude Code; provedores, painel de custos e multiagentes no ROADMAP; regras 40–41 | **Aguarda a validação manual do proprietário** |
 
 Próxima etapa: **somente após a validação manual da Etapa 11** e com autorização (Etapa 12 sugerida: agentes de fornecedores,
 cotações e compras da Nooo — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

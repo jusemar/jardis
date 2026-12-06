@@ -7,8 +7,6 @@ import { chavesConversas } from "@/features/conversas/constants/chaves-query";
 import { lerNdjson } from "@/features/conversas/lib/ler-ndjson";
 import { transcreverAudio } from "@/features/voz/actions/transcrever-audio";
 import type { EventoFluxo } from "@/features/voz/lib/fala-progressiva";
-import { SegmentadorFala } from "@/features/voz/lib/segmentador-fala";
-import { limparParaFala } from "@/features/voz/lib/tratamento-texto";
 
 import {
   comandoDaHome,
@@ -65,9 +63,15 @@ export function useInteracaoHome(
       );
       if (!r.ok || !r.body) throw new Error();
       let recebeu = false;
+      let fluxoAudio: string | undefined;
       for await (const evento of lerNdjson<EventoFluxo>(r.body)) {
         if (replay.current !== saida) return;
-        if (evento.tipo === "audio") {
+        if (evento.tipo === "inicio") fluxoAudio = evento.fluxo;
+        if (
+          evento.tipo === "audio" &&
+          fluxoAudio &&
+          evento.fluxo === fluxoAudio
+        ) {
           recebeu = true;
           saida.adicionar(evento.wav);
         }
@@ -155,8 +159,7 @@ export function useInteracaoHome(
     avisar("");
     pararReplay();
     legendar("");
-    const segmentador = new SegmentadorFala();
-    const segmentos: string[] = [];
+    let fluxoAudio: string | undefined;
     const falar = origem === "voz" && voz.somHabilitado();
     let conversa = id;
     let terminou = false;
@@ -190,6 +193,7 @@ export function useInteracaoHome(
         if (geracao !== turno.current) return;
         switch (evento.tipo) {
           case "inicio":
+            fluxoAudio = evento.fluxo;
             if (evento.conversaId) {
               conversa = evento.conversaId;
               setId(conversa);
@@ -201,13 +205,6 @@ export function useInteracaoHome(
             }
             break;
           case "texto":
-            if (falar)
-              segmentos.push(
-                ...segmentador
-                  .adicionar(evento.delta)
-                  .map(limparParaFala)
-                  .filter(Boolean),
-              );
             setResposta((anterior) => anterior + evento.delta);
             setEstado("respondendo");
             break;
@@ -215,13 +212,11 @@ export function useInteracaoHome(
             avisar(evento.detalhe);
             break;
           case "audio":
-            recebeuAudio = true;
-            if (falar) {
-              const trecho =
-                segmentos[evento.indice] ??
-                limparParaFala(segmentador.finalizar()[0] ?? "");
+            if (falar && fluxoAudio && evento.fluxo === fluxoAudio) {
+              recebeuAudio = true;
               voz.enfileirar(evento.wav, () => {
-                if (geracao === turno.current) legendar(trecho);
+                if (geracao === turno.current && !controle.signal.aborted)
+                  legendar(evento.texto);
               });
             }
             break;

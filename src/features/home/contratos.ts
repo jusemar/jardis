@@ -43,11 +43,7 @@ export function comandoDaHome(texto: string): PainelHome | "admin" | null {
     )
   )
     return "admin";
-  if (
-    /^(?:mostre|mostrar|liste|listar|abra|abrir|quais sao) (?:(?:os|meus|os meus) )?fornecedores$/.test(
-      pedido,
-    )
-  )
+  if (/^(?:abra|abrir) (?:(?:os|meus|os meus) )?fornecedores$/.test(pedido))
     return "fornecedores";
   if (
     /^(?:abra|mostre|abrir) (?:(?:o|meu) )?historico(?: de conversas)?$/.test(

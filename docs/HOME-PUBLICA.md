@@ -41,7 +41,7 @@ Para trocar a animação, substitua a implementação carregada por `visual/repr
 | Voz | `useGravador` abre o dispositivo após clique e encerra a fala conforme a preferência já salva no Admin. A Server Action `transcreverAudio` valida contexto, tipo e tamanho. O servidor usa Whisper e Kokoro locais. A reprodução é interrompida antes da captura. |
 | Interrupção e recuperação | `AbortController` encerra o fluxo HTTP e o servidor observa o sinal da requisição. A transcrição já enviada pode terminar no servidor. Um turno cancelado ignora o retorno. A Home conserva o ID do fio para retomar e evita reenvio automático. |
 | Histórico e transcrição | `listarConversas` e `buscarMensagens` conferem `conversas:historico` e RLS. A mesma conversa pode ser reaberta nas duas interfaces pelo histórico. |
-| Fornecedores | “Jardis, mostre meus fornecedores” abre a lista de entidades ativas no escopo. A ação tipada dos painéis valida o pedido com Zod. A consulta exige `conhecimento:ler` e usa `comEscopo`. A resposta contém ID, nome e contexto. A lista sinaliza quando há mais de 50 registros. |
+| Fornecedores | “Jardis, abra meus fornecedores” abre a lista de entidades ativas no escopo. A ação tipada dos painéis valida o pedido com Zod. A consulta exige `conhecimento:ler` e usa `comEscopo`. A resposta contém ID, nome e contexto. A lista sinaliza quando há mais de 50 registros. |
 | Administração | “Jardis, abra o painel administrativo” e o menu da conta usam a rota fixa `/admin`. A proteção final é do layout administrativo. A escolha automática de um fio específico no Admin dependeria de um contrato de navegação do painel. |
 | Agentes, ferramentas, tarefas e aprovações | Os módulos operacionais precisam fornecer identidade, autorização, resultado estruturado e eventos reais de progresso. A Home pode receber novos painéis quando esses contratos existirem. |
 
@@ -178,8 +178,8 @@ Na Home, **Ver conversa** mostra a resposta integral. Para mensagens longas,
 **Ler mensagem completa** abre o mesmo painel por ação explícita. O painel
 começa em 460 px no desktop, respeita a largura disponível e pode ser ajustado
 pela divisão, com arraste ou setas. No celular, fica acima dos controles.
-A legenda de voz usa o mesmo segmentador da síntese e acompanha o início de
-cada trecho agendado. A sincronização é aproximada e não usa marcações por
+A legenda de voz usa o texto entregue em cada evento de áudio e acompanha o
+início de cada trecho agendado. A sincronização é aproximada e não usa marcações por
 palavra. A leitura de mensagens gravadas usa o endpoint autenticado de voz.
 
 ### Resultados da comparação com uma conta fictícia
@@ -197,3 +197,20 @@ negociação e campanhas, sem esclarecer o que se podia pesquisar. A Home
 mostrou corretamente um fornecedor fictício no painel estruturado. O Admin
 respondeu no chat que não havia fornecedores registrados. Os caminhos e as
 permissões de recuperação de fornecedores merecem investigação específica.
+
+
+### Integração com o contrato de áudio atualizado
+
+A Home usa `audio.texto` para as legendas, e compara `audio.fluxo` com
+`inicio.fluxo` na resposta ao vivo e na releitura. O identificador do
+servidor complementa o cancelamento local e invalida segmentos de outra
+resposta. “Mostre meus fornecedores” agora segue pelo chat compartilhado.
+O atalho explícito “Abra meus fornecedores” continua abrindo a lista lateral.
+
+Proposta de isolamento a coordenar com o Admin: manter `.next` como padrão
+e usar uma variável de ambiente para selecionar `.next-home` no build e no
+start da prévia, ambos no mesmo checkout. Os testes devem iniciar uma instância
+temporária em loopback, em porta livre e com `jardis_testes`. A proposta inclui
+isolar os tipos gerados do TypeScript e evitar que o build de uma equipe
+reescreva o `tsconfig.json` da outra. Nenhuma configuração compartilhada foi
+alterada para esta validação.

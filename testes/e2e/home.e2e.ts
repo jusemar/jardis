@@ -124,7 +124,26 @@ async function verificar() {
     pagina.on("request", (r) => rede.push(new URL(r.url()).pathname));
     await pagina.addInitScript({
       content: `
-      window.capturas = []; window.audios = 0;
+      window.capturas = []; window.audios = 0; window.legendasServidor = [];
+      const buscar = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const r = await buscar(...args);
+        if (r.url.endsWith("/api/conversas/fluxo") && r.ok) {
+          void (async () => {
+            let sobra = "";
+            for await (const trecho of r.clone().body.pipeThrough(new TextDecoderStream())) {
+              const linhas = (sobra + trecho).split("\\n");
+              sobra = linhas.pop();
+              for (const linha of linhas) {
+                if (!linha.trim()) continue;
+                const evento = JSON.parse(linha);
+                if (evento.tipo === "audio") window.legendasServidor.push(evento.texto);
+              }
+            }
+          })().catch(() => {});
+        }
+        return r;
+      };
       const obterMicrofone = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async dados => {
         const stream = await obterMicrofone(dados);
@@ -140,7 +159,9 @@ async function verificar() {
       .waitFor();
     const esfera = pagina.locator("canvas.esfera");
     await pagina.waitForFunction(
-      () => (document.querySelector("canvas.esfera")?.width ?? 0) > 300,
+      () =>
+        (document.querySelector<HTMLCanvasElement>("canvas.esfera")?.width ??
+          0) > 300,
     );
     const a = await esfera.evaluate((el: HTMLCanvasElement) => el.toDataURL());
     await esperar(140);
@@ -214,7 +235,7 @@ async function verificar() {
         .getByRole("button", { name: "Enviar mensagem", exact: true })
         .click();
     };
-    await enviar("Jardis, mostre meus fornecedores.");
+    await enviar("Jardis, abra meus fornecedores.");
     await pagina
       .getByText("home fornecedor fictício", { exact: false })
       .waitFor();
@@ -276,6 +297,33 @@ async function verificar() {
     await pagina
       .locator('[data-estado="disponivel"]')
       .waitFor({ timeout: 150000 });
+    const [fio] = await admin.db
+      .select()
+      .from(conversas)
+      .where(eq(conversas.usuarioId, usuario));
+    assert.ok(fio);
+    const primeira = await admin.db
+      .select()
+      .from(mensagens)
+      .where(eq(mensagens.conversaId, fio.id));
+    assert.ok(
+      primeira.some(
+        (m) =>
+          m.papel === "assistente" &&
+          m.estado === "concluida" &&
+          m.conteudo.trim(),
+      ),
+    );
+    const mensagemTabela = primeira.find(
+      (m) => m.papel === "assistente" && m.estado === "concluida",
+    )!;
+    await admin.db
+      .update(mensagens)
+      .set({
+        conteudo:
+          "| Item | Quantidade |\n| --- | ---: |\n| Caderno fictício | 4 |",
+      })
+      .where(eq(mensagens.id, mensagemTabela.id));
     await pagina.reload();
     await pagina.getByRole("button", { name: "Ver conversa" }).click();
     await pagina
@@ -296,14 +344,22 @@ async function verificar() {
       .last()
       .click();
     await pagina.getByText("Copiado", { exact: true }).waitFor();
-    if (process.env.JARDIS_CAPTURAS) {
-      await pagina.screenshot({
-        path: resolve(process.env.JARDIS_CAPTURAS, "home-conversa-desktop.png"),
-      });
-      await pagina.setViewportSize({ width: 390, height: 844 });
-      await pagina.screenshot({
-        path: resolve(process.env.JARDIS_CAPTURAS, "home-conversa-celular.png"),
-      });
+    for (const width of [1366, 390]) {
+      await pagina.setViewportSize({ width, height: 844 });
+      const tabela = lateral.getByRole("table");
+      await tabela.getByRole("cell", { name: "Caderno fictício" }).waitFor();
+      assert.ok(
+        await pagina.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.env.JARDIS_CAPTURAS)
+        await pagina.screenshot({
+          path: resolve(
+            process.env.JARDIS_CAPTURAS,
+            `home-tabela-${width}.png`,
+          ),
+        });
     }
     await pagina
       .getByRole("button", { name: "Ouvir", exact: true })
@@ -318,23 +374,6 @@ async function verificar() {
     await pagina.evaluate(() => {
       (window as typeof window & { audios: number }).audios = 0;
     });
-    const [fio] = await admin.db
-      .select()
-      .from(conversas)
-      .where(eq(conversas.usuarioId, usuario));
-    assert.ok(fio);
-    const primeira = await admin.db
-      .select()
-      .from(mensagens)
-      .where(eq(mensagens.conversaId, fio.id));
-    assert.ok(
-      primeira.some(
-        (m) =>
-          m.papel === "assistente" &&
-          m.estado === "concluida" &&
-          m.conteudo.trim(),
-      ),
-    );
     console.log(
       "OK fornecedores e isolamento, celular e texto gravado sem Canvas",
     );
@@ -345,9 +384,17 @@ async function verificar() {
       null,
       { timeout: 150000 },
     );
-    await pagina.waitForFunction(
-      () => !!document.querySelector(".legenda-fala")?.textContent?.trim(),
-    );
+    await pagina.waitForFunction(() => {
+      const visivel = document
+        .querySelector(".legenda-fala")
+        ?.textContent?.trim();
+      return (
+        !!visivel &&
+        (
+          window as typeof window & { legendasServidor: string[] }
+        ).legendasServidor.includes(visivel)
+      );
+    });
     assert.ok(
       await pagina.evaluate(() =>
         (window as typeof window & { capturas: MediaStream[] }).capturas.every(
@@ -482,8 +529,7 @@ async function verificar() {
             name: "Mensagem para o Jardis",
           });
           await entrada.fill(pergunta);
-          const atalhoHome =
-            nome === "Home" && perguntas.indexOf(pergunta) >= 7;
+          const atalhoHome = nome === "Home" && pergunta === perguntas.at(-1);
           const enviadoEm = new Date();
           const fluxo = atalhoHome
             ? null
@@ -529,9 +575,10 @@ async function verificar() {
               respostaGerada,
               `Resposta persistida para ${nome}: ${pergunta}`,
             );
+            if (pergunta === "Mostre meus fornecedores.")
+              assert.match(respostaGerada, /home fornecedor fictício/i);
+            assert.doesNotMatch(respostaGerada, /outro fornecedor fictício/i);
             console.log(nome, pergunta, respostaGerada);
-          } else if (pergunta.startsWith("Mostre")) {
-            await home.getByRole("heading", { name: "Fornecedores" }).waitFor();
           } else {
             await home.waitForURL(base + "/admin");
           }

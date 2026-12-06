@@ -199,6 +199,7 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 |---|---|---|
 | **12.1** | Arquitetura multiagentes (orquestrador, contrato comum, tarefas persistentes, fila do modelo local, aprovações), Pesquisa de Fornecedores (web pública, só leitura), Análise Comercial, painéis Agentes/Tarefas, incorporação segura ao conhecimento | 🟢 **Implementada e testada** (`AGENTES.md`); aguarda validação manual |
 | 12.1 (núcleo) | Núcleo compartilhado Home/Admin: capacidades pelo registro de agentes, intenções de conteúdo, contexto empresarial seletivo, histórico em pedidos de elaboração, tabelas Markdown, texto nos eventos de áudio (`MEMORIA-E-APRENDIZADO.md` §26) | 🟢 **Implementada e testada**; aguarda validação manual junto da 12.1 |
+| 12.1 (residuais) | Coerência com os registros (listagem pura pelo código, validação de negações no complemento), empresa ativa fora do prompt fixo, limite comprovado do 2B em ciência (`MEMORIA-E-APRENDIZADO.md` §27); avaliação do isolamento de builds (proposta, sem alteração) | 🟢 **Implementada e testada**; aguarda validação manual junto da 12.1 |
 | 12.2 | Cotações e análise: pedido de cotação com aprovação específica, acompanhamento de respostas, comparação de propostas | ⏳ Só com autorização |
 | 12.3 | Negociação e compras dentro de limites autorizados | ⏳ Só com autorização |
 | 12.4 | Integração comercial com a Nooo (cadastro de fornecedores, preços e disponibilidade no catálogo) | ⏳ Só com autorização |

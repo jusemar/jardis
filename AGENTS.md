@@ -252,6 +252,8 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     "nada encontrado" só entram quando a mensagem pede registros ou trata das empresas — nunca por uma palavra de domínio
     isolada. Pedidos de conteúdo não são execução nem registro. Mudanças nos contratos compartilhados (eventos NDJSON, Markdown)
     são retrocompatíveis e documentadas para a outra equipe (`docs/APLICACAO-WEB.md`, `docs/MEMORIA-E-APRENDIZADO.md` §26).
+    O modelo nunca contradiz os registros mostrados pelo código: listagem pura é respondida só pelo código e negações globais
+    de tipos recuperados são descartadas (§27). A empresa ativa não fica no prompt fixo.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -305,6 +307,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 11 (consolidação) | Teste 13 (pergunta genérica: termos compostos, cobertura da pergunta, contextos sem sujeito) e teste 17 (prompt de propósito geral; regras de negócio só em mensagem empresarial); 4B removido; divisão Codex × Claude Code; provedores, painel de custos e multiagentes no ROADMAP; regras 40–41 | **Etapa 11 encerrada com aprovação do proprietário (2026-12-06)**; limitações em `docs/ROADMAP.md` |
 | 12.1 | Arquitetura multiagentes: orquestrador, contrato comum, tarefas persistentes com RLS, executor com fila/limites/cancelamento/recuperação, coordenação do modelo local, aprovação humana específica; agentes reais Pesquisa de Fornecedores (web pública, só leitura, ferramentas do OpenJarvis) e Análise Comercial; painéis Agentes e Tarefas; incorporação segura; correção residual do "sem registro" empresarial; regras 42–44 (`docs/AGENTES.md`) | Implementada e testada (integração e e2e com pesquisa real); **aguarda a validação manual** |
 | 12.1 (núcleo) | Consolidação do núcleo compartilhado Home/Admin após a auditoria do Codex: causas comprovadas da divergência (atalho da Home × listagem por imperativo no chat, aviso de execução desatualizado, contexto empresarial por palavra isolada, histórico em pedidos de elaboração, pedidos de redação gravados); capacidades pelo registro de agentes; prompt C comparado com o mesmo 2B; tabelas Markdown (`remark-gfm`); `texto`/`fluxo` nos eventos de áudio; regra 45 | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
+| 12.1 (residuais) | Correções residuais após o Codex: o modelo não contradiz os registros (listagem pura pelo código; negação global dos tipos recuperados descartada), empresa ativa só em mensagem empresarial, limite do 2B em ciência comprovado; avaliação do isolamento de builds sem alterar configurações (`docs/MEMORIA-E-APRENDIZADO.md` §27) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

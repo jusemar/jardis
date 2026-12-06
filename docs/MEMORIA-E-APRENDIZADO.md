@@ -789,3 +789,58 @@ Exemplos reais (Qwen 3.5 2B, texto):
 Desempenho: as perguntas de capacidade passaram de ~1,7 s (modelo) a ~5 ms (código); o prompt de perguntas gerais ficou
 menor (sem blocos empresariais). Limitações que permanecem no 2B: fatos históricos e científicos imprecisos, prolixidade
 ocasional em pedidos abertos e variação de redação — não compensadas com regras específicas (regra 41).
+
+## 27. Correções residuais da Etapa 12.1 (relatório do Codex, 2026-12-06)
+
+Reproduzido pelo caminho real do núcleo (`scripts/diagnostico/reproduzir-turnos.ts`: contexto de empresa fictício com um
+fornecedor, colaborador, mesmo Qwen 3.5 2B, banco `jardis_testes`, tudo removido ao final).
+
+### 27.1 Contradição entre os registros e o complemento do modelo
+
+- **Causa comprovada.** Em listagens, o código mostrava "Pelos registros do Jardis" e o modelo ainda gerava um complemento. O
+  registro mostrado trazia "(sem dados comerciais registrados)" e o 2B, em 1 de 4 repetições, concluiu "não há dados sobre seus
+  fornecedores… registrados neste sistema". Nada impedia o modelo de negar o que o código acabara de mostrar.
+- **Correção geral (todos os tipos de entidade):**
+  1. **Listagem pura** (só consulta, sem pedido de análise — `pedeAnalise`: comparar, recomendar, escolher, priorizar, superlativos
+     "o mais/menos …", "vale a pena"…): a resposta inteira são os registros, pelo código; o modelo não é chamado
+     (`metadados.conhecimento.listagem = "pura"`).
+  2. **Listagem com análise** ("quais tenho e qual priorizar?", inclusive quando a intenção principal é planejamento): os
+     registros saem primeiro pelo código e o modelo faz só a análise (`listagem = "com_analise"`).
+  3. **Validação do complemento:** toda frase do modelo que nega de forma global a existência de registros de um tipo recuperado
+     no turno ("não há registros de fornecedores", "nenhum cliente encontrado", "não tenho informações registradas") é
+     descartada pelo filtro por frase (`negacaoDosRegistros` + `filtroDoTurno`, em `higiene-resposta.ts`). Lacunas específicas
+     ("não há registro do prazo de entrega") continuam: são a resposta honesta. Negação de um tipo NÃO recuperado também
+     continua (pode ser verdade).
+  4. Um único ponto monta o filtro da saída (`filtroDoTurno`), usado pela rota (Home e Admin) e pelos diagnósticos.
+- Fatos registrados × inferências: os registros vêm sempre do código; o que o modelo acrescenta é análise sobre eles.
+- **Atribuição inventada por qualificador (encontrada pelo e2e com dados de outra suíte):** "Qual o prazo de entrega do
+  fornecedor **de embalagens** da Nooo?" recuperava a Distribuidora Horizonte só por "prazo/entrega", e o 2B a apresentava como
+  "o fornecedor de embalagens". Agora, havendo qualificador após a palavra do tipo (`qualificadoresDoTipo`: "fornecedor de X",
+  "cliente de Y", "produto de Z"; nome de empresa não conta) e nenhuma menção exata, só entra o candidato que casa com o próprio
+  qualificador; sem nenhum, a consulta por tipo também não lista todos. O teste de integração falha no código anterior e passa no novo.
+
+### 27.2 Saudação citando a empresa do contexto ativo
+
+- **Causa comprovada.** No modo contexto, o prompt FIXO trazia "Contexto ativo: empresa X". Em 3 de 4 saudações o 2B respondia
+  "Como posso ajudar na **Loja X**?".
+- **Correção:** a empresa ativa saiu do prompt fixo e passou ao bloco dinâmico (`descreverContextoAtivo`), que só entra em
+  mensagem empresarial (o mesmo critério geral do §26: domínio empresarial, empresa citada, registro recuperado, pedido de
+  ação). Os dados continuam restritos ao contexto pelo código e pelo RLS; a resposta não precisa citar a empresa para isso.
+  Depois da correção: 8 de 8 saudações sem a empresa; a consulta empresarial no mesmo contexto continua recebendo a empresa.
+
+### 27.3 Limite comprovado do Qwen 2B em conhecimento científico (sem respostas programadas)
+
+Mesmo 2B, 6 amostras por combinação, classificação automática (espalhamento maior das ondas curtas = certa; absorção, difração,
+refração, reflexão ou velocidade = erro):
+
+| Pergunta | Prompt completo do Jardis | Sem a linha de estilo | Prompt mínimo (1 frase) |
+|---|---|---|---|
+| Por que o céu é azul? | 0 certas · 1 mista · 5 erradas | 0 · 2 · 4 | 1 · 4 · 1 |
+| Por que o pôr do sol é avermelhado? | 1 · 0 · 5 | 0 · 0 · 6 | 0 · 1 · 5 |
+
+Nas conversas casuais o prompt já não leva regras de negócio nem empresa (§26 e §27.2). Mesmo com o prompt mínimo e sem nenhuma
+informação de negócio, o 2B continua impreciso (mistura "difração", "absorção", "velocidade"; ocasionalmente caracteres de outro
+idioma). O prompt mínimo melhora parcialmente o céu azul (mais respostas mistas, porque responde mais longo e cita "Rayleigh"),
+mas não o pôr do sol. **Conclusão: é limite do modelo, não do núcleo.** Não foram criadas respostas por assunto. Caminhos futuros,
+só com autorização: modelo maior ou OpenAI pela política (ADR-002) e pesquisa geral na internet (capacidade futura, distinta do
+agente Pesquisa de Fornecedores).

@@ -14,7 +14,7 @@ import {
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { ProvedorReactQuery } from "@/providers/react-query";
 
@@ -25,8 +25,10 @@ import {
   type SessaoHome,
 } from "../contratos";
 import { useInteracaoHome } from "../hooks/use-interacao-home";
+import { FundoDigital } from "../visual/fundo-digital";
 import { Representacao } from "../visual/representacao";
 import { ContaHome, SairHome } from "./conta-home";
+import { ControlesVoz } from "./controles-voz";
 import { Logo } from "./logo";
 import { PainelContextual } from "./painel-contextual";
 
@@ -68,7 +70,7 @@ function Cena({
             <i />
             {rotulos[estado]}
           </div>
-          <h1 className={ativo ? "titulo-turno" : undefined}>{titulo}</h1>
+          {ativo ? <p className="titulo-turno">{titulo}</p> : <h1>{titulo}</h1>}
           {legenda && (
             <p className="legenda" role="status">
               {legenda}
@@ -95,6 +97,13 @@ function ConversaPrivada({
   abrir: (painel: PainelHome | null) => void;
 }) {
   const [texto, escrever] = useState("");
+  const campo = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = campo.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(132, el.scrollHeight) + "px";
+  }, [texto]);
   const interacao = useInteracaoHome(sessao, contexto, abrir);
   const {
     mensagens,
@@ -111,13 +120,11 @@ function ConversaPrivada({
     resposta || pergunta || ultima?.conteudo || "Como posso ajudar?";
   const legenda =
     aviso ||
-    (gravando
-      ? "Fale agora. Toque no microfone para concluir."
-      : mensagens.isError
-        ? "Não foi possível carregar a conversa. Consulte a transcrição."
-        : "");
+    (mensagens.isError
+      ? "Não foi possível carregar a conversa. Consulte a transcrição."
+      : "");
   function enviar() {
-    if (!texto.trim() || ocupado || gravando) return;
+    if (!texto.trim() || ocupado) return;
     interacao.enviarTexto(texto);
     escrever("");
   }
@@ -139,6 +146,7 @@ function ConversaPrivada({
         >
           <AudioLines className="som" aria-hidden="true" />
           <textarea
+            ref={campo}
             aria-label="Mensagem para o Jardis"
             placeholder="Escreva uma mensagem…"
             rows={1}
@@ -170,29 +178,47 @@ function ConversaPrivada({
           <button
             className={"icone mic" + (gravando ? " ligado" : "")}
             type="button"
-            aria-label={gravando ? "Concluir gravação" : "Falar com o Jardis"}
-            title={gravando ? "Concluir gravação" : "Falar"}
-            onClick={interacao.microfone}
+            aria-label={
+              interacao.voz.ativa
+                ? "Encerrar sessão de voz"
+                : "Falar com o Jardis"
+            }
+            aria-pressed={interacao.voz.ativa}
+            title={
+              interacao.voz.ativa
+                ? "Encerrar sessão de voz"
+                : "Iniciar conversa por voz"
+            }
+            onClick={
+              interacao.voz.ativa
+                ? interacao.voz.encerrar
+                : interacao.voz.iniciar
+            }
           >
             <Mic />
           </button>
           <button
             className="enviar"
             aria-label="Enviar mensagem"
-            disabled={!texto.trim() || ocupado || gravando}
+            disabled={!texto.trim() || ocupado}
           >
             <ArrowUp />
           </button>
         </form>
       }
       rodape={
-        <button
-          className="nav-item"
-          aria-expanded={painel === "transcricao"}
-          onClick={() => abrir(painel === "transcricao" ? null : "transcricao")}
-        >
-          <MessageSquareText /> Ver transcrição
-        </button>
+        <>
+          <ControlesVoz voz={interacao.voz} />
+          <button
+            className="nav-item"
+            aria-expanded={painel === "transcricao"}
+            onClick={() =>
+              abrir(painel === "transcricao" ? null : "transcricao")
+            }
+          >
+            <MessageSquareText /> Ver transcrição
+          </button>
+        </>
       }
       lateral={
         painel && (
@@ -252,6 +278,7 @@ export function HomePublica({
   }, []);
   return (
     <div id="inicio" className="home-jardis">
+      <FundoDigital />
       <a className="pular" href="#conteudo">
         Pular para a conversa
       </a>

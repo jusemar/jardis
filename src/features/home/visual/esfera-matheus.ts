@@ -1,6 +1,7 @@
 /*! Esfera de Matheus Tilli © 2026, licença MIT em /licencas/esfera-matheus.txt.
  * Adaptada de web/index.html para um canvas redimensionável e estados do Jardis. */
 import type { SinalVisual } from "../contratos";
+import { desenharOrbitas } from "./orbitas";
 
 export function montarEsfera(
   tela: HTMLCanvasElement,
@@ -12,7 +13,15 @@ export function montarEsfera(
     H = 0;
   const movimento = matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0;
-  const N = 2400;
+  const paleta = getComputedStyle(tela);
+  const cor = (nome: string) => paleta.getPropertyValue(nome).trim();
+  const azul = cor("--azul"),
+    ciano = cor("--ciano"),
+    gelo = cor("--gelo"),
+    ouro = cor("--ouro"),
+    mel = cor("--mel");
+  let anterior = -Infinity;
+  const N = 2200;
   const pontos: [number, number, number, number][] = [];
   for (let i = 0; i < N; i++) {
     const y = 1 - (i / (N - 1)) * 2;
@@ -32,6 +41,11 @@ export function montarEsfera(
   const t0 = performance.now();
   function quadro(agora: number) {
     if (!ctx || document.hidden || !W || !H) return;
+    if (!movimento.matches && agora - anterior < 32) {
+      frame = requestAnimationFrame(quadro);
+      return;
+    }
+    anterior = agora;
     const { estado: interacao, nivel: volume, nivelSaida } = sinal();
     const estado =
       interacao === "escutando"
@@ -55,18 +69,38 @@ export function montarEsfera(
 
     ctx.clearRect(0, 0, W, H);
     const cx = W / 2,
-      cy = H * 0.42;
-    const R = Math.min(W, H) * 0.2 * (1 + nivel * 0.3);
-
-    const brilho = ctx.createRadialGradient(cx, cy, R * 0.05, cx, cy, R * 2.1);
-    brilho.addColorStop(0, `rgba(255,255,255,${0.09 + nivel * 0.22})`);
-    brilho.addColorStop(0.4, `rgba(255,255,255,${0.025 + nivel * 0.05})`);
-    brilho.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = brilho;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.fillStyle = "#fff";
+      cy = H * 0.49;
+    const R = Math.min(W * 0.19, H * 0.31, 176) * (1 + nivel * 0.08);
+    ctx.save();
+    ctx.translate(cx, cy);
+    const aura = ctx.createRadialGradient(0, 0, R * 0.65, 0, 0, R * 1.85);
+    aura.addColorStop(0, "rgba(0,160,255,.20)");
+    aura.addColorStop(0.45, "rgba(0,159,255,.10)");
+    aura.addColorStop(1, "rgba(0,144,255,0)");
+    ctx.fillStyle = aura;
+    ctx.fillRect(-R * 2, -R * 2, R * 4, R * 4);
+    desenharOrbitas(ctx, R, t, false, ciano, ouro);
+    const corpo = ctx.createRadialGradient(-R * 0.28, -R * 0.45, 0, 0, 0, R);
+    corpo.addColorStop(0, "#07527a");
+    corpo.addColorStop(0.68, "#032843");
+    corpo.addColorStop(0.91, "#084366");
+    corpo.addColorStop(1, "#19749a");
+    ctx.fillStyle = corpo;
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.fill();
+    const borda = ctx.createLinearGradient(-R, 0, R, -R * 0.25);
+    borda.addColorStop(0, ciano);
+    borda.addColorStop(0.36, azul);
+    borda.addColorStop(0.63, gelo);
+    borda.addColorStop(0.8, mel);
+    borda.addColorStop(1, ouro);
+    ctx.strokeStyle = borda;
+    ctx.lineWidth = 1.2;
+    ctx.shadowColor = ciano;
+    ctx.shadowBlur = 7;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
     const cr = Math.cos(rot),
       sr = Math.sin(rot);
     const inc = 0.42,
@@ -83,23 +117,35 @@ export function montarEsfera(
         z1 = -x * sr + z * cr;
       const y1 = y * ci - z1 * si,
         z2 = y * si + z1 * ci;
-      const prof = (z2 + 1.3) / 2.6;
-      const esc = 1.4 / (1.9 - z2 * 0.5);
-      const tam = (0.55 + 1.35 * prof) * (1 + nivel * 0.35);
-      ctx.globalAlpha = Math.max(0.04, Math.min(1, 0.06 + 0.9 * prof * prof));
-      ctx.fillRect(
-        cx + x1 * R * esc - tam / 2,
-        cy + y1 * R * esc - tam / 2,
-        tam,
-        tam,
-      );
+      if (z2 < -0.12) continue;
+      const prof = Math.max(0, z2);
+      const px = x1 * R,
+        py = y1 * R;
+      const bordaLuz = Math.pow(1 - prof, 2);
+      const dourado = x1 + 0.22 * y1 + 0.1 * Math.sin(p[3]) > 0.4;
+      ctx.fillStyle = dourado
+        ? bordaLuz > 0.36
+          ? mel
+          : ouro
+        : bordaLuz > 0.35
+          ? gelo
+          : ciano;
+      ctx.globalAlpha = Math.min(1, 0.56 + 0.34 * prof + 0.38 * bordaLuz);
+      const tam =
+        (0.75 + prof * 1.08 + bordaLuz * 0.38) * Math.max(0.68, R / 145);
+      ctx.beginPath();
+      ctx.arc(px, py, tam, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
+    desenharOrbitas(ctx, R, t, true, ciano, ouro);
+    ctx.restore();
 
     if (!movimento.matches) frame = requestAnimationFrame(quadro);
   }
   function medir() {
     cancelAnimationFrame(frame);
+    anterior = -Infinity;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     W = tela.clientWidth;
     H = tela.clientHeight;

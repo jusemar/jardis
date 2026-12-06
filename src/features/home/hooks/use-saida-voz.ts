@@ -1,132 +1,84 @@
-"use client";
-
-/*! Reprodução e medição adaptadas de web/index.html de Matheus Tilli (MIT).
- * Licença completa em /licencas/esfera-matheus.txt. A origem dos segmentos é o fluxo do Jardis. */
-import { useCallback, useEffect, useRef, useState } from "react";
-
-type Saida = {
-  ctx: AudioContext;
-  medidor: AnalyserNode;
-  amostras: Uint8Array<ArrayBuffer>;
-  fontes: Set<AudioBufferSourceNode>;
-  fila: Promise<void>;
-  proximo: number;
-  finalizada: boolean;
-  comecou: boolean;
-};
-
-export function useSaidaVoz(eventos: {
-  aoTerminar: () => void;
-  aoErro: () => void;
-}) {
-  const atual = useRef<Saida | null>(null);
-  const callbacks = useRef(eventos);
-  callbacks.current = eventos;
-  const [falando, setFalando] = useState(false);
-
-  const parar = useCallback(() => {
-    const saida = atual.current;
-    if (!saida) return;
-    atual.current = null;
-    for (const fonte of saida.fontes) {
+/*! Reprodução e medição adaptadas da interface de Matheus Tilli (MIT).
+ * Licença completa em /licencas/esfera-matheus.txt. */
+export class SaidaDeVoz {
+  readonly ctx = new AudioContext();
+  private medidor = this.ctx.createAnalyser();
+  private amostras = new Uint8Array(1024);
+  private fontes = new Set<AudioBufferSourceNode>();
+  private fila = Promise.resolve();
+  private proximo = 0;
+  private geracao = 0;
+  private erro = false;
+  private terminou?: () => void;
+  constructor() {
+    this.medidor.fftSize = 1024;
+    this.medidor.connect(this.ctx.destination);
+  }
+  nivel = () => {
+    if (!this.fontes.size) return 0;
+    this.medidor.getByteTimeDomainData(this.amostras);
+    let soma = 0;
+    for (const v of this.amostras) soma += ((v - 128) / 128) ** 2;
+    return Math.min(1, Math.sqrt(soma / this.amostras.length) * 4.5);
+  };
+  adicionar(wav: string) {
+    const geracao = this.geracao;
+    this.fila = this.fila
+      .then(async () => {
+        if (geracao !== this.geracao || this.erro) return;
+        const dados = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
+        const buffer = await this.ctx.decodeAudioData(dados.buffer);
+        if (geracao !== this.geracao) return;
+        if (this.ctx.state !== "running") throw new Error("Saída suspensa");
+        const fonte = this.ctx.createBufferSource();
+        fonte.buffer = buffer;
+        fonte.connect(this.medidor);
+        this.fontes.add(fonte);
+        fonte.onended = () => {
+          fonte.disconnect();
+          this.fontes.delete(fonte);
+          if (!this.fontes.size) this.terminou?.();
+        };
+        const inicio = Math.max(this.ctx.currentTime, this.proximo);
+        fonte.start(inicio);
+        this.proximo = inicio + buffer.duration;
+        window.dispatchEvent(new Event("jardis:audio-inicio"));
+      })
+      .catch(() => {
+        if (geracao === this.geracao) this.erro = true;
+      });
+  }
+  async concluir() {
+    const geracao = this.geracao;
+    await this.fila;
+    if (geracao !== this.geracao) return;
+    if (this.erro || this.ctx.state !== "running")
+      throw new Error(
+        "Reprodução bloqueada. Confira a saída e o som da aba e inicie a voz novamente.",
+      );
+    if (this.fontes.size)
+      await new Promise<void>((resolve) => {
+        this.terminou = resolve;
+      });
+    this.terminou = undefined;
+  }
+  interromper() {
+    this.geracao++;
+    this.erro = false;
+    this.proximo = 0;
+    this.fila = Promise.resolve();
+    for (const fonte of this.fontes) {
       fonte.onended = null;
       fonte.stop();
       fonte.disconnect();
     }
-    saida.medidor.disconnect();
-    void saida.ctx.close().catch(() => undefined);
-    setFalando(false);
-  }, []);
-  useEffect(() => parar, [parar]);
-
-  // Gesto explícito do microfone. O medidor observa apenas a saída de voz sintetizada.
-  function desbloquear() {
-    parar();
-    const ctx = new AudioContext();
-    const medidor = ctx.createAnalyser();
-    medidor.fftSize = 1024;
-    medidor.connect(ctx.destination);
-    const saida: Saida = {
-      ctx,
-      medidor,
-      amostras: new Uint8Array(1024),
-      fontes: new Set(),
-      fila: Promise.resolve(),
-      proximo: 0,
-      finalizada: false,
-      comecou: false,
-    };
-    atual.current = saida;
-    void ctx.resume().catch(() => {
-      if (atual.current === saida) callbacks.current.aoErro();
-    });
+    this.fontes.clear();
+    this.terminou?.();
+    this.terminou = undefined;
   }
-
-  function concluirSeVazia(saida: Saida) {
-    if (atual.current !== saida || !saida.finalizada || saida.fontes.size)
-      return;
-    parar();
-    callbacks.current.aoTerminar();
+  fechar() {
+    this.interromper();
+    this.medidor.disconnect();
+    void this.ctx.close().catch(() => undefined);
   }
-
-  function enfileirar(wav: string) {
-    const saida = atual.current;
-    if (!saida) return;
-    saida.fila = saida.fila
-      .then(async () => {
-        if (atual.current !== saida) return;
-        const bytes = Uint8Array.from(atob(wav), (c) => c.charCodeAt(0));
-        const buffer = await saida.ctx.decodeAudioData(bytes.buffer);
-        if (atual.current !== saida) return;
-        if (saida.ctx.state !== "running")
-          throw new Error("Reprodução suspensa");
-        const fonte = saida.ctx.createBufferSource();
-        fonte.buffer = buffer;
-        fonte.connect(saida.medidor);
-        saida.fontes.add(fonte);
-        fonte.onended = () => {
-          fonte.disconnect();
-          saida.fontes.delete(fonte);
-          concluirSeVazia(saida);
-        };
-        const quando = Math.max(saida.ctx.currentTime, saida.proximo);
-        saida.proximo = quando + buffer.duration;
-        fonte.start(quando);
-        if (!saida.comecou) {
-          saida.comecou = true;
-          setFalando(true);
-          window.dispatchEvent(
-            new CustomEvent("jardis:audio-inicio", {
-              detail: { t: performance.now() },
-            }),
-          );
-        }
-      })
-      .catch(() => {
-        if (atual.current === saida) {
-          parar();
-          callbacks.current.aoErro();
-        }
-      });
-  }
-
-  function finalizar() {
-    const saida = atual.current;
-    if (!saida) return;
-    void saida.fila.then(() => {
-      saida.finalizada = true;
-      concluirSeVazia(saida);
-    });
-  }
-
-  const nivelSaida = useCallback(() => {
-    const saida = atual.current;
-    if (!saida?.comecou) return 0;
-    saida.medidor.getByteTimeDomainData(saida.amostras);
-    let soma = 0;
-    for (const v of saida.amostras) soma += ((v - 128) / 128) ** 2;
-    return Math.min(1, Math.sqrt(soma / saida.amostras.length) * 4.5);
-  }, []);
-
-  return { falando, desbloquear, parar, enfileirar, finalizar, nivelSaida };
 }

@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { chavesConversas } from "@/features/conversas/constants/chaves-query";
-import { useGravador } from "@/features/conversas/hooks/use-gravador";
 import { lerNdjson } from "@/features/conversas/lib/ler-ndjson";
 import { transcreverAudio } from "@/features/voz/actions/transcrever-audio";
 import type { EventoFluxo } from "@/features/voz/lib/fala-progressiva";
@@ -16,7 +15,7 @@ import {
   type SessaoHome,
 } from "../contratos";
 import { consultarPainel } from "../queries/consultar-painel";
-import { useSaidaVoz } from "./use-saida-voz";
+import { useSessaoVoz } from "./use-sessao-voz";
 
 export function useInteracaoHome(
   sessao: SessaoHome,
@@ -34,8 +33,7 @@ export function useInteracaoHome(
   const fluxo = useRef<AbortController | null>(null);
   const turno = useRef(0);
   const usando = useRef(false);
-  const falhaDeSaida = useRef(false);
-  const gravacaoValida = useRef(false);
+
   const mensagens = useQuery({
     queryKey: chavesConversas.mensagens(contexto, id),
     queryFn: async () =>
@@ -69,27 +67,23 @@ export function useInteracaoHome(
       /* Armazenamento opcional. */
     }
     const sequencia = turno;
-    const captura = gravacaoValida;
     return () => {
-      captura.current = false;
       sequencia.current++;
       fluxo.current?.abort();
     };
   }, [chave]);
 
-  const fala = useSaidaVoz({
-    aoTerminar: () => setEstado("disponivel"),
-    aoErro: () => {
-      falhaDeSaida.current = true;
-      setEstado("indisponivel");
-      avisar("Não foi possível reproduzir a voz. A resposta está em texto.");
+  const voz = useSessaoVoz(sessao.silencioMs, {
+    aoFrase: transcrever,
+    aoCancelar: cancelarTurno,
+    estado: (fase, aviso) => {
+      setEstado(fase);
+      avisar(aviso);
     },
   });
-
   async function enviar(texto: string, origem: "voz" | "texto") {
     const comando = comandoDaHome(texto);
     if (comando) {
-      if (origem === "voz") fala.parar();
       if (origem === "voz") avisar("Você disse “" + texto + "”.");
       if (comando === "admin") {
         if (sessao.painel) window.location.assign("/admin");
@@ -107,11 +101,12 @@ export function useInteracaoHome(
     setPergunta(texto);
     setResposta("");
     avisar("");
-    const falar = origem === "voz";
+    const falar = origem === "voz" && voz.somHabilitado();
     let conversa = id;
     let terminou = false;
     let recebeuAudio = false;
     let erro = "";
+    let erroSintese = false;
     try {
       const r = await fetch("/api/conversas/fluxo", {
         method: "POST",
@@ -158,9 +153,10 @@ export function useInteracaoHome(
             break;
           case "audio":
             recebeuAudio = true;
-            if (falar) fala.enfileirar(evento.wav);
+            if (falar) voz.enfileirar(evento.wav);
             break;
           case "audio-indisponivel":
+            erroSintese = true;
             avisar("Voz indisponível. A resposta está em texto.");
             break;
           case "erro":
@@ -177,20 +173,20 @@ export function useInteracaoHome(
             "A conexão foi interrompida. Consulte a transcrição antes de reenviar.",
         );
       if (geracao !== turno.current) return;
-      usando.current = false;
-      if (recebeuAudio && !falhaDeSaida.current) fala.finalizar();
-      else {
-        if (falar) fala.parar();
-        setEstado("disponivel");
+      if (falar && voz.somHabilitado()) {
+        if (erroSintese || !recebeuAudio)
+          throw new Error(
+            "A síntese de voz está indisponível. A resposta está na transcrição. Tente iniciar a voz novamente.",
+          );
+        await voz.concluir();
       }
-      avisar(
-        falar && (!recebeuAudio || falhaDeSaida.current)
-          ? "Voz indisponível. A resposta está em texto."
-          : "",
-      );
+      if (geracao === turno.current) {
+        setEstado("disponivel");
+        avisar("");
+      }
     } catch (e) {
       if (!controle.signal.aborted && geracao === turno.current) {
-        fala.parar();
+        if (origem === "voz") throw e;
         setEstado("erro");
         avisar(e instanceof Error ? e.message : "Falha de comunicação.");
       }
@@ -230,18 +226,17 @@ export function useInteracaoHome(
       const r = await transcreverAudio(form);
       if (geracao !== turno.current) return;
       if (!r.ok) {
-        fala.parar();
-        setEstado(r.motivo === "sem_fala" ? "disponivel" : "erro");
-        avisar(r.erro);
-        return;
+        if (r.motivo === "sem_fala") {
+          avisar(r.erro);
+          return;
+        }
+        throw new Error(r.erro);
       }
-      avisar("");
       await enviar(r.texto, "voz");
-    } catch {
-      if (geracao === turno.current) {
-        setEstado("erro");
-        avisar("Falha ao transcrever sua fala.");
-      }
+    } catch (e) {
+      throw new Error(
+        e instanceof Error ? e.message : "Falha ao enviar o áudio ao Jardis.",
+      );
     } finally {
       if (geracao === turno.current) {
         usando.current = false;
@@ -249,81 +244,16 @@ export function useInteracaoHome(
       }
     }
   }
-  const mic = useGravador({
-    aoFala: (blob) => {
-      if (gravacaoValida.current) void transcrever(blob);
-    },
-    aoSilencio: () => {
-      if (!gravacaoValida.current) return;
-      fala.parar();
-      avisar("Nenhuma fala detectada.");
-      setEstado((anterior) =>
-        anterior === "interrompido" ? anterior : "disponivel",
-      );
-    },
-    aoErro: (m) => {
-      fala.parar();
-      setEstado("erro");
-      avisar(m);
-    },
-  });
-
-  function interromper() {
-    gravacaoValida.current = false;
+  function cancelarTurno() {
     turno.current++;
     usando.current = false;
     fluxo.current?.abort();
     fluxo.current = null;
-    mic.cancelar();
-    fala.parar();
     setOcupado(false);
     setEstado("interrompido");
     avisar("");
     setPergunta("");
     setResposta("");
-  }
-  const parar = useRef<() => void>(() => {});
-  parar.current = () => {
-    if (usando.current || mic.gravando || fala.falando) interromper();
-  };
-  useEffect(() => {
-    const ocultar = () => {
-      if (document.hidden) parar.current();
-    };
-    document.addEventListener("visibilitychange", ocultar);
-    return () => document.removeEventListener("visibilitychange", ocultar);
-  }, []);
-  function microfone() {
-    if (mic.gravando) return mic.encerrar();
-    if (
-      typeof MediaRecorder === "undefined" ||
-      typeof AudioContext === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia
-    ) {
-      setEstado("indisponivel");
-      avisar("Este navegador não oferece gravação de voz. Use o texto.");
-      return;
-    }
-    interromper();
-    gravacaoValida.current = true;
-    falhaDeSaida.current = false;
-    avisar("");
-    try {
-      fala.desbloquear();
-    } catch {
-      falhaDeSaida.current = true;
-      avisar("Reprodução de voz indisponível.");
-    }
-    setEstado("escutando");
-    void mic
-      .iniciar(
-        sessao.silencioMs === null ? "manual" : "automatico",
-        sessao.silencioMs ?? undefined,
-      )
-      .catch(() => {
-        setEstado("erro");
-        avisar("Não foi possível abrir o gravador.");
-      });
   }
   return {
     id,
@@ -333,17 +263,19 @@ export function useInteracaoHome(
     resposta,
     aviso,
     estado,
-    nivel: mic.nivel,
-    nivelSaida: fala.nivelSaida,
     ocupado,
-    gravando: mic.gravando,
-    interrompivel:
-      ocupado || mic.gravando || fala.falando || estado === "respondendo",
-    microfone,
-    interromper,
+    voz,
+    nivel: voz.nivel,
+    nivelSaida: voz.nivelSaida,
+    gravando: voz.gravando,
+    interrompivel: ocupado || estado === "respondendo",
+    interromper: () => {
+      if (voz.ativa) voz.interromper();
+      else cancelarTurno();
+    },
     enviarTexto(texto: string) {
-      if (usando.current || mic.gravando || !texto.trim()) return;
-      fala.parar();
+      if (usando.current || !texto.trim()) return;
+      if (voz.ativa) voz.encerrar();
       void enviar(texto.trim(), "texto");
     },
   };

@@ -14,12 +14,14 @@ import {
   contextos,
   conversas,
   entidades,
+  fatos,
   perfisPlataforma,
   tarefas,
   vinculosContexto,
 } from "@/db/schema";
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
 import type { ContextoAutorizado } from "@/features/autenticacao/queries/obter-acesso";
+import { reindexarEntidades } from "@/features/conhecimento/lib/indexar";
 import type { EscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
 import { prepararConhecimento } from "@/features/conversas/lib/conhecimento-turno";
 
@@ -94,14 +96,39 @@ before(async () => {
       })
       .returning();
     contextosCriados.push(c!.id);
-    await admin.db.insert(entidades).values({
-      contextoId: c!.id,
-      tipo: "fornecedor",
-      nome: `${prefixo} fornecedor fictício ${sufixo}`,
-      chave: `${prefixo}-${sufixo}`,
-      origem: "sistema",
-      confirmacao: "verificado",
-    });
+    const [forn] = await admin.db
+      .insert(entidades)
+      .values({
+        contextoId: c!.id,
+        tipo: "fornecedor",
+        nome: `${prefixo} fornecedor fictício ${sufixo}`,
+        chave: `${prefixo}-${sufixo}`,
+        origem: "sistema",
+        confirmacao: "verificado",
+      })
+      .returning();
+    // Fatos com palavras periféricas ("prazo de entrega") e o que ele fornece (cabos de aço).
+    await admin.db.insert(fatos).values([
+      {
+        contextoId: c!.id,
+        entidadeId: forn!.id,
+        atributo: "prazo_entrega",
+        valor: { tipo: "prazo", valor: 6, unidade: "dias úteis" },
+        valorTexto: "6 dias úteis",
+        confirmacao: "verificado",
+        origem: "sistema",
+      },
+      {
+        contextoId: c!.id,
+        entidadeId: forn!.id,
+        atributo: "observacao",
+        valor: { tipo: "texto", valor: "fornece cabos de aço" },
+        valorTexto: "fornece cabos de aço",
+        confirmacao: "verificado",
+        origem: "sistema",
+      },
+    ]);
+    await reindexarEntidades(admin.db as never, [forn!.id]);
     criados.push({
       id: c!.id,
       slug: c!.slug,
@@ -165,18 +192,47 @@ after(async () => {
 });
 
 describe("recuperação: registros existentes aparecem (cenário Home × Admin)", () => {
-  test("'Mostre meus fornecedores.' lista o fornecedor autorizado ANTES do modelo", async () => {
+  test("listagem pura: a resposta inteira são os registros, pelo código (sem complemento do modelo)", async () => {
     const p = await turno(colaborador, "Mostre meus fornecedores.");
-    assert.equal(p.respostaDeterministica, null);
-    assert.match(p.nota ?? "", /Pelos registros do Jardis/);
+    assert.match(p.respostaDeterministica ?? "", /Pelos registros do Jardis/);
     assert.match(
-      p.nota ?? "",
+      p.respostaDeterministica ?? "",
       new RegExp(`nucleo fornecedor fictício ${sufixo}`),
+    );
+    // Com resposta determinística a rota não chama o modelo (mesmo caminho dos registros e da ausência).
+    assert.equal(
+      (p.metadados as { conhecimento: { listagem?: string } }).conhecimento
+        .listagem,
+      "pura",
     );
     // Isolamento: o fornecedor do contexto sem vínculo nunca aparece.
     assert.doesNotMatch(
-      `${p.nota}\n${enviado(p)}`,
+      p.respostaDeterministica ?? "",
       new RegExp(`alheio fornecedor fictício ${sufixo}`),
+    );
+  });
+
+  test("listagem com pedido de análise: registros pelo código + modelo, com validação contra negação", async () => {
+    const p = await turno(
+      colaborador,
+      "Quais fornecedores eu tenho e qual deles você recomenda priorizar?",
+    );
+    assert.equal(p.respostaDeterministica, null);
+    assert.match(p.nota ?? "", /Pelos registros do Jardis/);
+    assert.equal(
+      (p.metadados as { conhecimento: { listagem?: string } }).conhecimento
+        .listagem,
+      "com_analise",
+    );
+    const nega = p.descartar.find((re) =>
+      re.test("Não há registros de fornecedores no sistema."),
+    );
+    assert.ok(nega, "frase que nega os registros é descartada");
+    assert.ok(
+      !p.descartar.some((re) =>
+        re.test("Não há registro do prazo de entrega desse fornecedor."),
+      ),
+      "lacuna específica é mantida",
     );
   });
 
@@ -192,10 +248,34 @@ describe("recuperação: registros existentes aparecem (cenário Home × Admin)"
     );
   });
 
+  test("qualificador exige casar com o próprio qualificador, não só com palavras periféricas", async () => {
+    // "prazo"/"entrega" casam com o fornecedor de cabos; "embalagens" não: ele não é apresentado como tal.
+    const errado = await turno(
+      colaborador,
+      "Qual o prazo de entrega do fornecedor de embalagens?",
+    );
+    assert.doesNotMatch(
+      `${errado.respostaDeterministica ?? ""}\n${errado.nota ?? ""}\n${enviado(errado)}`,
+      new RegExp(`nucleo fornecedor fictício ${sufixo}`),
+    );
+    const certo = await turno(
+      colaborador,
+      "Qual o prazo de entrega do fornecedor de cabos?",
+    );
+    assert.match(
+      `${certo.respostaDeterministica ?? ""}\n${certo.nota ?? ""}\n${enviado(certo)}`,
+      new RegExp(`nucleo fornecedor fictício ${sufixo}`),
+    );
+  });
+
   test("variações inéditas também mostram os registros", async () => {
     for (const t of ["Exiba os fornecedores.", "Quais são os fornecedores?"]) {
       const p = await turno(colaborador, t);
-      assert.match(p.nota ?? "", /Pelos registros do Jardis/, t);
+      assert.match(
+        p.respostaDeterministica ?? "",
+        /Pelos registros do Jardis/,
+        t,
+      );
     }
   });
 });
@@ -249,6 +329,32 @@ describe("capacidades: pelo registro de agentes, sem criar tarefa", () => {
     const texto = `${p.respostaDeterministica ?? ""}${p.nota ?? ""}`;
     assert.match(texto, /Ainda não executo ações externas/);
     assert.match(texto, /pesquisar fornecedores/);
+  });
+});
+
+describe("contexto de empresa ativo: só entra quando a mensagem é empresarial", () => {
+  test("saudação e conversa casual não recebem a empresa do contexto", async () => {
+    for (const t of [
+      "Boa tarde, Jardis!",
+      "Estou meio cansado hoje.",
+      "Me conta uma curiosidade sobre polvos.",
+    ]) {
+      const p = await turno(colaborador, t);
+      assert.doesNotMatch(
+        enviado(p),
+        new RegExp(`nucleo fictício ${sufixo}`),
+        t,
+      );
+      assert.doesNotMatch(enviado(p), /Regras para assuntos das empresas/, t);
+    }
+  });
+
+  test("consulta empresarial no mesmo contexto recebe a empresa e os registros", async () => {
+    const p = await turno(
+      colaborador,
+      "Qual é o pedido mínimo dos fornecedores e qual deles é melhor?",
+    );
+    assert.match(enviado(p), new RegExp(`nucleo fictício ${sufixo}`));
   });
 });
 

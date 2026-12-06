@@ -17,10 +17,20 @@ import {
   analisarIntencao,
   dependeDoHistorico,
   ehListagem,
+  pedeAnalise,
   pedeConselhoOuOpiniao,
 } from "@/features/conhecimento/lib/interpretar";
 import { qualificadorSemRegistro } from "@/features/conhecimento/lib/recuperar";
 import { TextoMarkdown } from "@/features/conversas/components/texto-markdown";
+import {
+  filtroDoTurno,
+  negacaoDosRegistros,
+} from "@/features/conversas/lib/higiene-resposta";
+import {
+  descreverContextoAtivo,
+  montarBlocosDinamicos,
+  montarPromptSistema,
+} from "@/features/motores/lib/prompt-sistema";
 import { limparParaFala } from "@/features/voz/lib/tratamento-texto";
 
 const agentes = (
@@ -268,5 +278,96 @@ describe("consulta por tipo com qualificador específico", () => {
     assert.ok(
       !qualificadorSemRegistro("Quais fornecedores da Nooo?", forn, ctx),
     );
+  });
+});
+
+describe("coerência com os registros recuperados (qualquer tipo)", () => {
+  test("negação global de um tipo presente é descartada; lacuna específica é mantida", () => {
+    const casos: Array<[string[], string, boolean]> = [
+      [["cliente"], "Não há clientes registrados no sistema.", true],
+      [["cliente"], "Nenhum cliente foi encontrado.", true],
+      [["servico"], "Não existem serviços cadastrados.", true],
+      [["produto"], "Não encontrei produtos registrados.", true],
+      [["pessoa"], "Não há registros sobre pessoas.", true],
+      [["conhecimento"], "Não tenho informações registradas.", true],
+      [["cliente"], "Não há registro do telefone desse cliente.", false],
+      [
+        ["produto"],
+        "Não encontrei informação sobre o prazo de entrega.",
+        false,
+      ],
+      [["fornecedor"], "Não há clientes registrados.", false], // tipo não recuperado: pode ser verdade
+      [["cliente"], "A Clínica Sol é sua cliente desde março.", false],
+    ];
+    for (const [tipos, frase, descarta] of casos)
+      assert.equal(
+        negacaoDosRegistros(tipos)!.test(frase),
+        descarta,
+        `${tipos} | ${frase}`,
+      );
+    assert.equal(negacaoDosRegistros([]), null);
+  });
+
+  test("filtro do turno retira só a frase contraditória do fluxo do modelo", () => {
+    let saida = "";
+    const f = filtroDoTurno((d) => (saida += d), {
+      filtrarPorFrase: false,
+      descartar: [negacaoDosRegistros(["fornecedor"])!],
+    });
+    for (const pedaco of [
+      "Recomendo priorizar a Alfa, que tem o menor prazo. ",
+      "Não há fornecedores reg",
+      "istrados no sistema. Vale confirmar o frete.",
+    ])
+      f.adicionar(pedaco);
+    f.concluir();
+    assert.equal(
+      saida,
+      "Recomendo priorizar a Alfa, que tem o menor prazo. Vale confirmar o frete.",
+    );
+  });
+
+  test("análise × listagem pura", () => {
+    for (const t of [
+      "Quais clientes temos e qual é o mais antigo?",
+      "Liste os serviços e compare os valores.",
+      "Quais produtos vale a pena destacar?",
+    ])
+      assert.ok(pedeAnalise(t), t);
+    for (const t of [
+      "Liste meus serviços.",
+      "Quais são os contatos da Netviu?",
+    ])
+      assert.ok(!pedeAnalise(t), t);
+  });
+});
+
+describe("empresa do contexto fora do prompt fixo", () => {
+  test("modo contexto: prompt fixo sem a empresa; descrição só no bloco dinâmico", () => {
+    const c = {
+      slug: "loja-teste",
+      nome: "Loja Teste Fictícia",
+      tipo: "empresa" as const,
+      ficticio: true,
+    };
+    const sistema = montarPromptSistema(
+      { modo: "contexto", contexto: c },
+      false,
+    );
+    assert.doesNotMatch(sistema, /Loja Teste Fictícia/);
+    assert.match(descreverContextoAtivo(c), /empresa Loja Teste Fictícia/);
+    const casual = montarBlocosDinamicos({
+      conhecimento: "",
+      precisaDeDados: false,
+      ecossistema: descreverContextoAtivo(c),
+    });
+    assert.doesNotMatch(casual, /Loja Teste/);
+    const negocio = montarBlocosDinamicos({
+      conhecimento: "",
+      precisaDeDados: true,
+      empresarial: true,
+      ecossistema: descreverContextoAtivo(c),
+    });
+    assert.match(negocio, /Loja Teste Fictícia/);
   });
 });

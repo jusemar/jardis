@@ -181,3 +181,19 @@ pela divisão, com arraste ou setas. No celular, fica acima dos controles.
 A legenda de voz usa o mesmo segmentador da síntese e acompanha o início de
 cada trecho agendado. A sincronização é aproximada e não usa marcações por
 palavra. A leitura de mensagens gravadas usa o endpoint autenticado de voz.
+
+### Resultados da comparação com uma conta fictícia
+
+O teste usa a mesma conta e o mesmo contexto nas duas interfaces e lê as
+respostas persistidas. Os resultados variam entre gerações. A saudação soou
+natural nas duas telas. Ambas aceitaram conversar sobre temas variados e
+distinguiram IA de automação, mas deram explicações imprecisas sobre a cor do
+céu. Na ideia de negócio, o Admin trouxe fornecedores, preços e registros
+quando o usuário só tinha aberto o assunto.
+
+O projeto pessoal sem registro recebeu a mesma resposta nas duas telas.
+A pergunta sobre pesquisa atualizada recebeu em ambas um aviso sobre compras,
+negociação e campanhas, sem esclarecer o que se podia pesquisar. A Home
+mostrou corretamente um fornecedor fictício no painel estruturado. O Admin
+respondeu no chat que não havia fornecedores registrados. Os caminhos e as
+permissões de recuperação de fornecedores merecem investigação específica.

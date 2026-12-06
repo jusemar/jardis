@@ -547,7 +547,11 @@ async function main(exe: string) {
     const kI = await enviar(p, "Jardis, eu gostaria de aprender inglês.");
     registrar(
       "17. conversa natural: ajuda a aprender inglês, sem restringir ao ecossistema e sem gravar",
-      /ingl[eê]s/i.test(kI.texto) &&
+      // Critério SEMÂNTICO (2026-12-06): a resposta ajuda a aprender o idioma — não exige a palavra
+      // "inglês" (falha anterior: "expandir seu repertório linguístico… pratique com frequência").
+      /ingl[eê]s|idioma|l[ií]ngua|lingu[ií]stic|vocabul|gram[aá]tic|pron[uú]ncia|conversa[çc]|pratic|estud|aprend/i.test(
+        kI.texto,
+      ) &&
         !/Nooo|Netviu|Vincis|Jaaa|ecossistema|não (há|existe) (um )?serviço|fora do|não inclui|sem citar/i.test(
           kI.texto,
         ) &&

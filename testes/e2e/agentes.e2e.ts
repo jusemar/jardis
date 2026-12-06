@@ -290,7 +290,9 @@ async function main(exe: string) {
                 x.condicao,
               ),
           ) && Array.isArray(f.naoEncontrado),
-      ) && res!.dados.avisos.some((a) => /não cotações formais/.test(a)),
+      ) &&
+        // Tarefa sem resultado (ex.: busca real indisponível) vira FAIL registrado, não exceção do teste.
+        !!res?.dados.avisos.some((a) => /não cotações formais/.test(a)),
       fornecedores
         .map(
           (f) =>

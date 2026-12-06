@@ -526,6 +526,40 @@ async function main(exe: string) {
       "colaborador enviando mensagem para a Netviu → recusado",
       rFluxo.status() === 400 && /Acesso negado/.test(await rFluxo.text()),
     );
+    // Contrato dos eventos de áudio (2026-12-06): "inicio" traz `fluxo`; cada "audio" traz `texto` (o trecho
+    // sintetizado) e o mesmo `fluxo`, em ordem; campos antigos (indice, wav) preservados.
+    const rVoz = await c.p.request.post(`${BASE}/api/conversas/fluxo`, {
+      data: {
+        contexto: "nooo",
+        conversaId: null,
+        texto: "Diga em duas frases curtas por que beber água é importante.",
+        origem: "voz",
+        falar: true,
+      },
+      timeout: 120_000,
+    });
+    const evVoz = (await rVoz.text())
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    const ini = evVoz.find((e) => e.tipo === "inicio");
+    const auds = evVoz.filter((e) => e.tipo === "audio");
+    registrar(
+      "eventos de áudio com texto, fluxo e ordem (retrocompatível)",
+      rVoz.status() === 200 &&
+        typeof ini?.fluxo === "string" &&
+        auds.length > 0 &&
+        auds.every(
+          (a, i) =>
+            a.indice === i &&
+            typeof a.wav === "string" &&
+            typeof a.texto === "string" &&
+            (a.texto as string).length > 0 &&
+            a.fluxo === ini?.fluxo,
+        ) &&
+        evVoz.at(-1)?.tipo === "fim",
+      `${auds.length} segmentos: ${auds.map((a) => JSON.stringify(a.texto)).join(" ")}`,
+    );
     registrar(
       "sem rolagem horizontal no celular",
       await c.p.evaluate(

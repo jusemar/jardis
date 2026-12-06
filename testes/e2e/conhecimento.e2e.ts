@@ -502,6 +502,80 @@ async function main(exe: string) {
       `${kX.ms} ms: ${kX.texto}`,
     );
 
+    // Teste 13 (pergunta genérica) + exemplos inéditos de recuperação e de conversa natural.
+    const corpo = (t: string) => t.split(/\n\s*Conhecimento ·/)[0];
+    const naoGravou = (t: string) =>
+      !/Registrei|Atualizei/.test(t) &&
+      !/Conhecimento ·[^\n]*registrad/.test(t);
+    const kS = await enviar(
+      p,
+      "Todo sábado de manhã eu corro cinco quilômetros no parque.",
+    );
+    registrar(
+      "inédito: hábito pessoal registrado no contexto pessoal",
+      /^Registrei no seu contexto pessoal/.test(kS.texto),
+      `${kS.ms} ms: ${kS.texto}`,
+    );
+    await novaConversa(p);
+    const k13 = await enviar(p, "Jardis, o que eu faço às quartas-feiras?");
+    registrar(
+      "13. pergunta genérica em outra conversa: recupera o estudo das quartas, sem inventar descanso",
+      /estud/i.test(k13.texto) &&
+        /intelig/i.test(k13.texto) &&
+        !/descanso/i.test(corpo(k13.texto)) &&
+        naoGravou(k13.texto),
+      `${k13.ms} ms: ${k13.texto}`,
+    );
+    const kS2 = await enviar(p, "E no sábado, o que eu costumo fazer?");
+    registrar(
+      "inédito: pergunta genérica sobre outro dia recupera o hábito certo",
+      /corr/i.test(kS2.texto) && /parque|quil[oô]metro|km/i.test(kS2.texto),
+      `${kS2.ms} ms: ${kS2.texto}`,
+    );
+    const kQ = await enviar(p, "Que esporte eu pratico às quintas-feiras?");
+    registrar(
+      "inédito: pergunta pessoal sem registro: diz que não encontrou, sem inventar",
+      /não (há|tenho|encontrei)|não (está|estão) registrad|nenhum registro|sem registro|não sei/i.test(
+        kQ.texto,
+      ) &&
+        !/você (pratica|joga|faz) (futebol|natação|tênis|vôlei|basquete|musculação|corrida)/i.test(
+          corpo(kQ.texto),
+        ) &&
+        naoGravou(kQ.texto),
+      `${kQ.ms} ms: ${kQ.texto}`,
+    );
+    const kI = await enviar(p, "Jardis, eu gostaria de aprender inglês.");
+    registrar(
+      "17. conversa natural: ajuda a aprender inglês, sem restringir ao ecossistema e sem gravar",
+      /ingl[eê]s/i.test(kI.texto) &&
+        !/Nooo|Netviu|Vincis|Jaaa|ecossistema|não (há|existe) (um )?serviço|fora do|não inclui|sem citar/i.test(
+          kI.texto,
+        ) &&
+        naoGravou(kI.texto),
+      `${kI.ms} ms: ${kI.texto}`,
+    );
+    const kT = await enviar(p, "Explique em poucas palavras o que é uma API.");
+    registrar(
+      "inédito: explicação de tecnologia com conhecimento geral, sem citar empresas",
+      /API/i.test(kT.texto) &&
+        !/Nooo|Netviu|Vincis|Jaaa|ecossistema|não tenho acesso/i.test(
+          corpo(kT.texto),
+        ) &&
+        naoGravou(kT.texto),
+      `${kT.ms} ms: ${kT.texto}`,
+    );
+    const kD = await enviar(
+      p,
+      "Estou pensando em gravar um podcast sobre tecnologia. O que você acha da ideia?",
+    );
+    registrar(
+      "inédito: discussão de ideia pessoal, sem gravar e sem empresas",
+      naoGravou(kD.texto) &&
+        !/Nooo|Netviu|Vincis|Jaaa|ecossistema/i.test(corpo(kD.texto)) &&
+        corpo(kD.texto).length > 40,
+      `${kD.ms} ms: ${kD.texto}`,
+    );
+
     // 17. Não aprende hipótese.
     const h = await enviar(
       p,

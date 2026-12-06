@@ -1642,6 +1642,22 @@ describe("aprendizado empresarial generalizado (além de fornecedores e produtos
     const rec = (await recuperar("Quando eu estudo inteligência artificial?"))
       .texto;
     assert.match(rec, /quartas-feiras.*uma hora.*noite/);
+    // Teste 13: pergunta genérica com um único termo em comum ("quartas"), forma singular e forma curta.
+    for (const pergunta of [
+      "Jardis, o que eu faço às quartas-feiras?",
+      "O que eu tenho na quarta-feira à noite?",
+      "Tenho algum hábito na quarta?",
+    ])
+      assert.match(
+        (await recuperar(pergunta)).texto,
+        /quartas-feiras eu estudo/,
+        pergunta,
+      );
+    // Sem termo em comum: nada é puxado (não envia memória à toa).
+    assert.doesNotMatch(
+      (await recuperar("Que esporte eu pratico às sextas à tarde?")).texto,
+      /estudo inteligência/,
+    );
   });
 
   test("exemplos inéditos: conhecimento adquirido e responsabilidade; sem dono claro → pergunta", async () => {

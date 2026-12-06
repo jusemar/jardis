@@ -11,14 +11,17 @@ import {
   ehPergunta,
   ehPerguntaDireta,
   interpretarSolicitacao,
+  perguntaSobreFatoDoProprietario,
   temSinaisDeConhecimento,
 } from "@/features/conhecimento/lib/interpretar";
 import { contemCredencial } from "@/features/conhecimento/lib/segredos";
 import {
   chaveEntidade,
+  cobreAPergunta,
   nomeAncorado,
   numerosNoTexto,
   radical,
+  termosDeBusca,
   tokenizar,
 } from "@/features/conhecimento/lib/texto";
 import {
@@ -40,7 +43,10 @@ import {
   historicoParaModelo,
   semConfirmacoesDeRegistro,
 } from "@/features/conversas/lib/higiene-resposta";
-import { montarBlocosDinamicos } from "@/features/motores/lib/prompt-sistema";
+import {
+  montarBlocosDinamicos,
+  montarPromptSistema,
+} from "@/features/motores/lib/prompt-sistema";
 
 const CONTEXTOS = [
   { id: "1", slug: "nooo", nome: "Nooo" },
@@ -812,9 +818,95 @@ describe("declarações duráveis por critérios gerais (sem lista de verbos ou 
       ),
       ["pessoal", "nooo"],
     );
+    // Sem empresa citada, todos os autorizados (o português omite o sujeito: "Tenho algum hábito…?").
     assert.deepEqual(
-      contextosAlvo("Qual o preço do kit?", ctxs).map((c) => c.slug),
+      contextosAlvo("Tenho algum hábito na quarta?", ctxs).map((c) => c.slug),
+      ["pessoal", "nooo"],
+    );
+    assert.deepEqual(
+      contextosAlvo("Qual o preço do kit da Nooo?", ctxs).map((c) => c.slug),
       ["nooo"],
     );
+  });
+});
+
+describe("recuperação e conversa de propósito geral (teste 13 e 17)", () => {
+  test("termos de busca incluem as partes das palavras compostas (singular, plural e forma curta)", () => {
+    const pergunta = termosDeBusca("O que eu faço na quarta-feira?");
+    const nota = termosDeBusca("Todas as quartas-feiras eu estudo.");
+    for (const t of ["quarta", "feira"]) {
+      assert.ok(pergunta.includes(t), t);
+      assert.ok(nota.includes(t), t);
+    }
+    // As chaves de identidade não mudam (tokenizar segue sem as partes).
+    assert.deepEqual(tokenizar("quartas-feiras"), ["quartas-feira"]);
+  });
+
+  test("texto livre: dois termos em comum OU metade dos termos da pergunta", () => {
+    assert.ok(cobreAPergunta(1, 2)); // "o que eu faço às quartas?"
+    assert.ok(cobreAPergunta(2, 9));
+    assert.ok(!cobreAPergunta(1, 4)); // "dica para organizar a semana"
+    assert.ok(!cobreAPergunta(0, 1));
+  });
+
+  test("regras de negócio só em mensagem empresarial; conversa geral é livre e honesta", () => {
+    const sistema = montarPromptSistema(
+      {
+        modo: "geral",
+        contextos: CONTEXTOS.map((c) => ({
+          ...c,
+          tipo:
+            c.slug === "pessoal" ? ("pessoal" as const) : ("empresa" as const),
+          ficticio: true,
+        })),
+      },
+      false,
+    );
+    assert.doesNotMatch(sistema, /Prazo de entrega|sem citar as empresas/);
+    // A lista das empresas só entra em mensagem empresarial (não no prompt fixo).
+    assert.doesNotMatch(sistema, /Nooo —|Netviu —/);
+    assert.match(sistema, /propósito geral/);
+    const geral = montarBlocosDinamicos({
+      conhecimento: "",
+      precisaDeDados: false,
+      intencao: "conversa",
+    });
+    assert.doesNotMatch(geral, /Prazo de entrega|CONTRATADOS/);
+    const negocio = montarBlocosDinamicos({
+      conhecimento: "Fornecedor: Distribuidora Horizonte",
+      precisaDeDados: true,
+      intencao: "consulta",
+      empresarial: true,
+    });
+    assert.match(negocio, /Prazo de entrega/);
+    const semRegistro = montarBlocosDinamicos({
+      conhecimento: "",
+      precisaDeDados: false,
+      intencao: "consulta",
+    });
+    assert.match(semRegistro, /não significa que não exista/);
+  });
+});
+
+describe("pergunta sobre fato do proprietário × pedido de conselho (critério gramatical)", () => {
+  test("fatos dele: rotina, hábitos e dados pessoais", () => {
+    for (const f of [
+      "Que esporte eu pratico às quintas-feiras?",
+      "Qual é o meu horário de academia?",
+      "Jardis, onde eu guardo os documentos do carro?",
+      "Com quem eu almoço às terças?",
+    ])
+      assert.ok(perguntaSobreFatoDoProprietario(f), f);
+  });
+  test("conselho, explicação, opinião, afirmação ou pergunta sobre empresa não são fatos dele", () => {
+    for (const f of [
+      "Como eu faço para melhorar minha concentração nos estudos?",
+      "O que eu devo estudar primeiro?",
+      "Qual o melhor curso para mim?",
+      "O que você acha da minha ideia?",
+      "Eu gostaria de aprender inglês.",
+      "Que dia é a reunião de diretoria da Jaaa?",
+    ])
+      assert.ok(!perguntaSobreFatoDoProprietario(f), f);
   });
 });

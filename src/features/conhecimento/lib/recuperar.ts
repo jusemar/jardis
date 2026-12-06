@@ -267,6 +267,24 @@ export function contextosAlvo(texto: string, contextos: ContextoRecuperacao[]) {
   return citados.length ? citados : contextos;
 }
 
+/** Há um qualificador após a palavra do tipo ("fornecedor de embalagens"), que não seja uma empresa? */
+export function qualificadorSemRegistro(
+  texto: string,
+  palavras: string[],
+  contextos: ContextoRecuperacao[],
+): boolean {
+  const n = normalizar(texto);
+  const empresas = new Set(
+    contextos.flatMap((c) => [normalizar(c.slug), ...tokenizar(c.nome)]),
+  );
+  const re = new RegExp(
+    `\\b(?:${palavras.join("|")})(?:e?s)?\\s+(?:de|do|da|dos|das|para)\\s+(\\w{3,})`,
+    "g",
+  );
+  for (const m of n.matchAll(re)) if (!empresas.has(m[1]!)) return true;
+  return false;
+}
+
 export async function recuperarConhecimento(
   tx: TransacaoJardis,
   texto: string,
@@ -351,6 +369,15 @@ export async function recuperarConhecimento(
     string[],
   ][]) {
     if (selecionados.size >= 3 || !palavras.some((p) => tokens.has(p)))
+      continue;
+    // "Fornecedor DE EMBALAGENS" com qualificador específico que nada encontrou (sem BM25 nem menção):
+    // listar todos os fornecedores contaminaria a resposta (o 2B atribuía o prazo de um fornecedor a
+    // outro). Fica a ausência de registro. Nome de empresa não é qualificador ("fornecedores da Nooo").
+    if (
+      !lexicos.length &&
+      !exatas.length &&
+      qualificadorSemRegistro(texto, palavras, opcoes.contextos)
+    )
       continue;
     const lista = await tx
       .select({ id: entidades.id })

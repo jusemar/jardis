@@ -85,6 +85,8 @@ export const SINAIS_DOMINIO: Record<Dominio, string[]> = {
     "negociacao",
     "pedido",
     "preco",
+    "entrega",
+    "frete",
   ],
   fornecedores: [
     "fornecedor",

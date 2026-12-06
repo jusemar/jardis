@@ -4,6 +4,11 @@ import { comEscopo } from "@/db/connection";
 // Conhecimento num turno de conversa (texto ou voz): aprende com a mensagem do usuário (controlado),
 // recupera automaticamente o que for relevante e monta o pedido ao motor. Se a mensagem for só uma
 // informação a registrar, a resposta é DETERMINÍSTICA (não depende do modelo).
+import {
+  perguntaSobreCapacidade,
+  responderCapacidade,
+} from "@/features/agentes/lib/capacidades";
+import { reconhecerAgente } from "@/features/agentes/lib/orquestrador";
 import { tratarPedidoDeAgente } from "@/features/agentes/lib/pedido-conversa";
 import {
   aprenderDaMensagem,
@@ -23,8 +28,11 @@ import {
   dominiosDaMensagem,
   ehContinuacao,
   ehListagem,
+  frasesDe,
+  intencaoDaFrase,
   INTENCOES_QUE_APRENDEM,
   interpretarSolicitacao,
+  pedeConselhoOuOpiniao,
   perguntaDeResponsabilidade,
   perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
@@ -34,6 +42,7 @@ import {
   recuperarConhecimento,
   type ResultadoRecuperacao,
 } from "@/features/conhecimento/lib/recuperar";
+import { normalizar } from "@/features/conhecimento/lib/texto";
 import type { ResultadoAprendizado } from "@/features/conhecimento/types/conhecimento";
 import { extratorOllama } from "@/features/motores/lib/extrator-ollama";
 import {
@@ -99,8 +108,10 @@ const ATRIBUTOS_COMERCIAIS = [
   "periodicidade",
 ];
 
+// Atualizado em 2026-12-06: desde a Etapa 12.1 existe a pesquisa de fornecedores por agente; as ações
+// externas continuam desabilitadas.
 export const AVISO_EXECUCAO =
-  "Ainda não executo ações como negociar, comprar, enviar mensagens ou publicar campanhas; isso virá com os agentes das próximas etapas. Nada foi feito.";
+  "Ainda não executo ações externas, como negociar, comprar, enviar mensagens ou publicar campanhas; nada foi feito. O que já faço por agente é pesquisar fornecedores em páginas públicas e analisar os resultados, quando você pede.";
 
 const ROTULO_DOMINIO: Record<string, string> = {
   compras: "compras",
@@ -121,6 +132,32 @@ export async function prepararConhecimento(
 ): Promise<PreparoConhecimento> {
   const { acesso, texto } = turno;
   const t0 = Date.now();
+
+  // Pergunta sobre o que o Jardis consegue fazer: resposta do CÓDIGO, pelo registro de agentes, estado
+  // e permissões (não cria tarefa e não depende do modelo). "Você pode pesquisar fornecedores de X?"
+  // com agente reconhecido continua sendo pedido educado (vai ao orquestrador).
+  const frasesMsg = frasesDe(texto);
+  if (
+    frasesMsg.some(perguntaSobreCapacidade) &&
+    frasesMsg.every(
+      (f) => perguntaSobreCapacidade(f) || intencaoDaFrase(f) === "conversa",
+    ) &&
+    !(
+      /\b(pode|poderia|podes)\b/.test(normalizar(texto)) &&
+      reconhecerAgente(texto)
+    )
+  ) {
+    const c = await responderCapacidade(acesso, texto, turno.modoVoz);
+    return {
+      mensagens: [],
+      respostaDeterministica: c.resposta,
+      nota: null,
+      metadados: { ...c.metadados, preparoMs: Date.now() - t0 },
+      aprendeu: false,
+      filtrarPorFrase: false,
+      complemento: null,
+    };
+  }
 
   // Etapa 12.1: pedido de trabalho para um agente vira TAREFA (resposta do código, sem aprendizado).
   const pedido = await tratarPedidoDeAgente({
@@ -282,7 +319,14 @@ export async function prepararConhecimento(
     !historicoComercial &&
     !turno.modoVoz &&
     pergunta &&
-    ehListagem(texto) &&
+    // Listagem pedida ("quais…", "mostre…") ou consulta por TIPO ("meus fornecedores"): o código mostra.
+    (ehListagem(texto) ||
+      // Todos os registros vieram da consulta por TIPO ("meus fornecedores"); com entidade citada
+      // ("o preço do kit da Distribuidora…") não é listagem.
+      (!!recuperacao?.entidades.length &&
+        recuperacao.entidades.every((e) =>
+          e.motivo.startsWith("consulta por tipo"),
+        ))) &&
     recuperacao?.texto
       ? `Pelos registros do Jardis:\n${recuperacao.texto}`
       : null;
@@ -310,19 +354,52 @@ export async function prepararConhecimento(
     acesso.modo === "geral"
       ? { modo: "geral" as const, contextos: acesso.contextos }
       : { modo: "contexto" as const, contexto: acesso.contexto };
-  const dominios = dominiosDaMensagem(texto);
-  const precisaDeDados = dominios.length > 0;
-  // Mensagem EMPRESARIAL: só então entram as regras de negócio (conversa geral fica livre delas).
+  // A mensagem depende de conhecimento REGISTRADO? (domínio das empresas, fato do proprietário ou de
+  // empresa citada). Só então o modelo recebe a orientação de consulta e o aviso de "nada encontrado";
+  // perguntas gerais ("por que o céu é azul?") ficam livres deles.
+  const empresasCtx = acesso.contextos.filter((c) => c.tipo === "empresa");
+  // Uma palavra de domínio sozinha ("cliente", "vender") NÃO torna a mensagem empresarial: só conta numa
+  // CONSULTA a registros que não seja pedido de conselho/opinião ("qual o preço do kit?" sim; "o que
+  // acha de vender capas?" e "me ajude a escrever um e-mail para um cliente" não). Causa comprovada
+  // (2026-12-06): esses casos recebiam regras de negócio, "nada encontrado" e "a Nooo cuida de vendas".
+  const consultaDeDominio = analise.frases.filter(
+    (f) =>
+      f.intencao === "consulta" &&
+      !pedeConselhoOuOpiniao(f.frase) &&
+      dominiosDaMensagem(f.frase).length > 0,
+  );
+  const precisaDeDados =
+    consultaDeDominio.length > 0 ||
+    analise.frases.some(
+      (f) =>
+        perguntaSobreFatoDoProprietario(f.frase) ||
+        perguntaSobreFatoDaEmpresa(f.frase, empresasCtx),
+    );
+  const empresaCitada = contextosMencionados(texto, empresasCtx).length > 0;
+  // Interpretação do ecossistema ("a Netviu cuida do marketing") só quando a mensagem trata das empresas:
+  // empresa citada, pergunta de responsabilidade ou pedido de ação/planejamento.
+  const usarInterpretacao =
+    !!textoInterpretacao &&
+    (empresaCitada ||
+      analise.frases.some((f) => perguntaDeResponsabilidade(f.frase)) ||
+      ["execucao", "autorizacao", "planejamento"].includes(analise.principal));
+  // Mensagem EMPRESARIAL: só então entram as regras de negócio (conversa geral fica livre delas). O
+  // contexto ativo de empresa já está no prompt fixo e, sozinho, não traz as regras a uma conversa casual.
   const empresarial =
-    (acesso.modo !== "geral" && acesso.contexto.tipo === "empresa") ||
-    dominios.some((d) => d !== "pessoal") ||
-    !!recuperacao?.texto ||
-    !!textoInterpretacao ||
-    contextosMencionados(
-      texto,
-      acesso.contextos.filter((c) => c.tipo === "empresa"),
-    ).length > 0 ||
-    ["execucao", "autorizacao", "hipotetica"].includes(analise.principal);
+    consultaDeDominio.some((f) =>
+      dominiosDaMensagem(f.frase).some((d) => d !== "pessoal"),
+    ) ||
+    // Conhecimento recuperado de EMPRESA (um registro pessoal não traz regras de negócio).
+    !!recuperacao?.entidades.some(
+      (e) =>
+        acesso.contextos.find((c) => c.nome === e.contexto)?.tipo !== "pessoal",
+    ) ||
+    usarInterpretacao ||
+    empresaCitada ||
+    ["execucao", "autorizacao"].includes(analise.principal) ||
+    // Hipótese só é empresarial se tratar das empresas ("e se o fornecedor subir o preço?").
+    (analise.principal === "hipotetica" &&
+      dominiosDaMensagem(texto).some((d) => d !== "pessoal"));
   const dinamico = montarBlocosDinamicos({
     conhecimento: recuperacao?.texto ?? "",
     precisaDeDados,
@@ -331,9 +408,13 @@ export async function prepararConhecimento(
       acesso.modo === "geral"
         ? descreverEcossistema(acesso.contextos)
         : undefined,
-    intencao: analise.principal,
+    intencao:
+      analise.principal === "consulta" && !precisaDeDados && !recuperacao?.texto
+        ? undefined
+        : analise.principal,
     // Se o código vai dizer quem é responsável, o modelo não recebe o assunto (não o repete nem o erra).
-    interpretacao: complemento ? undefined : textoInterpretacao,
+    interpretacao:
+      complemento || !usarInterpretacao ? undefined : textoInterpretacao,
     registro: nota,
     registrosMostrados: !!registrosMostrados || !!historicoComercial,
     responsabilidadeDita: !!complemento,

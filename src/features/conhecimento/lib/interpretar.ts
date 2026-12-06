@@ -176,7 +176,7 @@ export function ehContinuacao(texto: string): boolean {
 
 /** Pedido de listagem ou comparação ("quais produtos…", "compare os preços…", "qual o mais barato"). */
 export function ehListagem(texto: string): boolean {
-  return /\b(quais|compar\w*|list\w*|melhores?|mais barat\w*|menor preco|ranking)\b/.test(
+  return /\b(quais|compar\w*|list\w*|mostr\w*|exib\w*|relacion\w*|melhores?|mais barat\w*|menor preco|ranking)\b/.test(
     normalizar(texto),
   );
 }
@@ -221,7 +221,7 @@ const EXECUCAO_RE = new RegExp(
   `(^|[,;:]\\s*)(por favor\\s+)?(compre|encomende|envie|mande|negocie|solicite|peca|cote|publique|divulgue|crie|contrate|pague|ligue|agende|dispare|lance|cancele|feche|pesquise|procure|busque|faca)\\b|\\b(quero|preciso) que (voce )?(${ACAO_REAL})\\b|^(voce )?(pode|poderia|consegue) (${ACAO_REAL})\\b|\\bentre em contato\\b`,
 );
 const CONSULTA_RE =
-  /(^|[,;:]\s*)(consulte|liste|mostre|compare|verifique|confira|veja|me diga|me fale|diga|fale|informe|explique|resuma|me mostre|me lembre|lembre-me)\b/;
+  /(^|[,;:]\s*)(consulte|liste|mostre|exiba|apresente|relacione|compare|verifique|confira|veja|me diga|me fale|diga|fale|informe|explique|resuma|me mostre|me lembre|lembre-me)\b/;
 const CORRECAO_RE =
   /\b(na verdade|corrigindo|correcao|corrija|corrigir|errei|estava errad\w*|esta errad\w*|o correto e|o certo e|e sim|correto e|correta e|empresa errada|lugar errado|registrou errado|registrou na|pertence (a|ao|as|aos)|nao pertence|nao e (uma |um )?(despesa|receita)|nao e mais valid\w*|deixou de valer|nao vale mais|desconsidere|incorret\w*)\b/;
 /**
@@ -233,6 +233,16 @@ export const ORIENTACAO_RE =
 const ATUALIZACAO_RE =
   /\b(aumentou|aumentaram|baixou|baixaram|subiu|subiram|caiu|cairam|mudou|mudaram|alterou|reduziu|reajust\w*|passou a|passou para|agora (e|custa|custam|sao|esta|o|a)|atualize|atualizar|atualizou|novo preco|nova condicao)\b|\bde rs \d+( \d+)? para\b/;
 const REGISTRO_RE = /^(registre|anote|guarde|memorize|lembre que|saiba que)\b/;
+/**
+ * Pedido de CONTEÚDO ou de AJUDA que a própria resposta atende ("faça uma tabela comparando…", "crie
+ * um plano de estudos", "escreva um e-mail para um cliente", "me ajude a organizar…"): é conversa, não
+ * ação externa nem informação a registrar. Critério gramatical: verbo de produção + artefato de texto
+ * (ou "ajude a" + verbo; verbos de REDAÇÃO pura — escreva, redija, traduza, resuma — nunca executam nem
+ * informam nada e bastam sozinhos). "Envie o e-mail", "crie a campanha da Nooo" e "faça o pedido" continuam
+ * sendo execução (enviar não é produzir texto; campanha e pedido não são artefatos de texto).
+ */
+const PEDIDO_DE_CONTEUDO =
+  /^(por favor\s+)?(me\s+)?(faca|facam|crie|escreva|redija|monte|elabore|gere|prepare|desenhe|traduza|reescreva|resuma|liste|compare|sugira|de|da)(-me)?(\s+(para|pra) mim)?\s+(me\s+)?((um|uma|uns|umas|o|a|os|as|algumas?|alguns|tres|cinco|\d+)\s+)?(\w+\s+)?(texto|tabela|lista|plano|resumo|exemplos?|rascunho|modelo|roteiro|mensagem|e ?mail|carta|post|legenda|descricao|comparacao|comparativo|explicacao|codigo|script|poema|historia|ideias?|sugest\w+|perguntas?|quadro|esquema|cronograma|checklist|planilha|apresentacao|discurso|frases?|nomes?|titulos?|slogans?)\b|^(por favor\s+)?(me\s+)?ajud\w*(-me)?(\s+me)?\s+(a|com)\s|^(por favor\s+)?(me\s+)?(escreva|redija|reescreva|traduza|resuma|descreva|parafraseie|revise|corrija o texto)\b/;
 
 /** Divide a mensagem em frases (sem quebrar "R$ 85,00" nem abreviações comuns). */
 export function frasesDe(texto: string): string[] {
@@ -278,6 +288,8 @@ export function intencaoDaFrase(frase: string): Intencao {
       ? "registro"
       : "atualizacao";
   if (PLANEJAMENTO_RE.test(n)) return "planejamento";
+  // Depois do planejamento ("monte um plano para negociar…" segue sendo planejamento).
+  if (PEDIDO_DE_CONTEUDO.test(n)) return "conversa";
   if (EXECUCAO_RE.test(n)) return "execucao";
   if (CONSULTA_RE.test(n)) return "consulta";
   if (CORRECAO_RE.test(n)) return "correcao";
@@ -310,6 +322,11 @@ const PRONOME_DO_PROPRIETARIO = /\b(eu|meu|minha|meus|minhas|mim|comigo)\b/;
 // Conselho, possibilidade, finalidade ou opinião: a resposta é conhecimento geral, não um fato dele.
 const CONSELHO_OU_MODAL =
   /\b(posso|podia|poderia|devo|deveria|consigo|conseguiria|preciso|precisaria|(para|pra) (mim|\w+(ar|er|ir))|recomenda\w*|sugere|sugest\w*|acha|melhor|ideia|dica\w*)\b/;
+
+/** Pedido de conselho, opinião, possibilidade ou finalidade ("o que acha?", "como posso…?"). */
+export function pedeConselhoOuOpiniao(frase: string): boolean {
+  return CONSELHO_OU_MODAL.test(normalizar(frase));
+}
 
 /**
  * Pergunta sobre um FATO do próprio proprietário (rotina, hábitos, dados dele): "que esporte eu pratico
@@ -459,6 +476,18 @@ export function dependeDoHistorico(texto: string): boolean {
     .trim();
   if (!t) return false;
   if (ehContinuacao(texto) || REFERENCIA_AO_ANTERIOR.test(t)) return true;
+  // Pedido de ELABORAÇÃO sobre a resposta anterior, sem assunto próprio ("me dá um exemplo simples",
+  // "explique melhor", "resuma em tópicos", "pode detalhar?"): só faz sentido com o histórico.
+  if (
+    t.split(/\s+/).length <= 8 &&
+    /\b(exemplos?|detalh\w*|resum\w*|melhor|mais simples|simplifi\w*|aprofund\w*|continu\w*|de novo|outra vez|em topicos|em tabela|numa tabela|em uma tabela|em lista|traduz\w*|reformul\w*|mais curt\w*|mais long\w*)\b/.test(
+      t,
+    ) &&
+    !/\b(de|do|da|dos|das|sobre)\s+(?!novo\b)\w{4,}/.test(
+      t.replace(/\b(exemplos?|detalh\w*|resum\w*)\b/g, ""),
+    )
+  )
+    return true;
   const palavras = t.split(/\s+/).length;
   // Muito curta e sem ser cumprimento/agradecimento ("e o prazo?", "por quê?", "e a Vincis?").
   return (

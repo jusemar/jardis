@@ -418,6 +418,90 @@ async function main(exe: string) {
       `copiado=${JSON.stringify(copiado)} rótulo=${rotulo}/${rotuloDepois}`,
     );
 
+    // Conhecimento geral e pessoal (testes 10–12 da validação manual + exemplos inéditos).
+    await novaConversa(p);
+    const k10 = await enviar(
+      p,
+      "Jardis, todas as sextas-feiras, a Vincis realiza uma reunião interna para avaliar as pendências da semana.",
+    );
+    registrar(
+      "10. informação geral da Vincis: confirmada pelo código, sem data/hora inventada",
+      /^Registrei na Vincis: “Todas as sextas-feiras, a Vincis realiza uma reunião interna para avaliar as pendências da semana\.”/.test(
+        k10.texto,
+      ) && !/\d{1,2}h|abril|próxim/.test(k10.texto),
+      `${k10.ms} ms: ${k10.texto}`,
+    );
+    const k12 = await enviar(
+      p,
+      "Jardis, todas as quartas-feiras eu estudo inteligência artificial durante uma hora no período da noite.",
+    );
+    registrar(
+      "12. rotina pessoal: contexto pessoal, dia, duração e período preservados, sem obrigações inventadas",
+      /^Registrei no seu contexto pessoal: “Todas as quartas-feiras eu estudo inteligência artificial durante uma hora no período da noite\.”/.test(
+        k12.texto,
+      ) && !/prazo|você informará|a partir de agora/i.test(k12.texto),
+      `${k12.ms} ms: ${k12.texto}`,
+    );
+    const kN = await enviar(
+      p,
+      "Toda segunda-feira, às 8h, a Netviu faz uma reunião de alinhamento com a equipe de desenvolvimento.",
+    );
+    registrar(
+      "inédito: evento recorrente da Netviu registrado na Netviu",
+      /^Registrei na Netviu/.test(kN.texto),
+      `${kN.ms} ms: ${kN.texto}`,
+    );
+    await novaConversa(p);
+    const k11 = await enviar(
+      p,
+      "Jardis, o que você sabe sobre a rotina de reuniões internas da Vincis?",
+    );
+    registrar(
+      "11. outra conversa: recupera a reunião das sextas da Vincis, sem inventar data ou hora",
+      /sexta/i.test(k11.texto) &&
+        !/não há registro/i.test(k11.texto) &&
+        !/\d{1,2}h|\d{1,2}:\d\d|abril|próxim/.test(
+          k11.texto.split(/\n\s*Conhecimento ·/)[0],
+        ),
+      `${k11.ms} ms: ${k11.texto}`,
+    );
+    const kP = await enviar(p, "Quando eu estudo inteligência artificial?");
+    registrar(
+      "consulta pessoal em outra conversa: quartas à noite, uma hora",
+      /quarta/i.test(kP.texto) && /noite/i.test(kP.texto),
+      `${kP.ms} ms: ${kP.texto}`,
+    );
+    const kU = await enviar(
+      p,
+      "A reunião de alinhamento da Netviu passou para as terças-feiras às 9h.",
+    );
+    const kU2 = await enviar(p, "Quando é a reunião de alinhamento da Netviu?");
+    registrar(
+      "atualização da informação geral: atual em vigor, anterior só no histórico",
+      /^Atualizei na Netviu/.test(kU.texto) &&
+        /terça/i.test(kU2.texto) &&
+        !/segunda-feira, às 8h é|acontece (toda )?segunda/i.test(kU2.texto),
+      `${kU.texto} || ${kU2.ms} ms: ${kU2.texto}`,
+    );
+    const kA = await enviar(p, "Organize isso para mim.");
+    registrar(
+      "pedido ambíguo: pede esclarecimento, não inventa nem grava",
+      !/Registrei|Atualizei/.test(kA.texto) &&
+        !/Conhecimento ·.*registrad/.test(kA.texto),
+      `${kA.ms} ms: ${kA.texto}`,
+    );
+    const kX = await enviar(p, "Que dia é a reunião de diretoria da Jaaa?");
+    registrar(
+      "consulta sem registro: diz que não há registro, sem inventar dia ou hora",
+      /não (há|tenho|encontrei)|não (está|estão) registrad|nenhum registro|sem registro/i.test(
+        kX.texto,
+      ) &&
+        !/\d{1,2}h|segunda|terça|quarta|quinta|sexta|sábado|domingo/i.test(
+          kX.texto.split(/\n\s*Conhecimento ·/)[0],
+        ),
+      `${kX.ms} ms: ${kX.texto}`,
+    );
+
     // 17. Não aprende hipótese.
     const h = await enviar(
       p,

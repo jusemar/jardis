@@ -1559,8 +1559,118 @@ describe("aprendizado empresarial generalizado (além de fornecedores e produtos
     assert.ok(!r.fatos.some((f) => f.atributo === "Periodicidade"));
   });
 
+  test("informação geral sem verbo previsto (teste 10): registra na Vincis com a frase, recupera em outra consulta", async () => {
+    const r = await aprender(
+      "Jardis, todas as sextas-feiras, a Vincis realiza uma reunião interna para avaliar as pendências da semana.",
+    );
+    assert.deepEqual(
+      r.fatos.map((f) => [f.contexto, f.atributo, f.acao]),
+      [["Vincis", "Informação", "criado"]],
+    );
+    const t = textoDoAprendizado(r) ?? "";
+    assert.match(
+      t,
+      /^Registrei na Vincis: “Todas as sextas-feiras, a Vincis realiza uma reunião interna/,
+    );
+    // Teste 11: outra conversa, outras palavras ("rotina de reuniões internas").
+    const rec = (
+      await recuperar(
+        "Jardis, o que você sabe sobre a rotina de reuniões internas da Vincis?",
+      )
+    ).texto;
+    assert.match(rec, /sextas-feiras/);
+    assert.match(rec, /\[Vincis\]/);
+  });
+
+  test("nota de texto livre não entra por uma palavra comum ('semana') numa pergunta de outro assunto", async () => {
+    const rec = (
+      await recuperar(
+        "Mudando de assunto: me dê uma dica rápida para organizar a semana.",
+      )
+    ).texto;
+    assert.doesNotMatch(rec, /sextas-feiras/);
+  });
+
+  test("atualização de uma informação geral: mesma nota, versão anterior no histórico", async () => {
+    const r = await aprender(
+      "A reunião interna da Vincis passou para as quintas-feiras.",
+    );
+    assert.deepEqual(
+      r.fatos.map((f) => [f.atributo, f.acao]),
+      [["Informação", "atualizado"]],
+    );
+    const rec = (await recuperar("Quando é a reunião interna da Vincis?"))
+      .texto;
+    // Atual em destaque; o anterior só como "já substituído" (histórico), e o título acompanha a versão atual.
+    assert.match(
+      rec,
+      /Conhecimento: Reunião interna\n  - Informação A reunião interna da Vincis passou para as quintas-feiras/,
+    );
+    assert.match(rec, /já substituído: Todas as sextas-feiras/);
+  });
+
+  test("atualização pelo assunto, com poucas palavras em comum: mesma nota", async () => {
+    await aprender(
+      "Toda segunda-feira, às 8h, a Netviu faz uma reunião de alinhamento com a equipe de desenvolvimento.",
+    );
+    const r = await aprender(
+      "A reunião de alinhamento da Netviu passou para as terças-feiras às 9h.",
+    );
+    assert.deepEqual(
+      r.fatos.map((f) => [f.contexto, f.acao]),
+      [["Netviu", "atualizado"]],
+    );
+    // A confirmação usa o nome atual (o título gerado da frase antiga foi renomeado, com auditoria).
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /^Atualizei na Netviu \(Reunião de alinhamento\): “A reunião de alinhamento/,
+    );
+  });
+
+  test("rotina pessoal em primeira pessoa (teste 12): contexto Pessoal, frase preservada (dia, duração, período)", async () => {
+    const r = await aprender(
+      "Jardis, todas as quartas-feiras eu estudo inteligência artificial durante uma hora no período da noite.",
+    );
+    assert.deepEqual(
+      r.fatos.map((f) => [f.contexto, f.atributo]),
+      [["Pessoal", "Informação"]],
+    );
+    assert.match(
+      textoDoAprendizado(r) ?? "",
+      /^Registrei no seu contexto pessoal: “Todas as quartas-feiras eu estudo inteligência artificial durante uma hora no período da noite\.”/,
+    );
+    const rec = (await recuperar("Quando eu estudo inteligência artificial?"))
+      .texto;
+    assert.match(rec, /quartas-feiras.*uma hora.*noite/);
+  });
+
+  test("exemplos inéditos: conhecimento adquirido e responsabilidade; sem dono claro → pergunta", async () => {
+    const a = await aprender(
+      "Aprendi que índices compostos aceleram consultas com filtros múltiplos.",
+    );
+    assert.equal(a.fatos[0]?.contexto, "Pessoal");
+    const b = await aprender(
+      "A Vincis é responsável pelo fechamento fiscal da Nooo.",
+    );
+    assert.ok(
+      b.fatos.length === 0 || b.fatos.every((f) => f.atributo === "Informação"),
+    );
+    const c = await aprender("O escritório fecha às 18h nas sextas.");
+    assert.equal(c.fatos.length, 0);
+    assert.match(
+      textoDoAprendizado(c) ?? "",
+      /de qual empresa.*ou é pessoal\? Não registrei nada/,
+    );
+  });
+
   test("tarefa atual não vira orientação permanente; conversa solta não vira conhecimento", async () => {
-    for (const t of ["Responda em tópicos.", "Hoje estou cansado."]) {
+    for (const t of [
+      "Responda em tópicos.",
+      "Hoje estou cansado.",
+      "Vou almoçar agora.",
+      "Eu gostaria de entender melhor o mercado de motos.",
+      "Obrigado, Jardis, foi muito útil essa resposta.",
+    ]) {
       const r = await aprender(t);
       assert.equal(r.fatos.length, 0, t);
     }

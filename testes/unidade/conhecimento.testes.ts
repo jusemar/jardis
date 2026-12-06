@@ -759,3 +759,62 @@ describe("botão de copiar: texto integral sem marcas de formatação", async ()
     );
   });
 });
+
+describe("declarações duráveis por critérios gerais (sem lista de verbos ou assuntos)", async () => {
+  const { analisarIntencao, ehSobreOProprietario } =
+    await import("@/features/conhecimento/lib/interpretar");
+  const { contextosAlvo } =
+    await import("@/features/conhecimento/lib/recuperar");
+  const i = (t: string) => analisarIntencao(t).frases.map((f) => f.intencao);
+  test("afirmações sobre empresas, o proprietário e assuntos viram registro", () => {
+    for (const t of [
+      "Jardis, todas as sextas-feiras, a Vincis realiza uma reunião interna para avaliar as pendências da semana.",
+      "Jardis, todas as quartas-feiras eu estudo inteligência artificial durante uma hora no período da noite.",
+      "Minha filha faz natação às terças e quintas.",
+      "Eu moro em Curitiba desde 2019 com minha família.",
+      "Aprendi que índices compostos aceleram consultas com filtros múltiplos.",
+      "O escritório da Netviu fecha às 18h nas sextas.",
+    ])
+      assert.deepEqual(i(t), ["registro"], t);
+  });
+  test("obrigação ('deve ser + particípio') é regra; probabilidade e dúvida não", () => {
+    assert.deepEqual(
+      i(
+        "Na Nooo, toda nota fiscal de compra deve ser conferida com o pedido antes do pagamento.",
+      ),
+      ["orientacao"],
+    );
+    assert.deepEqual(i("O frete deve ser caro nessa época."), ["hipotetica"]);
+    assert.deepEqual(i("Acho que o pedido deve ser enviado amanhã."), [
+      "hipotetica",
+    ]);
+  });
+  test("estado passageiro, vontade e conversa social não viram registro", () => {
+    for (const t of [
+      "Hoje estou cansado.",
+      "Vou almoçar agora.",
+      "Eu gostaria de entender melhor o mercado de motos.",
+      "Obrigado, Jardis, foi muito útil essa resposta.",
+    ])
+      assert.deepEqual(i(t), ["conversa"], t);
+  });
+  test("pergunta em primeira pessoa também pesquisa o contexto pessoal", () => {
+    const ctxs = [
+      { id: "1", slug: "pessoal", nome: "Pessoal" },
+      { id: "2", slug: "nooo", nome: "Nooo" },
+    ];
+    assert.ok(
+      ehSobreOProprietario("Quando eu estudo inteligência artificial?"),
+    );
+    assert.deepEqual(
+      contextosAlvo("Quando eu estudo inteligência artificial?", ctxs).map(
+        (c) => c.slug,
+      ),
+      ["pessoal", "nooo"],
+    );
+    assert.deepEqual(
+      contextosAlvo("Qual o preço do kit?", ctxs).map((c) => c.slug),
+      ["nooo"],
+    );
+  });
+});

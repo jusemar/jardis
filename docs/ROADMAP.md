@@ -104,12 +104,26 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 
 ### Arquitetura híbrida de IA (aprovada em 2026-12-04; ver `adr/ADR-002-arquitetura-hibrida-de-ia.md`)
 - [x] Preparação: contrato comum, cliente único, política (modos local, OpenAI e automático), consumo, envio mínimo, testes com simuladores.
-- [ ] Ativar a OpenAI (local), **só com autorização**: credencial própria do Jardis, modelo, limites diário/mensal, classes de dados
+- [ ] **Pré-requisito da OpenAI — painel de consumo e controles persistentes** (registrado em 2026-12-06; ver
+  `REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md` §1 e `AVALIACAO-MODELOS-LOCAIS.md` §7):
+  - tabela de consumo no PostgreSQL (esquema inspirado na telemetria do OpenJarvis): provedor, modelo, local × pago, tokens de
+    entrada/saída/em cache, latência, TTFT, conversa, agente, empresa, usuário, tarefa;
+  - quatro naturezas de valor **separadas**: custo **estimado** (tokens × preço autorizado), consumo **reportado** pelo provedor
+    (`usage` da API), valor **faturado** (quando disponível) e processamento **local sem cobrança**;
+  - limites diário e mensal em USD **persistentes**, com bloqueio de novas chamadas antes do envio (portão `autorizar()`);
+  - painel em Next.js: modelo e provedor ativos, custo por requisição/conversa/agente/empresa, consumo diário e mensal,
+    latência e histórico; estimativa ao vivo durante a geração, sempre rotulada como estimativa.
+- [ ] Ativar a OpenAI (local), **só com autorização e depois do painel acima**: credencial própria do Jardis, modelo, limites diário/mensal, classes de dados
   permitidas, tabela de consumo no PostgreSQL e roteamento por tarefa (começando por planejamento e agentes comerciais).
 - [ ] Servidor remoto (etapa própria): PostgreSQL oficial central, OpenAI como provedor principal, Whisper/Kokoro em CPU
   conforme custo, sincronização do Obsidian por agente local, executor local opcional por conexão de saída.
 
-### Avaliação futura do Qwen 3.5 4B quantizado (registrada em 2026-12-04; nada baixado)
+### Avaliação do Qwen 3.5 4B quantizado — **realizada em 2026-12-06** (ver `AVALIACAO-MODELOS-LOCAIS.md`)
+- [x] `qwen3.5:4b-q4_K_M` baixado (autorizado) e comparado com o 2B; o 2B continua padrão até a decisão do proprietário.
+- [ ] Decisão do proprietário sobre adotar o 4B (troca só por configuração: `JARDIS_MODELO_MOTOR`/`JARDIS_MODELO_EXTRATOR` e o
+  modelo do executor).
+
+#### Registro original (2026-12-04)
 - **Objetivo:** verificar se melhora a interpretação, o raciocínio, a naturalidade em PT-BR e a precisão comercial sem comprar hardware.
 - **Estimativa a confirmar:**
   - Pesos em Q4_K_M de ~2,5–3 GB, mais o cache de contexto. Com 16k tokens, ~3,5–4,5 GB de VRAM no total.

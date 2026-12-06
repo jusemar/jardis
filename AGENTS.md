@@ -99,6 +99,8 @@ Detalhes nestes documentos:
 | [docs/COMPARATIVO-MOTORES.md](docs/COMPARATIVO-MOTORES.md) | OpenJarvis × Jarvis do Matheus e estratégia de reaproveitamento por recurso |
 | [docs/APLICACAO-WEB.md](docs/APLICACAO-WEB.md) | Aplicação web própria em Next.js: arquitetura consolidada, estrutura, convenções, comandos e referência Nooo (Etapa 09) |
 | [docs/OBSIDIAN.md](docs/OBSIDIAN.md) | Obsidian, vault fictício, conector nativo, testes de aprendizado e arquitetura recomendada da memória (Etapa 08) |
+| [docs/AVALIACAO-MODELOS-LOCAIS.md](docs/AVALIACAO-MODELOS-LOCAIS.md) | Qwen 3.5 2B × 4B: qualidade, desempenho, voz e recomendação (2026-12-06) |
+| [docs/REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md](docs/REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md) | Levantamento de recursos reaproveitáveis do OpenJarvis e do Jarvis do Matheus, licenças (2026-12-06) |
 | [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR); [ADR-002](docs/adr/ADR-002-arquitetura-hibrida-de-ia.md): arquitetura híbrida de IA |
 
 Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `docs/OBSIDIAN.md` §12, `docs/ARQUITETURA.md` §10,
@@ -196,6 +198,13 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     (`invalidarEntidade`, `npm run conhecimento -- invalidar`) e preserve histórico e autoria.
 37. **Preferências e orientações duradouras** são memória do Jardis (fatos `orientacao`), injetadas só quando relevantes (máx. 3).
     Instrução só da tarefa atual ("responda em tópicos") não vira preferência.
+38. **Conhecimento geral sem listas fechadas (2026-12-06):** declarações duráveis são reconhecidas por critérios gramaticais gerais
+    (afirmação + âncora: empresa, primeira pessoa, sujeito ou relato de conhecimento; sem estado passageiro nem vontade). Não crie
+    regras por assunto (reuniões, estudos, dias da semana…). O que não puder ser estruturado com segurança é guardado como a frase
+    do proprietário, com contexto, autoria e histórico.
+39. **Modelo local por configuração:** `JARDIS_MODELO_MOTOR` e `JARDIS_MODELO_EXTRATOR` (padrão `qwen3.5:2b`). Nunca dois modelos
+    na GPU ao mesmo tempo (em avaliações, `OLLAMA_MAX_LOADED_MODELS=1`). Comparações de modelos usam `scripts/avaliar-modelos.ts` e
+    o e2e, com dados fictícios. Trocar o padrão só com decisão do proprietário.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -245,6 +254,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 11 | Prioridade estratégica (compras → marketing) e ecossistema; conversa Geral; memória oficial no PostgreSQL; aprendizado validado; recuperação híbrida; Obsidian bidirecional; contrato para agentes; Jaaa fictício; regras 28–30. Correções finais: intenção por frase, histórico higienizado, datas/prazos, empresa explícita, extrator sem recarga do modelo, Visão geral real (regra 31) | Teste manual aprovado (aprendizado, memória, histórico, Obsidian, grafo, integração); correções finais **aguardam a validação manual** |
 | 11 (fim) | Correções finais de 2026-12-04: repetição (contexto seletivo), histórico comercial completo pelo código, sem duplicidade, extrator sem menção de empresa; preparação da arquitetura híbrida de IA (ADR-002, sem chamadas externas); regras 32–34 | **Aguarda a última validação manual**; dados fictícios da Distribuidora Horizonte preservados até lá |
 | 11 (generalizado) | Após a validação manual (testes 4–6 falharam): aprendizado de serviços, clientes, despesas, procedimentos, preferências e conhecimento não previsto; correções em linguagem natural; registro errado "Contabilidade" invalidado com auditoria; botão de copiar; regras 35–37 | **Aguarda a validação manual** |
+| 11 (Qwen 4B) | Testes 10–12 (conhecimento geral e pessoal) corrigidos por critérios gerais; Qwen 3.5 4B Q4_K_M avaliado contra o 2B; levantamento do OpenJarvis e do Jarvis do Matheus; painel de consumo registrado como pré-requisito da OpenAI; regras 38–39 | **Aguarda a validação manual e a decisão sobre o 4B** (2B segue padrão) |
 
 Próxima etapa: **somente após a validação manual da Etapa 11** e com autorização (Etapa 12 sugerida: agentes de fornecedores,
 cotações e compras da Nooo — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

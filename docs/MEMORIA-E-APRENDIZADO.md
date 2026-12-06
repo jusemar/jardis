@@ -587,3 +587,48 @@ Nada é apagado. As respostas do modelo nunca viram conhecimento: o alvo vem dos
 - Com o 2B, perguntas amplas ainda podem trazer itens pouco relevantes (ex.: a reunião da Netviu numa pergunta sobre produtos da
   Nooo e campanha da Netviu).
 - O limite de 20 pedidos por minuto (proteção existente) devolve erro, e a mensagem digitada não é restaurada no campo.
+
+## 23. Conhecimento geral e pessoal (testes 10–12 da validação manual, 2026-12-06)
+
+### 23.1 Causas comprovadas (metadados das mensagens, código e reprodução)
+
+| Teste | Caminho real (metadados) | Causa |
+|---|---|---|
+| 10 — "todas as sextas-feiras, a Vincis realiza uma reunião interna…" | intenção `conversa`, `naoAvaliado: sem_sinais`, nada gravado | `ehDeclaracaoFactual` dependia de uma **lista fechada de verbos** (sem "realiza"), e a regra do sujeito inicial não aceitava frase iniciada por "todas as…". Na conversa livre, o 2B inventou data e hora |
+| 11 — "o que você sabe sobre a rotina de reuniões internas da Vincis?" | intenção `consulta`, 0 resultados | **Consequência do teste 10:** nada tinha sido gravado. A recuperação não falhou |
+| 12 — "todas as quartas-feiras eu estudo inteligência artificial…" | intenção `conversa`, `sem_sinais`, nada gravado | A declaração factual **exigia uma empresa do ecossistema**: a primeira pessoa nunca virava conhecimento. Além disso, o contexto Pessoal só era pesquisado quando a palavra "pessoal" era citada (`contextosAlvo`) |
+
+- **Reprodução com o prompt real do Jardis** (versão anterior, intenção `conversa`, temperatura 0,5, 5 repetições):
+  - **2B:** invenção (datas, horários, "prazo de entrega") em **4/5** no teste 10 e em 1/5 no teste 12;
+  - **4B:** 0/5 nos dois testes;
+  - **Prompt neutro:** nenhum dos dois inventou.
+- **Conclusão:** a invenção vem da **combinação** de três fatores:
+  1. a classificação errada, que mandou uma afirmação para a conversa livre;
+  2. as regras comerciais do prompt presentes em toda conversa (o 2B repetia "prazo de entrega… a partir do momento");
+  3. a fragilidade do 2B.
+- **Banco do proprietário:** os testes 10–12 **não criaram nenhum registro**. Foi conferido por data: depois de 21:00 de
+  2026-12-04 só existem os registros legítimos (Comercial Oliveira, procedimento e preferência).
+
+### 23.2 Correções (gerais, sem regra por assunto, valem para qualquer modelo)
+
+- **Declaração durável por critérios gramaticais** (`interpretar.ts`). A lista de verbos saiu. Uma afirmação (que não é pergunta,
+  pedido ou hipótese) com uma **âncora** vira registro. Âncoras:
+  - empresa do ecossistema;
+  - primeira pessoa;
+  - sujeito com artigo;
+  - relato de conhecimento ("aprendi/descobri que…").
+- **O que não vira registro:**
+  - estado passageiro ("hoje", "estou", "vou"), a menos que haja marca de recorrência ("todo/toda/todas", "sempre", "cada"…);
+  - vontade ("gostaria", "quero", "pretendo");
+  - conversa social.
+- **Obrigação × probabilidade:** "deve/precisa ser + particípio" é regra; "deve ser caro" e "acho que…" são hipótese.
+- **Armazenamento** (`aprenderConhecimentoGeral`):
+  - a frase do proprietário é guardada inteira (sem campos inventados): empresa citada → nela; primeira pessoa sem empresa →
+    Pessoal; senão, pergunta;
+  - o nome do assunto vem do sujeito, quando identificável, ou do resumo da frase, nunca de um recorte arbitrário;
+  - a atualização encontra a nota pela semelhança ou pelo **assunto** contido nela; se houver mais de uma, pergunta;
+  - a versão anterior fica no histórico, e o título gerado acompanha a versão atual (`renomearEntidade`, auditado).
+- **Recuperação:** pergunta em primeira pessoa também pesquisa o contexto Pessoal (`contextosAlvo`).
+- **Prompt:** regra geral de não acrescentar datas, horários, valores, prazos, durações ou obrigações a uma informação, nem
+  transformar rotina em evento ou informação em tarefa. Fatos do proprietário só do conhecimento fornecido.
+- **Confirmação:** continua escrita pelo código e só depois de gravar ("Registrei na Vincis: “…”", "Registrei no seu contexto pessoal: “…”").

@@ -323,11 +323,15 @@ export async function aprenderDaMensagem(p: {
           !SINAIS_FORNECIMENTO.test(normalizar(f)) &&
           (!comDados.includes(f) || !resultado.fatos.length),
       );
+      const intencaoDe = new Map(
+        analise.frases.map((x) => [x.frase, x.intencao]),
+      );
       for (const f of livres)
         await aprenderConhecimentoGeral(
           base,
           f,
           REGISTRO_EXPLICITO.test(normalizar(f).replace(/^jardis\s*/, "")),
+          intencaoDe.get(f) === "atualizacao",
         );
     }
     const alvo = [...tocadas];
@@ -372,10 +376,15 @@ export function textoDoAprendizado(r: ResultadoAprendizado): string | null {
           ? `Guardei como preferência permanente: “${f.novo}”. Vou seguir isso nas próximas conversas.`
           : `${f.acao === "atualizado" ? "Atualizei" : "Registrei"} na ${f.contexto} como regra ou procedimento: “${f.novo}”.`,
       );
-    else if (f.atributo === "Informação")
+    else if (f.atributo === "Informação") {
+      // Nome = resumo da própria frase → não repete entre parênteses.
+      const assunto = f.novo.startsWith(f.entidade.replace(/…$/, ""))
+        ? ""
+        : ` (${f.entidade})`;
       partes.push(
-        `${f.acao === "atualizado" ? "Atualizei" : "Registrei"} na ${f.contexto} (${f.entidade}): “${f.novo}”.${f.acao === "atualizado" ? " A versão anterior ficou no histórico." : ""}`,
+        `${f.acao === "atualizado" ? "Atualizei" : "Registrei"} ${f.contexto === "Pessoal" ? "no seu contexto pessoal" : `na ${f.contexto}`}${assunto}: “${f.novo}”.${f.acao === "atualizado" ? " A versão anterior ficou no histórico." : ""}`,
       );
+    }
   }
   const efetivos = todosEfetivos.filter(
     (f) => !["Orientação", "Informação", "Categoria"].includes(f.atributo),

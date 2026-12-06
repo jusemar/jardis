@@ -15,6 +15,7 @@ import {
   relacoes,
 } from "@/db/schema";
 
+import { ECOSSISTEMA } from "../constants/ecossistema";
 import {
   ATRIBUTOS,
   type Confirmacao,
@@ -24,7 +25,7 @@ import {
   type TipoEntidade,
 } from "../constants/tipos";
 import { embeddingsAtivos, gerarEmbedding } from "./embeddings";
-import { contextosMencionados } from "./interpretar";
+import { contextosMencionados, ehSobreOProprietario } from "./interpretar";
 import { formatarData, ngramas, normalizar, tokenizar } from "./texto";
 import { formatarValor } from "./validar";
 
@@ -142,12 +143,19 @@ async function bm25(
   contextoIds: string[],
 ): Promise<Candidato[]> {
   if (!termos.length) return [];
-  const linhas = await tx.execute<{ id: string; pontuacao: number }>(sql`
+  const linhas = await tx.execute<{
+    id: string;
+    pontuacao: number;
+    termos: string[];
+    tipo: string;
+  }>(sql`
     with docs as (select entidade_id, comprimento from documentos_busca where contexto_id = any(${sql.param(contextoIds)}::uuid[])),
          estat as (select count(*)::float as n, coalesce(avg(comprimento), 1)::float as media from docs),
          df as (select termo, count(*)::float as df from indice_termos
                  where termo = any(${sql.param(termos)}::text[]) and contexto_id = any(${sql.param(contextoIds)}::uuid[]) group by termo)
     select i.entidade_id as id,
+           array_agg(distinct i.termo) as termos,
+           (select tipo::text from entidades e where e.id = i.entidade_id) as tipo,
            sum(ln(1 + (estat.n - df.df + 0.5) / (df.df + 0.5))
                * (i.frequencia * ${K1 + 1}::float8) / (i.frequencia + ${K1}::float8 * (1 - ${B}::float8 + ${B}::float8 * d.comprimento / estat.media))) as pontuacao
       from indice_termos i
@@ -158,12 +166,29 @@ async function bm25(
      group by i.entidade_id
      order by pontuacao desc
      limit 20`);
-  return linhas.rows.map((l) => ({
-    id: l.id,
-    motivo: "BM25",
-    pontuacao: Number(l.pontuacao),
-  }));
+  return linhas.rows
+    .filter(
+      (l) =>
+        !TIPOS_TEXTO_LIVRE.has(l.tipo) ||
+        l.termos.filter((t) => !TERMOS_DE_EMPRESA.has(t)).length >= 2,
+    )
+    .map((l) => ({
+      id: l.id,
+      motivo: "BM25",
+      pontuacao: Number(l.pontuacao),
+    }));
 }
+
+// Notas de TEXTO LIVRE (frase do proprietário) têm muitas palavras comuns ("semana", "mês"…): só entram
+// com pelo menos dois termos de conteúdo em comum com a pergunta, sem contar o nome da empresa.
+const TIPOS_TEXTO_LIVRE = new Set([
+  "conhecimento",
+  "procedimento",
+  "aprendizado",
+]);
+const TERMOS_DE_EMPRESA = new Set(
+  Object.values(ECOSSISTEMA).flatMap((p) => p.apelidos.flatMap(tokenizar)),
+);
 
 /** PostgreSQL Full Text Search (tsvector, dicionário portuguese): candidatos complementares. */
 async function tsvector(
@@ -214,11 +239,15 @@ async function vetorial(
   return linhas.map((l) => ({ id: l.id, motivo: "semântica (pgvector)" }));
 }
 
-/** Contextos a pesquisar: os citados na mensagem; senão, todos os empresariais (o pessoal só se citado). */
+/**
+ * Contextos a pesquisar: os citados na mensagem; senão, todos os empresariais. O pessoal entra quando
+ * citado ou quando a pergunta é sobre o próprio proprietário (primeira pessoa: "quando eu estudo…?").
+ */
 export function contextosAlvo(texto: string, contextos: ContextoRecuperacao[]) {
   if (contextos.length === 1) return contextos;
   const citados = contextosMencionados(texto, contextos);
   if (citados.length) return citados;
+  if (ehSobreOProprietario(texto)) return contextos;
   return contextos.filter((c) => c.slug !== "pessoal");
 }
 

@@ -128,6 +128,45 @@ export async function garantirEntidade(
   return { ...nova, criada: true };
 }
 
+/**
+ * Renomeia uma entidade (auditado). Usado quando o nome era só o resumo de uma frase que foi atualizada.
+ * Não renomeia se outro registro do mesmo tipo e contexto já tem esse nome.
+ */
+export async function renomearEntidade(
+  tx: TransacaoJardis,
+  ent: { id: string; contextoId: string; tipo: TipoEntidade; nome: string },
+  novoNome: string,
+  prov: Proveniencia,
+): Promise<boolean> {
+  const nome = nomeLimpo(novoNome);
+  const chave = chaveEntidade(ent.tipo, nome);
+  if (nome === ent.nome) return false;
+  const [ocupada] = await tx
+    .select({ id: entidades.id })
+    .from(entidades)
+    .where(
+      and(
+        eq(entidades.contextoId, ent.contextoId),
+        eq(entidades.tipo, ent.tipo),
+        eq(entidades.chave, chave),
+      ),
+    );
+  if (ocupada) return false;
+  await tx
+    .update(entidades)
+    .set({ nome, chave, versao: sql`${entidades.versao} + 1` })
+    .where(eq(entidades.id, ent.id));
+  await adicionarApelido(tx, { id: ent.id, contextoId: ent.contextoId }, nome);
+  await registrarAlteracao(tx, {
+    contextoId: ent.contextoId,
+    entidadeId: ent.id,
+    evento: "entidade_renomeada",
+    detalhes: { de: ent.nome, para: nome },
+    prov,
+  });
+  return true;
+}
+
 /** Relação tipada (idempotente: uma só relação ativa por origem+tipo+destino). */
 export async function garantirRelacao(
   tx: TransacaoJardis,

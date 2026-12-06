@@ -229,7 +229,7 @@ const CORRECAO_RE =
  * permanência: "responda em tópicos" sozinho vale para a tarefa atual e não é guardado.
  */
 export const ORIENTACAO_RE =
-  /\b(de agora em diante|a partir de agora|daqui (para|pra) frente|sempre que|toda vez que|quando eu (perguntar|pedir|falar|disser|mandar|quiser)|nunca mais|nao (faca|repita|associe|registre|coloque|mencione|use|misture)\b.*\b(novamente|mais|de novo|nunca)|prefiro que|minha preferencia|e regra|a regra e|o procedimento e|como procedimento|devem ser|precisam ser|tem que ser|e obrigatorio)\b/;
+  /\b(de agora em diante|a partir de agora|daqui (para|pra) frente|sempre que|toda vez que|quando eu (perguntar|pedir|falar|disser|mandar|quiser)|nunca mais|nao (faca|repita|associe|registre|coloque|mencione|use|misture)\b.*\b(novamente|mais|de novo|nunca)|prefiro que|minha preferencia|e regra|a regra e|o procedimento e|como procedimento|devem ser|precisam ser|tem que ser|e obrigatorio)\b|\b(deve|precisa|tem que|tera que) ser \w+(ad|id)[oa]s?\b/;
 const ATUALIZACAO_RE =
   /\b(aumentou|aumentaram|baixou|baixaram|subiu|subiram|caiu|cairam|mudou|mudaram|alterou|reduziu|reajust\w*|passou a|passou para|agora (e|custa|custam|sao|esta|o|a)|atualize|atualizar|atualizou|novo preco|nova condicao)\b|\bde rs \d+( \d+)? para\b/;
 const REGISTRO_RE = /^(registre|anote|guarde|memorize|lembre que|saiba que)\b/;
@@ -249,7 +249,14 @@ export function intencaoDaFrase(frase: string): Intencao {
     .trim();
   if (!n) return "conversa";
   // Orientação duradoura vem antes: "Quando eu perguntar o preço, responda só o preço" não é pergunta.
-  if (!frase.includes("?") && ORIENTACAO_RE.test(n)) return "orientacao";
+  if (
+    !frase.includes("?") &&
+    ORIENTACAO_RE.test(n) &&
+    !/\b(acho|acredito|talvez|provavelmente|possivelmente|suponho|imagino|sera que)\b/.test(
+      n,
+    )
+  )
+    return "orientacao";
   const pergunta = frase.includes("?") || INTERROGATIVO.test(n);
   if (HIPOTETICA_RE.test(n) || HIPOTESE.test(n)) return "hipotetica";
   if (pergunta) {
@@ -262,7 +269,11 @@ export function intencaoDaFrase(frase: string): Intencao {
   if (REGISTRO_RE.test(n)) return "registro";
   // Frase que começa pelo sujeito e afirma um fato ("A reunião de planejamento da Netviu acontece…")
   // não é pedido de planejamento, mesmo contendo a palavra.
-  if (/^(a|o|as|os|na|no|nas|nos)\s/.test(n) && ehDeclaracaoFactual(n))
+  if (
+    /^(a|o|as|os|na|no|nas|nos|todo|toda|todos|todas)\s/.test(n) &&
+    !CORRECAO_RE.test(n) &&
+    ehDeclaracaoFactual(n)
+  )
     return temSinaisDeConhecimento(frase) || !ATUALIZACAO_RE.test(n)
       ? "registro"
       : "atualizacao";
@@ -276,19 +287,52 @@ export function intencaoDaFrase(frase: string): Intencao {
   return "conversa";
 }
 
-const VERBO_FACTUAL =
-  /\b(e|sao|fica|ficam|acontece|acontecem|ocorre|ocorrem|funciona|funcionam|usa|usam|utiliza|utilizam|tem|possui|possuem|atende|atendem|abre|abrem|fecha|fecham|trabalha|trabalham|cobra|cobram|paga|pagam|custa|custam|vence|vencem|presta|prestam|contratou|contrata|mudou|passou|fica|chama|chamam|responde|respondem)\b/;
+// Declaração DURÁVEL, por critérios gramaticais gerais (sem lista fechada de verbos nem de assuntos):
+// afirmação (não pergunta, pedido ou hipótese — verificados antes), com âncora (empresa do ecossistema,
+// a primeira pessoa ou um sujeito com artigo) e sem marca de estado passageiro ("hoje estou cansado",
+// "vou almoçar"), a não ser que haja marca de recorrência ("todas as quartas eu estudo…").
+const PRIMEIRA_PESSOA =
+  /\b(eu|meu|minha|meus|minhas|comigo|nos|nosso|nossa|nossos|nossas)\b/;
+const RECORRENCIA =
+  /\b(todo|toda|todos|todas|sempre|diariamente|semanalmente|quinzenalmente|mensalmente|anualmente|cada|habitualmente|geralmente|normalmente|costum\w*|rotina)\b/;
+const PASSAGEIRO =
+  /\b(hoje|agora|neste momento|agora ha pouco|acabei de|acabou de|estou|esta noite|ontem|amanha|vou|vamos|irei|iremos)\b/;
+// Vontade/intenção ("gostaria de", "quero", "pretendo") não é fato; relato de conhecimento adquirido
+// ("aprendi que…", "descobri que…") é, mesmo sem pronome.
+const VONTADE =
+  /\b(gostaria|queria|quero|desejo|pretendo|preciso|precisaria|penso em|estou pensando|tenho vontade)\b/;
+const RELATO_DE_CONHECIMENTO =
+  /^(eu\s+)?(aprendi|descobri|percebi|notei|constatei|confirmei|fiquei sabendo|sei)\s+que\b/;
+const CONVERSA_SOCIAL =
+  /^(obrigad[oa]|valeu|ok|certo|beleza|entendi|legal|otimo|perfeito|bom dia|boa tarde|boa noite|tchau|ate (logo|mais)|tudo bem)\b/;
+
+/** A frase fala do próprio proprietário (primeira pessoa ou relato de algo que ele aprendeu)? */
+export function ehSobreOProprietario(frase: string): boolean {
+  const n = normalizar(frase).replace(
+    /^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/,
+    "",
+  );
+  return PRIMEIRA_PESSOA.test(n) || RELATO_DE_CONHECIMENTO.test(n);
+}
 
 /**
- * Afirmação factual sobre uma empresa do ecossistema ("A reunião de planejamento da Netviu acontece
- * toda segunda às 9h"): conhecimento geral, mesmo sem dado comercial. Exige empresa citada, verbo de
- * fato e tamanho mínimo — conversa solta ("estou cansado hoje") não vira conhecimento.
+ * Afirmação durável sobre as empresas, sobre o proprietário ou sobre um assunto ("A Vincis realiza…",
+ * "Todas as quartas eu estudo…", "O escritório fecha às 18h"). Conversa solta não entra.
  */
 function ehDeclaracaoFactual(n: string): boolean {
-  if (n.split(" ").length < 5 || !VERBO_FACTUAL.test(n)) return false;
+  const palavras = n.split(" ").filter(Boolean);
+  if (palavras.length < 5 || CONVERSA_SOCIAL.test(n) || VONTADE.test(n))
+    return false;
+  if (PASSAGEIRO.test(n) && !RECORRENCIA.test(n)) return false;
+  if (RELATO_DE_CONHECIMENTO.test(n)) return true;
   const grams = new Set(ngramas(n, 2));
-  return Object.values(ECOSSISTEMA).some((p) =>
+  const empresa = Object.values(ECOSSISTEMA).some((p) =>
     p.apelidos.some((a) => grams.has(a)),
+  );
+  return (
+    empresa ||
+    PRIMEIRA_PESSOA.test(n) ||
+    /^(a|o|as|os|todo|toda|todos|todas)\s/.test(n)
   );
 }
 

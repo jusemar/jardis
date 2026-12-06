@@ -22,12 +22,13 @@ import type {
   ResultadoAprendizado,
   ResultadoFato,
 } from "../types/conhecimento";
-import { contextosMencionados } from "./interpretar";
+import { contextosMencionados, ehSobreOProprietario } from "./interpretar";
 import {
   garantirEntidade,
   garantirRelacao,
   invalidarEntidade,
   registrarFato,
+  renomearEntidade,
 } from "./registrar";
 import { type EntidadeResumo, resolverEntidade } from "./resolver";
 import {
@@ -453,8 +454,15 @@ async function parecida(
   ctxId: string,
   tipo: TipoEntidade,
   frase: string,
+  modo: "igual" | "atualizacao" = "igual",
 ) {
-  const alvo = new Set(tokenizar(frase));
+  // Nomes das empresas não contam: no mesmo contexto todas as notas citariam a empresa.
+  const daEmpresa = new Set(
+    Object.values(ECOSSISTEMA).flatMap((p) => p.apelidos.flatMap(tokenizar)),
+  );
+  const conteudo = (t: string) =>
+    new Set(tokenizar(t).filter((x) => !daEmpresa.has(x)));
+  const alvo = conteudo(frase);
   const candidatas = await tx
     .select({ id: entidades.id, nome: entidades.nome, valor: fatos.valorTexto })
     .from(entidades)
@@ -467,14 +475,29 @@ async function parecida(
         sql`${fatos.validoAte} is null`,
       ),
     );
-  let melhor: { id: string; nome: string; sim: number } | null = null;
-  for (const c of candidatas) {
-    const t = new Set(tokenizar(c.valor));
-    const inter = [...alvo].filter((x) => t.has(x)).length;
-    const sim = inter / Math.max(1, new Set([...alvo, ...t]).size);
-    if (sim >= 0.5 && (!melhor || sim > melhor.sim)) melhor = { ...c, sim };
-  }
-  return melhor;
+  const pontuadas = candidatas
+    .map((c) => {
+      const t = conteudo(c.valor);
+      const inter = [...alvo].filter((x) => t.has(x)).length;
+      // "igual": mesma afirmação com outras palavras (Jaccard). "atualizacao": a frase nova muda
+      // parte da antiga ("a reunião interna passou para quinta") — sobreposição com o menor conjunto.
+      const sim =
+        modo === "igual"
+          ? inter / Math.max(1, new Set([...alvo, ...t]).size)
+          : inter >= 2
+            ? inter / Math.max(1, Math.min(alvo.size, t.size))
+            : 0;
+      return { ...c, sim };
+    })
+    .filter((c) => c.sim >= 0.5)
+    .sort((a, b) => b.sim - a.sim);
+  if (!pontuadas.length) return null;
+  // Dois candidatos quase empatados: não escolhe sozinho.
+  const ambigua =
+    pontuadas.length > 1 &&
+    pontuadas[0].id !== pontuadas[1].id &&
+    pontuadas[0].sim - pontuadas[1].sim < 0.1;
+  return { ...pontuadas[0], ambigua, candidatas: pontuadas.slice(0, 3) };
 }
 
 /** Preferência de comunicação, correção de comportamento, regra empresarial ou procedimento. */
@@ -535,25 +558,36 @@ export async function aprenderOrientacao(b: Base, fraseOriginal: string) {
 const VERBO =
   /\s(é|são|fica|ficam|acontece|acontecem|ocorre|ocorrem|funciona|funcionam|usa|usam|utiliza|utilizam|tem|têm|possui|possuem|atende|atendem|abre|abrem|fecha|fecham|trabalha|trabalham|chama|chamam|responde|respondem|passou|mudou)\s/i;
 
-/** Assunto de uma afirmação: o sujeito antes do verbo, sem artigo e sem a empresa. */
+/**
+ * Nome curto do assunto quando o sujeito é identificável ("A reunião de planejamento da Netviu
+ * acontece…" → "Reunião de planejamento"); sem isso, null (o nome vira o resumo da própria frase —
+ * nunca um recorte arbitrário de palavras).
+ */
 export function assuntoDaFrase(frase: string, citadas: Ctx[]) {
   let s = semEmpresaInicial(limparFrase(frase), citadas);
   const m = s.match(VERBO);
-  s = m?.index ? s.slice(0, m.index) : s.split(" ").slice(0, 6).join(" ");
+  if (!m?.index || !/^(a|o|as|os)\s/i.test(s)) return null;
+  s = s.slice(0, m.index);
   for (const c of citadas)
     s = s.replace(new RegExp(`\\s+(da|do|de|na|no)\\s+${c.nome}\\b`, "i"), "");
   s = s
     .replace(/^(a|o|as|os)\s+/i, "")
     .replace(/[,.;:]+$/, "")
     .trim();
-  return s.length >= 3 ? nomeLimpo(s) : null;
+  return s.length >= 3 && s.split(" ").length <= 6 ? nomeLimpo(s) : null;
 }
 
-/** Afirmação geral sobre uma empresa (ou do proprietário): entidade "conhecimento" com a frase. */
+/**
+ * Afirmação geral (sobre uma empresa, sobre o proprietário ou sobre um assunto): entidade
+ * "conhecimento" com a FRASE do proprietário — significado preservado, sem campos inventados.
+ * Empresa citada → nela; primeira pessoa sem empresa → Pessoal; senão, pergunta.
+ * A mesma afirmação (ou a atualização dela) atualiza a nota existente, com histórico.
+ */
 export async function aprenderConhecimentoGeral(
   b: Base,
   fraseOriginal: string,
   permitirPessoal = false,
+  atualizacao = false,
 ) {
   const frase = limparFrase(fraseOriginal).replace(
     /^(anote|registre|guarde|memorize|saiba|lembre)( que)?\s*/i,
@@ -561,39 +595,90 @@ export async function aprenderConhecimentoGeral(
   );
   const citadas = contextosMencionados(frase, b.contextosRegistro);
   const pessoal = b.contextosRegistro.find((c) => c.slug === "pessoal");
+  const daPessoa = permitirPessoal || ehSobreOProprietario(frase);
   const ctx =
     citadas.length === 1
       ? citadas[0]
       : b.contextosRegistro.length === 1
         ? b.contextosRegistro[0]
-        : !citadas.length && permitirPessoal
+        : !citadas.length && daPessoa
           ? pessoal
           : undefined;
-  const assunto = assuntoDaFrase(frase, citadas);
-  if (!ctx || !assunto) {
-    if (assunto)
-      b.resultado.esclarecimentos.push({
-        pergunta: `Essa informação é de qual empresa: ${lista(
-          (citadas.length ? citadas : b.contextosRegistro).map((c) => c.nome),
-        )}? Não registrei nada ainda.`,
-      });
+  if (!ctx) {
+    b.resultado.esclarecimentos.push({
+      pergunta: `Essa informação é de qual empresa: ${lista(
+        (citadas.length
+          ? citadas
+          : b.contextosRegistro.filter((c) => c.slug !== "pessoal")
+        ).map((c) => c.nome),
+      )}${citadas.length ? "" : ", ou é pessoal"}? Não registrei nada ainda.`,
+    });
     return false;
   }
   const conteudo = frase.charAt(0).toUpperCase() + frase.slice(1);
-  const r = await resolverEntidade(
+  const assunto = assuntoDaFrase(frase, citadas);
+  const similar = await parecida(
     b.tx,
-    { tipo: "conhecimento", nome: assunto },
-    [ctx.id],
+    ctx.id,
+    "conhecimento",
+    conteudo,
+    atualizacao ? "atualizacao" : "igual",
   );
-  const ent =
-    r.tipo === "existente"
-      ? r.entidade
-      : await garantirEntidade(b.tx, {
-          contextoId: ctx.id,
-          tipo: "conhecimento",
-          nome: assunto,
-          prov: b.prov,
-        });
+  if (similar?.ambigua) {
+    b.resultado.esclarecimentos.push({
+      pergunta: `Encontrei mais de uma informação parecida na ${ctx.nome} (${lista(
+        similar.candidatas.map((c) => `“${c.nome}”`),
+      )}). Qual delas devo atualizar? Não registrei nada ainda.`,
+    });
+    return false;
+  }
+  let ent: { id: string; nome: string } | undefined = similar ?? undefined;
+  // Atualização pelo ASSUNTO: "A reunião de alinhamento passou para terça" → a nota que fala da
+  // "reunião de alinhamento" (uma só; mais de uma → pergunta).
+  if (!ent && atualizacao && assunto && assunto.split(" ").length >= 2) {
+    const alvo = normalizar(assunto);
+    const comAssunto = (
+      await b.tx
+        .select({
+          id: entidades.id,
+          nome: entidades.nome,
+          valor: fatos.valorTexto,
+        })
+        .from(entidades)
+        .innerJoin(fatos, eq(fatos.entidadeId, entidades.id))
+        .where(
+          and(
+            eq(entidades.contextoId, ctx.id),
+            eq(entidades.tipo, "conhecimento"),
+            eq(entidades.situacao, "ativa"),
+            sql`${fatos.validoAte} is null`,
+          ),
+        )
+    ).filter((c) => normalizar(`${c.nome} ${c.valor}`).includes(alvo));
+    if (comAssunto.length > 1) {
+      b.resultado.esclarecimentos.push({
+        pergunta: `Encontrei mais de uma informação sobre ${assunto.toLowerCase()} na ${ctx.nome} (${lista(
+          comAssunto.slice(0, 3).map((c) => `“${c.nome}”`),
+        )}). Qual delas devo atualizar? Não registrei nada ainda.`,
+      });
+      return false;
+    }
+    ent = comAssunto[0];
+  }
+  if (!ent && assunto) {
+    const r = await resolverEntidade(
+      b.tx,
+      { tipo: "conhecimento", nome: assunto },
+      [ctx.id],
+    );
+    if (r.tipo === "existente") ent = r.entidade;
+  }
+  ent ??= await garantirEntidade(b.tx, {
+    contextoId: ctx.id,
+    tipo: "conhecimento",
+    nome: assunto ?? resumo(conteudo),
+    prov: b.prov,
+  });
   await registrar(
     b,
     ctx,
@@ -602,6 +687,29 @@ export async function aprenderConhecimentoGeral(
     [["conteudo", texto(conteudo)]],
     "conhecimento",
   );
+  // Nome gerado do resumo da frase antiga → acompanha a versão atual (senão o título contradiz o conteúdo).
+  const ultimo = b.resultado.fatos.at(-1);
+  if (
+    ultimo?.acao === "atualizado" &&
+    ent.nome === nomeLimpo(resumo(ultimo.anterior ?? ""))
+  ) {
+    const novoNome = nomeLimpo(assunto ?? resumo(conteudo));
+    if (
+      await renomearEntidade(
+        b.tx,
+        {
+          id: ent.id,
+          contextoId: ctx.id,
+          tipo: "conhecimento",
+          nome: ent.nome,
+        },
+        novoNome,
+        b.prov,
+      )
+    )
+      ultimo.entidade = novoNome;
+  }
+
   return true;
 }
 

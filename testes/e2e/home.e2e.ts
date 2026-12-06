@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { type Browser, chromium } from "playwright-core";
 
 import {
@@ -201,17 +201,6 @@ async function verificar() {
       name: "Mensagem para o Jardis",
     });
     await campo.waitFor();
-    if (process.env.JARDIS_CAPTURAS) {
-      await pagina.setViewportSize({ width: 1254, height: 1254 });
-      await pagina.screenshot({
-        path: resolve(process.env.JARDIS_CAPTURAS, "home-refino-desktop.png"),
-      });
-      await pagina.setViewportSize({ width: 390, height: 844 });
-      await pagina.screenshot({
-        path: resolve(process.env.JARDIS_CAPTURAS, "home-refino-celular.png"),
-      });
-      await pagina.setViewportSize({ width: 1366, height: 840 });
-    }
     assert.equal(pagina.url(), base + "/");
     assert.deepEqual(await pagina.locator("select option").allTextContents(), [
       "home fictício",
@@ -248,10 +237,18 @@ async function verificar() {
       assert.match((await r.json()).erro, /Acesso negado/);
     }
     await pagina.setViewportSize({ width: 390, height: 844 });
-    await pagina.addInitScript({
-      content:
-        "HTMLCanvasElement.prototype.getContext = function () { return null; };",
-    });
+    await pagina.route(
+      "**/",
+      async (rota) => {
+        const original = await rota.fetch();
+        const html = (await original.text()).replace(
+          "<head>",
+          "<head><script>HTMLCanvasElement.prototype.getContext = () => null;</script>",
+        );
+        await rota.fulfill({ response: original, body: html });
+      },
+      { times: 1 },
+    );
     await pagina.reload();
     assert.equal(
       await pagina
@@ -265,7 +262,7 @@ async function verificar() {
       ),
     );
     await enviar("Quanto é dois mais dois?");
-    await pagina.getByRole("button", { name: "Ver transcrição" }).click();
+    await pagina.getByRole("button", { name: "Ver conversa" }).click();
     await pagina.waitForFunction(
       () =>
         Array.from(document.querySelectorAll("aside article")).some(
@@ -279,6 +276,48 @@ async function verificar() {
     await pagina
       .locator('[data-estado="disponivel"]')
       .waitFor({ timeout: 150000 });
+    await pagina.reload();
+    await pagina.getByRole("button", { name: "Ver conversa" }).click();
+    await pagina
+      .getByRole("button", { name: "Copiar resposta" })
+      .last()
+      .waitFor();
+    await pagina.setViewportSize({ width: 1366, height: 840 });
+    const lateral = pagina.locator(".painel-home");
+    const largura = (await lateral.boundingBox())!.width;
+    await pagina
+      .getByRole("separator", { name: "Largura do painel" })
+      .press("ArrowLeft");
+    assert.ok((await lateral.boundingBox())!.width > largura);
+    await pagina.getByRole("button", { name: "Expandir", exact: true }).click();
+    await pagina.getByRole("button", { name: "Restaurar largura" }).click();
+    await pagina
+      .getByRole("button", { name: "Copiar resposta" })
+      .last()
+      .click();
+    await pagina.getByText("Copiado", { exact: true }).waitFor();
+    if (process.env.JARDIS_CAPTURAS) {
+      await pagina.screenshot({
+        path: resolve(process.env.JARDIS_CAPTURAS, "home-conversa-desktop.png"),
+      });
+      await pagina.setViewportSize({ width: 390, height: 844 });
+      await pagina.screenshot({
+        path: resolve(process.env.JARDIS_CAPTURAS, "home-conversa-celular.png"),
+      });
+    }
+    await pagina
+      .getByRole("button", { name: "Ouvir", exact: true })
+      .last()
+      .click();
+    await pagina.waitForFunction(
+      () => (window as typeof window & { audios: number }).audios > 0,
+      null,
+      { timeout: 150000 },
+    );
+    await pagina.getByRole("button", { name: "Parar áudio" }).last().click();
+    await pagina.evaluate(() => {
+      (window as typeof window & { audios: number }).audios = 0;
+    });
     const [fio] = await admin.db
       .select()
       .from(conversas)
@@ -305,6 +344,9 @@ async function verificar() {
       () => (window as typeof window & { audios: number }).audios > 0,
       null,
       { timeout: 150000 },
+    );
+    await pagina.waitForFunction(
+      () => !!document.querySelector(".legenda-fala")?.textContent?.trim(),
     );
     assert.ok(
       await pagina.evaluate(() =>
@@ -403,7 +445,7 @@ async function verificar() {
       .locator(".registro")
       .filter({ hasText: "Quanto é dois mais dois?" })
       .click();
-    await pagina.getByRole("heading", { name: "Transcrição" }).waitFor();
+    await pagina.getByRole("heading", { name: "Conversa" }).waitFor();
     assert.equal(
       (
         await admin.db
@@ -413,6 +455,93 @@ async function verificar() {
       ).length,
       1,
     );
+    if (process.env.JARDIS_COMPARAR === "1") {
+      const home = await navegadorCtx.newPage();
+      const painelAdmin = await navegadorCtx.newPage();
+      await Promise.all([
+        home.goto(base),
+        painelAdmin.goto(base + "/admin/conversas"),
+      ]);
+      const perguntas = [
+        "Olá, tudo bem?",
+        "Podemos conversar sobre assuntos variados?",
+        "Por que o céu é azul?",
+        "Explique a diferença entre inteligência artificial e automação.",
+        "Quero conversar sobre uma ideia de negócio.",
+        "O que você sabe sobre meus projetos?",
+        "Você consegue pesquisar informações atualizadas?",
+        "Mostre meus fornecedores.",
+        "Jardis, abra o painel administrativo.",
+      ];
+      for (const pergunta of perguntas) {
+        for (const [nome, tela] of [
+          ["Home", home],
+          ["Admin", painelAdmin],
+        ] as const) {
+          const entrada = tela.getByRole("textbox", {
+            name: "Mensagem para o Jardis",
+          });
+          await entrada.fill(pergunta);
+          const atalhoHome =
+            nome === "Home" && perguntas.indexOf(pergunta) >= 7;
+          const enviadoEm = new Date();
+          const fluxo = atalhoHome
+            ? null
+            : tela.waitForResponse((r) =>
+                r.url().endsWith("/api/conversas/fluxo"),
+              );
+          await tela
+            .getByRole("button", { name: "Enviar mensagem", exact: true })
+            .click();
+          if (fluxo) {
+            const r = await fluxo;
+            assert.equal(r.status(), 200);
+            assert.equal(r.request().postDataJSON().contexto, slug);
+            let respostaGerada: string | undefined;
+            for (
+              let tentativa = 0;
+              tentativa < 300 && !respostaGerada;
+              tentativa++
+            ) {
+              const registros = await admin.db
+                .select({ mensagem: mensagens })
+                .from(mensagens)
+                .innerJoin(conversas, eq(mensagens.conversaId, conversas.id))
+                .where(
+                  and(
+                    eq(conversas.usuarioId, usuario),
+                    gte(mensagens.criadoEm, enviadoEm),
+                  ),
+                );
+              const perguntaGravada = registros.find(
+                ({ mensagem }) =>
+                  mensagem.papel === "usuario" &&
+                  mensagem.conteudo === pergunta,
+              );
+              respostaGerada = registros.find(
+                ({ mensagem }) =>
+                  mensagem.papel === "assistente" &&
+                  mensagem.conversaId === perguntaGravada?.mensagem.conversaId,
+              )?.mensagem.conteudo;
+              if (!respostaGerada) await esperar(300);
+            }
+            assert.ok(
+              respostaGerada,
+              `Resposta persistida para ${nome}: ${pergunta}`,
+            );
+            console.log(nome, pergunta, respostaGerada);
+          } else if (pergunta.startsWith("Mostre")) {
+            await home.getByRole("heading", { name: "Fornecedores" }).waitFor();
+          } else {
+            await home.waitForURL(base + "/admin");
+          }
+        }
+      }
+      await Promise.all([home.close(), painelAdmin.close()]);
+      await admin.db
+        .delete(registrosAuditoria)
+        .where(eq(registrosAuditoria.usuarioId, usuario));
+    }
     await admin.db
       .update(perfisPlataforma)
       .set({ ativo: false })

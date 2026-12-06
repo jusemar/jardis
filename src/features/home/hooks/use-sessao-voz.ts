@@ -215,8 +215,8 @@ export function useSessaoVoz(
     alternarSom,
     somHabilitado: () => somAtual.current,
     nivelSaida: () => atual.current?.saida.nivel() ?? 0,
-    enfileirar: (wav: string) => {
-      if (somAtual.current) atual.current?.saida.adicionar(wav);
+    enfileirar: (wav: string, aoTocar?: () => void) => {
+      if (somAtual.current) atual.current?.saida.adicionar(wav, aoTocar);
     },
     concluir: async () => {
       await atual.current?.saida.concluir();

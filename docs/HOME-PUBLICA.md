@@ -145,3 +145,39 @@ pela API Jardis, que chama `/v1/speech/*` do OpenJarvis pelo servidor.
 O protótipo visual (antes `Core.tsx`, `Demo.tsx`, `Office.tsx`, em Vite) foi migrado na Etapa 09 para
 `src/features/home/` com CSS idêntico ao original. Backup do original: `~/jardes-stack/backups/etapa09-prototipo-vite-20261130-192330/`.
 Vite não é permitido na aplicação própria do Jardis.
+
+## Auditoria da conversa entre Home e Admin
+
+As duas interfaces enviam `contexto`, `conversaId`, `texto`, `origem` e
+`falar` para `POST /api/conversas/fluxo`. O servidor valida a sessão e o
+escopo, persiste a conversa e usa `iniciarTurno` e `prepararConhecimento`
+para selecionar histórico, interpretar a intenção, aprender, recuperar fatos e
+montar o prompt. A origem determina o modo de geração. O modo de voz usa
+temperatura 0,4, limite de 260 tokens e orientação de até 60 palavras. Texto
+usa temperatura 0,5 e o limite padrão do motor. Solicitar leitura de uma
+resposta de texto no Admin mantém o modo de geração de texto.
+
+O endpoint chama `obterMotorPadrao`, com Ollama e `qwen3.5:2b` como padrão
+local. O modelo recebe as mesmas instruções, parâmetros e filtros nas duas
+interfaces para um turno equivalente. Pedidos compatíveis com agentes passam
+pelo orquestrador compartilhado e pelas permissões do perfil. O modelo de
+conversa não tem ferramentas diretas. O Admin aquece o motor ao entrar e
+permite leitura automática de texto. A Home usa escuta contínua e intercepta
+comandos locais como abrir o Admin ou mostrar o painel de fornecedores.
+Esses atalhos não entram no turno do modelo. As interfaces compartilham o
+histórico autorizado, mas mantêm a conversa selecionada separadamente.
+
+O prompt já permite conhecimento geral. Ainda descreve o interlocutor como
+dono de empresas e acrescenta um bloco de ausência de registros a consultas
+mesmo quando são de conhecimento geral. A recuperação é tentada em turnos
+que chegam a essa etapa e têm permissão de leitura. Esses pontos podem
+induzir respostas centradas em registros. O efeito isolado de cada instrução
+e do modelo local exige uma comparação controlada com a equipe de IA.
+
+Na Home, **Ver conversa** mostra a resposta integral. Para mensagens longas,
+**Ler mensagem completa** abre o mesmo painel por ação explícita. O painel
+começa em 460 px no desktop, respeita a largura disponível e pode ser ajustado
+pela divisão, com arraste ou setas. No celular, fica acima dos controles.
+A legenda de voz usa o mesmo segmentador da síntese e acompanha o início de
+cada trecho agendado. A sincronização é aproximada e não usa marcações por
+palavra. A leitura de mensagens gravadas usa o endpoint autenticado de voz.

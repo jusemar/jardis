@@ -44,16 +44,18 @@ function Cena({
   rodape,
   lateral,
   ativo,
+  emVoz,
 }: {
   estado: EstadoHome;
   nivel: number;
   nivelSaida?: () => number;
-  titulo: string;
+  titulo: ReactNode;
   legenda: string;
   controles: ReactNode;
   rodape: ReactNode;
   lateral?: ReactNode;
   ativo?: boolean;
+  emVoz?: boolean;
 }) {
   return (
     <main id="conteudo" className={"palco" + (lateral ? " com-painel" : "")}>
@@ -70,7 +72,13 @@ function Cena({
             <i />
             {rotulos[estado]}
           </div>
-          {ativo ? <p className="titulo-turno">{titulo}</p> : <h1>{titulo}</h1>}
+          {ativo ? (
+            <p className={emVoz ? "titulo-turno legenda-fala" : "titulo-turno"}>
+              {titulo}
+            </p>
+          ) : (
+            <h1>{titulo}</h1>
+          )}
           {legenda && (
             <p className="legenda" role="status">
               {legenda}
@@ -116,8 +124,18 @@ function ConversaPrivada({
     interrompivel,
   } = interacao;
   const ultima = mensagens.data?.at(-1);
-  const titulo =
-    resposta || pergunta || ultima?.conteudo || "Como posso ajudar?";
+  const mensagem = resposta || pergunta || ultima?.conteudo || "";
+  const longa = mensagem.length > 145 || mensagem.includes("\n");
+  const emVoz = interacao.voz.ativa && interacao.voz.som;
+  const titulo = emVoz ? (
+    interacao.legendaFalando || " "
+  ) : longa ? (
+    <button className="nav-item" onClick={() => abrir("transcricao")}>
+      Ler mensagem completa
+    </button>
+  ) : (
+    mensagem || "Como posso ajudar?"
+  );
   const legenda =
     aviso ||
     (mensagens.isError
@@ -135,7 +153,8 @@ function ConversaPrivada({
       nivelSaida={interacao.nivelSaida}
       titulo={titulo}
       legenda={legenda}
-      ativo={!!(pergunta || ultima)}
+      ativo={!!(pergunta || ultima || emVoz)}
+      emVoz={interacao.voz.ativa}
       controles={
         <form
           className="compositor-home"
@@ -192,7 +211,10 @@ function ConversaPrivada({
             onClick={
               interacao.voz.ativa
                 ? interacao.voz.encerrar
-                : interacao.voz.iniciar
+                : () => {
+                    interacao.pararReplay();
+                    void interacao.voz.iniciar();
+                  }
             }
           >
             <Mic />
@@ -216,7 +238,7 @@ function ConversaPrivada({
               abrir(painel === "transcricao" ? null : "transcricao")
             }
           >
-            <MessageSquareText /> Ver transcrição
+            <MessageSquareText /> Ver conversa
           </button>
         </>
       }
@@ -239,6 +261,9 @@ function ConversaPrivada({
             tentar={() => void mensagens.refetch()}
             pergunta={pergunta}
             resposta={resposta}
+            ouvir={interacao.ouvir}
+            pararReplay={interacao.pararReplay}
+            vozAtiva={interacao.voz.ativa}
           />
         )
       }

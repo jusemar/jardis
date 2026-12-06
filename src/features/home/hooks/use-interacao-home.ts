@@ -7,6 +7,8 @@ import { chavesConversas } from "@/features/conversas/constants/chaves-query";
 import { lerNdjson } from "@/features/conversas/lib/ler-ndjson";
 import { transcreverAudio } from "@/features/voz/actions/transcrever-audio";
 import type { EventoFluxo } from "@/features/voz/lib/fala-progressiva";
+import { SegmentadorFala } from "@/features/voz/lib/segmentador-fala";
+import { limparParaFala } from "@/features/voz/lib/tratamento-texto";
 
 import {
   comandoDaHome,
@@ -15,6 +17,7 @@ import {
   type SessaoHome,
 } from "../contratos";
 import { consultarPainel } from "../queries/consultar-painel";
+import { SaidaDeVoz } from "./use-saida-voz";
 import { useSessaoVoz } from "./use-sessao-voz";
 
 export function useInteracaoHome(
@@ -30,6 +33,55 @@ export function useInteracaoHome(
   const [pergunta, setPergunta] = useState("");
   const [resposta, setResposta] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [legendaFalando, legendar] = useState("");
+  const replay = useRef<SaidaDeVoz | null>(null);
+  const pedidoReplay = useRef<AbortController>(null);
+  useEffect(
+    () => () => {
+      pedidoReplay.current?.abort();
+      replay.current?.fechar();
+    },
+    [],
+  );
+  function pararReplay() {
+    pedidoReplay.current?.abort();
+    pedidoReplay.current = null;
+    replay.current?.fechar();
+    replay.current = null;
+  }
+  async function ouvir(idMensagem: string) {
+    if (usando.current || voz.ativa) return;
+    pararReplay();
+    const pedido = new AbortController();
+    pedidoReplay.current = pedido;
+    let saida: SaidaDeVoz | undefined;
+    try {
+      saida = new SaidaDeVoz();
+      replay.current = saida;
+      await saida.ctx.resume();
+      const r = await fetch(
+        `/api/voz/mensagens/${idMensagem}?contexto=${encodeURIComponent(contexto)}`,
+        { signal: pedido.signal },
+      );
+      if (!r.ok || !r.body) throw new Error();
+      let recebeu = false;
+      for await (const evento of lerNdjson<EventoFluxo>(r.body)) {
+        if (replay.current !== saida) return;
+        if (evento.tipo === "audio") {
+          recebeu = true;
+          saida.adicionar(evento.wav);
+        }
+        if (evento.tipo === "audio-indisponivel") throw new Error();
+      }
+      if (!recebeu) throw new Error();
+      await saida.concluir();
+    } catch {
+      if (pedidoReplay.current === pedido)
+        avisar("Não foi possível reproduzir esta resposta.");
+    } finally {
+      if (pedidoReplay.current === pedido) pararReplay();
+    }
+  }
   const fluxo = useRef<AbortController | null>(null);
   const turno = useRef(0);
   const usando = useRef(false);
@@ -101,6 +153,10 @@ export function useInteracaoHome(
     setPergunta(texto);
     setResposta("");
     avisar("");
+    pararReplay();
+    legendar("");
+    const segmentador = new SegmentadorFala();
+    const segmentos: string[] = [];
     const falar = origem === "voz" && voz.somHabilitado();
     let conversa = id;
     let terminou = false;
@@ -145,6 +201,13 @@ export function useInteracaoHome(
             }
             break;
           case "texto":
+            if (falar)
+              segmentos.push(
+                ...segmentador
+                  .adicionar(evento.delta)
+                  .map(limparParaFala)
+                  .filter(Boolean),
+              );
             setResposta((anterior) => anterior + evento.delta);
             setEstado("respondendo");
             break;
@@ -153,7 +216,14 @@ export function useInteracaoHome(
             break;
           case "audio":
             recebeuAudio = true;
-            if (falar) voz.enfileirar(evento.wav);
+            if (falar) {
+              const trecho =
+                segmentos[evento.indice] ??
+                limparParaFala(segmentador.finalizar()[0] ?? "");
+              voz.enfileirar(evento.wav, () => {
+                if (geracao === turno.current) legendar(trecho);
+              });
+            }
             break;
           case "audio-indisponivel":
             erroSintese = true;
@@ -179,6 +249,7 @@ export function useInteracaoHome(
             "A síntese de voz está indisponível. A resposta está na transcrição. Tente iniciar a voz novamente.",
           );
         await voz.concluir();
+        if (geracao === turno.current) legendar("");
       }
       if (geracao === turno.current) {
         setEstado("disponivel");
@@ -245,6 +316,8 @@ export function useInteracaoHome(
     }
   }
   function cancelarTurno() {
+    legendar("");
+    pararReplay();
     turno.current++;
     usando.current = false;
     fluxo.current?.abort();
@@ -265,6 +338,9 @@ export function useInteracaoHome(
     estado,
     ocupado,
     voz,
+    ouvir,
+    pararReplay,
+    legendaFalando,
     nivel: voz.nivel,
     nivelSaida: voz.nivelSaida,
     gravando: voz.gravando,

@@ -21,7 +21,7 @@ export class SaidaDeVoz {
     for (const v of this.amostras) soma += ((v - 128) / 128) ** 2;
     return Math.min(1, Math.sqrt(soma / this.amostras.length) * 4.5);
   };
-  adicionar(wav: string) {
+  adicionar(wav: string, aoTocar?: () => void) {
     const geracao = this.geracao;
     this.fila = this.fila
       .then(async () => {
@@ -41,6 +41,14 @@ export class SaidaDeVoz {
         };
         const inicio = Math.max(this.ctx.currentTime, this.proximo);
         fonte.start(inicio);
+        if (aoTocar) {
+          setTimeout(
+            () => {
+              if (geracao === this.geracao && this.fontes.has(fonte)) aoTocar();
+            },
+            Math.max(0, (inicio - this.ctx.currentTime) * 1000),
+          );
+        }
         this.proximo = inicio + buffer.duration;
         window.dispatchEvent(new Event("jardis:audio-inicio"));
       })

@@ -25,8 +25,15 @@ import {
   type TipoEntidade,
 } from "../constants/tipos";
 import { embeddingsAtivos, gerarEmbedding } from "./embeddings";
-import { contextosMencionados, ehSobreOProprietario } from "./interpretar";
-import { formatarData, ngramas, normalizar, tokenizar } from "./texto";
+import { contextosMencionados } from "./interpretar";
+import {
+  cobreAPergunta,
+  formatarData,
+  ngramas,
+  normalizar,
+  termosDeBusca,
+  tokenizar,
+} from "./texto";
 import { formatarValor } from "./validar";
 
 export type ContextoRecuperacao = { id: string; slug: string; nome: string };
@@ -80,9 +87,13 @@ const MAX_ENTIDADES = 5;
 
 // Palavras de consulta que não ajudam a achar entidades (além das irrelevantes gerais).
 const GENERICAS_CONSULTA = new Set(
-  "empresa melhor melhore condicao comercial futura futuro campanha informacao dado sabe registro conhecimento preco valor".split(
-    " ",
-  ),
+  (
+    "empresa melhor melhore condicao comercial futura futuro campanha informacao dado sabe registro conhecimento preco valor " +
+    // Conjugações de verbos auxiliares/genéricos (ter, fazer, costumar, estar, ir): numa pergunta não
+    // dizem o assunto ("o que eu FAÇO às quartas?", "TENHO algum hábito…?").
+    "tenho temos tinha tinham tenha faco fazemos fazem fiz fizemos fazia faziam costumo costuma costumam costumamos costumava " +
+    "estou estamos estive estava estavam vou vamos iria"
+  ).split(" "),
 );
 
 type Candidato = { id: string; motivo: string; pontuacao?: number };
@@ -170,7 +181,10 @@ async function bm25(
     .filter(
       (l) =>
         !TIPOS_TEXTO_LIVRE.has(l.tipo) ||
-        l.termos.filter((t) => !TERMOS_DE_EMPRESA.has(t)).length >= 2,
+        cobreAPergunta(
+          l.termos.filter((t) => !TERMOS_DE_EMPRESA.has(t)).length,
+          termos.filter((t) => !TERMOS_DE_EMPRESA.has(t)).length,
+        ),
     )
     .map((l) => ({
       id: l.id,
@@ -179,8 +193,10 @@ async function bm25(
     }));
 }
 
-// Notas de TEXTO LIVRE (frase do proprietário) têm muitas palavras comuns ("semana", "mês"…): só entram
-// com pelo menos dois termos de conteúdo em comum com a pergunta, sem contar o nome da empresa.
+// Notas de TEXTO LIVRE (frase do proprietário) têm muitas palavras comuns ("semana", "mês"…). Entram com
+// dois termos de conteúdo em comum com a pergunta OU cobrindo metade dos termos de conteúdo dela (sem
+// contar o nome da empresa): pergunta curta ("o que eu faço às quartas?") ainda encontra a nota, e uma
+// palavra solta numa pergunta longa de outro assunto não a puxa.
 const TIPOS_TEXTO_LIVRE = new Set([
   "conhecimento",
   "procedimento",
@@ -240,15 +256,15 @@ async function vetorial(
 }
 
 /**
- * Contextos a pesquisar: os citados na mensagem; senão, todos os empresariais. O pessoal entra quando
- * citado ou quando a pergunta é sobre o próprio proprietário (primeira pessoa: "quando eu estudo…?").
+ * Contextos a pesquisar: os citados na mensagem; senão, TODOS os autorizados (inclusive o pessoal).
+ * Teste 13: o português omite o sujeito ("Tenho algum hábito na quarta?"), então exigir pronome de
+ * primeira pessoa deixava o pessoal de fora. A separação continua garantida pelo RLS (só contextos
+ * autorizados chegam aqui) e pela relevância: uma nota pessoal só entra se casar com a pergunta.
  */
 export function contextosAlvo(texto: string, contextos: ContextoRecuperacao[]) {
   if (contextos.length === 1) return contextos;
   const citados = contextosMencionados(texto, contextos);
-  if (citados.length) return citados;
-  if (ehSobreOProprietario(texto)) return contextos;
-  return contextos.filter((c) => c.slug !== "pessoal");
+  return citados.length ? citados : contextos;
 }
 
 export async function recuperarConhecimento(
@@ -264,7 +280,7 @@ export async function recuperarConhecimento(
   const todos = opcoes.contextos.map((c) => c.id);
   if (!todos.length) return vazio;
   const alvo = contextosAlvo(texto, opcoes.contextos).map((c) => c.id);
-  const termos = [...new Set(tokenizar(texto))].filter(
+  const termos = [...new Set(termosDeBusca(texto))].filter(
     (t) => !GENERICAS_CONSULTA.has(t),
   );
 

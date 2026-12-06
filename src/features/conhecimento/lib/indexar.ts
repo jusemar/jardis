@@ -18,7 +18,7 @@ import {
 
 import { ATRIBUTOS, ROTULO_DO_TIPO } from "../constants/tipos";
 import { gerarEmbedding } from "./embeddings";
-import { tokenizar } from "./texto";
+import { termosDeBusca } from "./texto";
 
 const objeto = alias(entidades, "objeto");
 const vizinho = alias(entidades, "vizinho");
@@ -90,7 +90,7 @@ export async function reindexarEntidades(tx: TransacaoJardis, ids: string[]) {
         .where(eq(documentosBusca.entidadeId, id));
       continue;
     }
-    const termos = tokenizar(doc.texto);
+    const termos = termosDeBusca(doc.texto);
     const frequencias = new Map<string, number>();
     for (const t of termos) frequencias.set(t, (frequencias.get(t) ?? 0) + 1);
     const hash = createHash("sha256")

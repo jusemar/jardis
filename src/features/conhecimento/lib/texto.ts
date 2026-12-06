@@ -56,6 +56,30 @@ export function tokenizar(texto: string): string[] {
     .filter((p) => p.length > 1 || /\d/.test(p));
 }
 
+/**
+ * Termos de BUSCA (BM25 e tsvector): os de `tokenizar` + as partes das palavras compostas com hífen
+ * ("quartas-feiras" → também "quarta" e "feira"), para casar singular/plural e a forma curta. Regra
+ * gramatical geral; as chaves de identidade continuam usando só `tokenizar`.
+ */
+export function termosDeBusca(texto: string): string[] {
+  const saida: string[] = [];
+  for (const t of tokenizar(texto)) {
+    saida.push(t);
+    if (!t.includes("-")) continue;
+    for (const parte of t.split("-"))
+      if (parte.length > 1 && !PALAVRAS_IRRELEVANTES.has(parte))
+        saida.push(radical(parte));
+  }
+  return saida;
+}
+
+/** Nota de texto livre × pergunta: dois termos em comum OU metade dos termos de conteúdo da pergunta. */
+export function cobreAPergunta(emComum: number, daPergunta: number) {
+  return (
+    emComum >= 2 || (emComum >= 1 && emComum / Math.max(daPergunta, 1) >= 0.5)
+  );
+}
+
 /** Todas as palavras normalizadas (sem remover irrelevantes): base dos n-gramas de menção. */
 export function palavras(texto: string): string[] {
   return normalizar(texto).split(" ").filter(Boolean);

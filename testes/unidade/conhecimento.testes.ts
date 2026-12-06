@@ -11,6 +11,8 @@ import {
   ehPergunta,
   ehPerguntaDireta,
   interpretarSolicitacao,
+  perguntaDeResponsabilidade,
+  perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
   temSinaisDeConhecimento,
 } from "@/features/conhecimento/lib/interpretar";
@@ -908,5 +910,43 @@ describe("pergunta sobre fato do proprietário × pedido de conselho (critério 
       "Que dia é a reunião de diretoria da Jaaa?",
     ])
       assert.ok(!perguntaSobreFatoDoProprietario(f), f);
+  });
+});
+
+describe("pergunta sobre fato de empresa citada (correção residual da Etapa 11)", () => {
+  test("fato específico de empresa citada → proteção determinística quando não há registro", () => {
+    for (const f of [
+      "Que dia é a reunião de diretoria da Jaaa?",
+      "Qual é o prazo de pagamento da Vincis para a Papelaria Aurora?",
+      "Quem é o fornecedor de embalagens da Nooo?",
+      "Quando a Netviu entregou o último relatório?",
+    ])
+      assert.ok(perguntaSobreFatoDaEmpresa(f, CONTEXTOS), f);
+  });
+  test("sobre a empresa em si, conselho, opinião, explicação ou sem empresa: fica com o modelo", () => {
+    for (const f of [
+      "O que a Netviu faz?",
+      "Como a Nooo pode melhorar as vendas?",
+      "Que ideias de campanha você sugere para a Vincis?",
+      "Qual seria a melhor estratégia para a Nooo?",
+      "Que dia é a reunião de diretoria?",
+      "A Vincis realiza reuniões às sextas.",
+    ])
+      assert.ok(!perguntaSobreFatoDaEmpresa(f, CONTEXTOS), f);
+  });
+  test("pergunta de responsabilidade (interpretação do ecossistema) × fato específico com domínio", () => {
+    for (const f of [
+      "Quem cuida do marketing da Nooo?",
+      "Qual empresa trata das compras?",
+    ])
+      assert.ok(perguntaDeResponsabilidade(f), f);
+    // E2E da Etapa 12.1: o domínio citado (atendimento, fornecedores) bloqueava o "sem registro".
+    for (const f of [
+      "Qual é o horário de atendimento da Vincis?",
+      "Qual o prazo de entrega do fornecedor de embalagens da Nooo?",
+    ]) {
+      assert.ok(!perguntaDeResponsabilidade(f), f);
+      assert.ok(perguntaSobreFatoDaEmpresa(f, CONTEXTOS), f);
+    }
   });
 });

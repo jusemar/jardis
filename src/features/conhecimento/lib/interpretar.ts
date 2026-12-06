@@ -309,7 +309,7 @@ const CONVERSA_SOCIAL =
 const PRONOME_DO_PROPRIETARIO = /\b(eu|meu|minha|meus|minhas|mim|comigo)\b/;
 // Conselho, possibilidade, finalidade ou opinião: a resposta é conhecimento geral, não um fato dele.
 const CONSELHO_OU_MODAL =
-  /\b(posso|podia|poderia|devo|deveria|consigo|conseguiria|preciso|precisaria|para|pra|recomenda\w*|sugere|sugest\w*|acha|melhor|ideia|dica\w*)\b/;
+  /\b(posso|podia|poderia|devo|deveria|consigo|conseguiria|preciso|precisaria|(para|pra) (mim|\w+(ar|er|ir))|recomenda\w*|sugere|sugest\w*|acha|melhor|ideia|dica\w*)\b/;
 
 /**
  * Pergunta sobre um FATO do próprio proprietário (rotina, hábitos, dados dele): "que esporte eu pratico
@@ -324,6 +324,44 @@ export function perguntaSobreFatoDoProprietario(frase: string): boolean {
   );
   if (/^(como|por que|porque|e se)\b/.test(n)) return false;
   return PRONOME_DO_PROPRIETARIO.test(n) && !CONSELHO_OU_MODAL.test(n);
+}
+
+const TERMOS_DAS_EMPRESAS = new Set(
+  Object.values(ECOSSISTEMA).flatMap((p) => p.apelidos.flatMap(tokenizar)),
+);
+
+/**
+ * Pergunta sobre RESPONSABILIDADE por um domínio ("quem cuida do marketing da Nooo?", "qual empresa trata
+ * das compras?"): respondida pela interpretação do ecossistema, não é pergunta sobre um fato registrado.
+ * Critério gramatical (quem/qual empresa/responsável/cuidar/tratar) + domínio reconhecido.
+ */
+const RESPONSABILIDADE =
+  /\b(quem|qual empresa|que empresa|responsave(l|is)|cuida\w*|encarregad\w*|trata\w*)\b/;
+export function perguntaDeResponsabilidade(frase: string): boolean {
+  return (
+    RESPONSABILIDADE.test(normalizar(frase)) &&
+    dominiosDaMensagem(frase).length > 0
+  );
+}
+
+/**
+ * Pergunta sobre um FATO de uma empresa citada ("que dia é a reunião de diretoria da Jaaa?", "qual o
+ * prazo da Vincis para…?"): precisa de conteúdo além do nome da empresa — "o que a Netviu faz?" é sobre
+ * a empresa em si e fica com o modelo (descrição do ecossistema). Conselho, opinião e "como…" também.
+ */
+export function perguntaSobreFatoDaEmpresa<T extends ContextoBasico>(
+  frase: string,
+  empresas: T[],
+): boolean {
+  if (!ehPergunta(frase) || !contextosMencionados(frase, empresas).length)
+    return false;
+  const n = normalizar(frase).replace(
+    /^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/,
+    "",
+  );
+  if (/^(como|por que|porque|e se)\b/.test(n) || CONSELHO_OU_MODAL.test(n))
+    return false;
+  return tokenizar(frase).some((t) => !TERMOS_DAS_EMPRESAS.has(t));
 }
 
 /** A frase fala do próprio proprietário (primeira pessoa ou relato de algo que ele aprendeu)? */

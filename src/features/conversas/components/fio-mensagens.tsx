@@ -1,6 +1,7 @@
 "use client";
 
-import { Mic, Volume2 } from "lucide-react";
+import { ListChecks, Mic, Volume2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,21 @@ export function FioMensagens({
             m.conteudo
           )}
           {m.conhecimento && <ResumoConhecimento c={m.conhecimento} />}
+          {m.tarefa && (
+            <Link
+              href={`/admin/tarefas/${m.tarefa.id}`}
+              data-tarefa={m.tarefa.id}
+              className="bg-muted mt-2 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-xs underline-offset-2 hover:underline"
+            >
+              <ListChecks className="size-3.5" />
+              {m.tarefa.estado === "concluida"
+                ? "Tarefa concluída · ver resultados e fontes"
+                : m.tarefa.estado === "falhou" ||
+                    m.tarefa.estado === "cancelada"
+                  ? "Tarefa encerrada sem conclusão · ver histórico"
+                  : "Tarefa em segundo plano · acompanhar"}
+            </Link>
+          )}
           <footer className="mt-1 flex items-center gap-2 text-[11px] opacity-70">
             {m.origem === "voz" && (
               <Mic className="size-3" aria-label="por voz" />

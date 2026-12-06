@@ -10,6 +10,7 @@ import {
   iniciarTurno,
   respostaDeErro,
 } from "@/features/conversas/lib/turno";
+import { iniciarTurnoDeConversa } from "@/features/motores/lib/fila-modelo";
 import { interromperExecucao } from "@/features/motores/lib/limites";
 import { limparResposta } from "@/features/motores/lib/motor-openjarvis";
 import { obterMotorPadrao } from "@/features/motores/lib/registro-motores";
@@ -44,6 +45,8 @@ export async function POST(request: Request) {
   );
 
   return respostaNdjson(async (enviar) => {
+    // Coordenação do modelo local: a conversa (texto e voz) tem prioridade sobre os agentes.
+    const encerrarTurnoModelo = iniciarTurnoDeConversa();
     const motor = obterMotorPadrao();
     const t0 = Date.now();
     const fila = falar ? new FilaDeFala(enviar, turno.sinal, t0) : null;
@@ -147,6 +150,7 @@ export async function POST(request: Request) {
       console.error("[conversas] fluxo", (erro as Error).message);
       enviar({ tipo: "erro", erro: "Falha ao processar a mensagem." });
     } finally {
+      encerrarTurnoModelo();
       turno.liberar();
     }
   });

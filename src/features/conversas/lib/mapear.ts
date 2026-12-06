@@ -14,6 +14,9 @@ export function mapearMensagem(
         contextosEnvolvidos?: string[];
       }
     | undefined;
+  const t = m.metadados?.tarefa as
+    | { id?: string; agente?: string; estado?: string; continua?: boolean }
+    | undefined;
   return {
     id: m.id,
     papel: m.papel,
@@ -22,6 +25,15 @@ export function mapearMensagem(
     estado: m.estado,
     criadoEm: m.criadoEm.toISOString(),
     duracaoMs: typeof duracao === "number" ? duracao : undefined,
+    // Etapa 12.1: mensagem ligada a uma tarefa de agente (criada ou concluída).
+    ...(t?.id && {
+      tarefa: {
+        id: t.id,
+        agente: t.agente ?? "",
+        estado: t.estado ?? "",
+        continua: !!t.continua,
+      },
+    }),
     ...(c && {
       conhecimento: {
         usado: (c.usado ?? []).map(({ nome, contexto }) => ({

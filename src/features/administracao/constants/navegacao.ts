@@ -2,6 +2,7 @@ import {
   BarChart3,
   Bot,
   Database,
+  ListChecks,
   type LucideIcon,
   MessageSquare,
   ScrollText,
@@ -10,7 +11,7 @@ import {
 
 // Módulos do painel administrativo. A estrutura segue a navegação da
 // interface original do OpenJarvis (referência aprovada pelo proprietário).
-// Etapa 11: só Conversas é operacional; os demais módulos estão "planejados".
+// Etapa 11: só Conversas era operacional. Etapa 12.1: Agentes e Tarefas também; os demais estão "planejados".
 export type ModuloAdmin = {
   /** Segmento da URL em /admin/<slug>. Vazio = visão geral (/admin). */
   slug: string;
@@ -45,6 +46,16 @@ export const MODULOS_ADMIN: readonly ModuloAdmin[] = [
     descricao: "Agentes especializados, permissões e execução por empresa.",
     equivalenteOpenJarvis: "Agents",
     icone: Bot,
+    operacional: true,
+  },
+  {
+    slug: "tarefas",
+    rotulo: "Tarefas",
+    descricao:
+      "Atividades dos agentes: andamento real, resultados, fontes e histórico.",
+    equivalenteOpenJarvis: "Agents (tasks)",
+    icone: ListChecks,
+    operacional: true,
   },
   {
     slug: "fontes-de-dados",

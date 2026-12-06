@@ -1,9 +1,10 @@
 import "server-only";
 
+import { comEscopo } from "@/db/connection";
 // Conhecimento num turno de conversa (texto ou voz): aprende com a mensagem do usuário (controlado),
 // recupera automaticamente o que for relevante e monta o pedido ao motor. Se a mensagem for só uma
 // informação a registrar, a resposta é DETERMINÍSTICA (não depende do modelo).
-import { comEscopo } from "@/db/connection";
+import { tratarPedidoDeAgente } from "@/features/agentes/lib/pedido-conversa";
 import {
   aprenderDaMensagem,
   textoDoAprendizado,
@@ -24,6 +25,8 @@ import {
   ehListagem,
   INTENCOES_QUE_APRENDEM,
   interpretarSolicitacao,
+  perguntaDeResponsabilidade,
+  perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
 } from "@/features/conhecimento/lib/interpretar";
 import { preferenciasRelevantes } from "@/features/conhecimento/lib/preferencias";
@@ -118,6 +121,31 @@ export async function prepararConhecimento(
 ): Promise<PreparoConhecimento> {
   const { acesso, texto } = turno;
   const t0 = Date.now();
+
+  // Etapa 12.1: pedido de trabalho para um agente vira TAREFA (resposta do código, sem aprendizado).
+  const pedido = await tratarPedidoDeAgente({
+    acesso,
+    texto,
+    conversaId: turno.conversaId,
+    conversaContextoId: turno.escopo.contextoId,
+  }).catch((erro) => {
+    console.error("[agentes] orquestrador", (erro as Error).message);
+    return {
+      resposta:
+        "Não consegui registrar a tarefa agora. Nenhuma pesquisa foi iniciada; tente de novo em instantes.",
+      metadados: { modo: "orquestrador", decisao: "erro" },
+    };
+  });
+  if (pedido)
+    return {
+      mensagens: [],
+      respostaDeterministica: pedido.resposta,
+      nota: null,
+      metadados: { ...pedido.metadados, preparoMs: Date.now() - t0 },
+      aprendeu: false,
+      filtrarPorFrase: false,
+      complemento: null,
+    };
 
   let aprendizado: ResultadoAprendizado | null = null;
   try {
@@ -333,17 +361,41 @@ export async function prepararConhecimento(
     aprendizado?.fatos.filter(
       (f) => f.acao === "criado" || f.acao === "atualizado",
     ) ?? [];
-  // Pergunta sobre um fato do próprio proprietário sem NENHUM registro encontrado: a resposta é do
-  // código (o modelo 2B inventava rotinas — "quarta é dia de descanso", "você pratica tênis").
-  const semRegistroDoProprietario =
+  // Pergunta sobre um FATO (do proprietário ou de uma empresa citada) sem NENHUM registro encontrado:
+  // a resposta é do código. O 2B inventava ("quarta é dia de descanso", "a reunião ainda não foi
+  // marcada"). Ausência de registro ≠ inexistência; conselhos e conversa geral seguem com o modelo.
+  const empresas = acesso.contextos.filter((c) => c.tipo === "empresa");
+  const frasesSemRegistro =
     !respostaDeterministica &&
     !recuperacao?.entidades.length &&
+    // A interpretação do ecossistema só tem precedência em pergunta de RESPONSABILIDADE ("quem cuida
+    // do marketing?"); um fato específico (horário, prazo) sem registro continua sendo "sem registro".
+    !(
+      textoInterpretacao &&
+      analise.frases.some((f) => perguntaDeResponsabilidade(f.frase))
+    ) &&
     analise.frases.length > 0 &&
-    analise.frases.every(
-      (f) =>
-        f.intencao === "consulta" && perguntaSobreFatoDoProprietario(f.frase),
-    )
-      ? "Não encontrei nenhum registro sobre isso na memória do Jardis. Isso não quer dizer que não exista: só que você ainda não me contou. Se quiser, me conte e eu guardo."
+    analise.frases.every((f) => f.intencao === "consulta")
+      ? analise.frases.map((f) =>
+          perguntaSobreFatoDoProprietario(f.frase)
+            ? "proprietario"
+            : perguntaSobreFatoDaEmpresa(f.frase, empresas)
+              ? "empresa"
+              : null,
+        )
+      : [];
+  const semRegistroDoProprietario =
+    frasesSemRegistro.length && frasesSemRegistro.every(Boolean)
+      ? frasesSemRegistro.includes("empresa")
+        ? `Não encontrei registro sobre isso no conhecimento ${(() => {
+            const citadas = contextosMencionados(texto, empresas).map(
+              (c) => c.nome,
+            );
+            return citadas.length === 1
+              ? `da ${citadas[0]}`
+              : `de ${citadas.join(" e ")}`;
+          })()} no Jardis. Isso não quer dizer que não exista ou que não tenha acontecido: só que ainda não foi informado. Se você souber, me conte e eu registro.`
+        : "Não encontrei nenhum registro sobre isso na memória do Jardis. Isso não quer dizer que não exista: só que você ainda não me contou. Se quiser, me conte e eu guardo."
       : null;
   const metadados = {
     conhecimento: {

@@ -19,6 +19,8 @@ export type MensagemConversa = {
     conflitos: number;
     contextosEnvolvidos: string[];
   };
+  /** Tarefa de agente ligada à mensagem (Etapa 12.1): distingue resposta de atividade em andamento. */
+  tarefa?: { id: string; agente: string; estado: string; continua?: boolean };
 };
 
 export type EstadoServicos = {

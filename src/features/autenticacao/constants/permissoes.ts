@@ -12,6 +12,9 @@ export const PERMISSOES = [
   "conhecimento:ler",
   "conhecimento:registrar",
   "conversas:geral",
+  // Etapa 12.1: agentes e aprovações humanas.
+  "tarefas:solicitar",
+  "aprovacoes:decidir",
 ] as const;
 export type Permissao = (typeof PERMISSOES)[number];
 
@@ -38,11 +41,14 @@ export const PERMISSOES_CONTEXTO: Record<PapelContexto, readonly Permissao[]> =
       "usuarios:gerenciar",
       "conhecimento:ler",
       "conhecimento:registrar",
+      "tarefas:solicitar",
+      "aprovacoes:decidir",
     ],
     colaborador: [
       "conversas:usar",
       "conversas:historico",
       "conhecimento:ler",
       "conhecimento:registrar",
+      "tarefas:solicitar",
     ],
   };

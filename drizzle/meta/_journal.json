@@ -50,6 +50,13 @@
       "when": 1796416713361,
       "tag": "0006_tipos_cliente_servico",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796600000000,
+      "tag": "0007_agentes_tarefas",
+      "breakpoints": true
     }
   ]
 }

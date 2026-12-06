@@ -24,6 +24,8 @@ export function permissoesEfetivas(
     efetivas.delete("conversas:historico");
     efetivas.delete("conhecimento:ler");
     efetivas.delete("conhecimento:registrar");
+    efetivas.delete("tarefas:solicitar");
+    efetivas.delete("aprovacoes:decidir");
   }
   return efetivas;
 }

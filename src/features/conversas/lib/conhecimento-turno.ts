@@ -17,12 +17,14 @@ import {
 } from "@/features/conhecimento/lib/historico";
 import {
   analisarIntencao,
+  contextosMencionados,
   dependeDoHistorico,
   dominiosDaMensagem,
   ehContinuacao,
   ehListagem,
   INTENCOES_QUE_APRENDEM,
   interpretarSolicitacao,
+  perguntaSobreFatoDoProprietario,
 } from "@/features/conhecimento/lib/interpretar";
 import { preferenciasRelevantes } from "@/features/conhecimento/lib/preferencias";
 import {
@@ -32,6 +34,7 @@ import {
 import type { ResultadoAprendizado } from "@/features/conhecimento/types/conhecimento";
 import { extratorOllama } from "@/features/motores/lib/extrator-ollama";
 import {
+  descreverEcossistema,
   montarBlocosDinamicos,
   montarPromptSistema,
 } from "@/features/motores/lib/prompt-sistema";
@@ -279,9 +282,27 @@ export async function prepararConhecimento(
     acesso.modo === "geral"
       ? { modo: "geral" as const, contextos: acesso.contextos }
       : { modo: "contexto" as const, contexto: acesso.contexto };
+  const dominios = dominiosDaMensagem(texto);
+  const precisaDeDados = dominios.length > 0;
+  // Mensagem EMPRESARIAL: só então entram as regras de negócio (conversa geral fica livre delas).
+  const empresarial =
+    (acesso.modo !== "geral" && acesso.contexto.tipo === "empresa") ||
+    dominios.some((d) => d !== "pessoal") ||
+    !!recuperacao?.texto ||
+    !!textoInterpretacao ||
+    contextosMencionados(
+      texto,
+      acesso.contextos.filter((c) => c.tipo === "empresa"),
+    ).length > 0 ||
+    ["execucao", "autorizacao", "hipotetica"].includes(analise.principal);
   const dinamico = montarBlocosDinamicos({
     conhecimento: recuperacao?.texto ?? "",
-    precisaDeDados: dominiosDaMensagem(texto).length > 0,
+    precisaDeDados,
+    empresarial,
+    ecossistema:
+      acesso.modo === "geral"
+        ? descreverEcossistema(acesso.contextos)
+        : undefined,
     intencao: analise.principal,
     // Se o código vai dizer quem é responsável, o modelo não recebe o assunto (não o repete nem o erra).
     interpretacao: complemento ? undefined : textoInterpretacao,
@@ -312,6 +333,18 @@ export async function prepararConhecimento(
     aprendizado?.fatos.filter(
       (f) => f.acao === "criado" || f.acao === "atualizado",
     ) ?? [];
+  // Pergunta sobre um fato do próprio proprietário sem NENHUM registro encontrado: a resposta é do
+  // código (o modelo 2B inventava rotinas — "quarta é dia de descanso", "você pratica tênis").
+  const semRegistroDoProprietario =
+    !respostaDeterministica &&
+    !recuperacao?.entidades.length &&
+    analise.frases.length > 0 &&
+    analise.frases.every(
+      (f) =>
+        f.intencao === "consulta" && perguntaSobreFatoDoProprietario(f.frase),
+    )
+      ? "Não encontrei nenhum registro sobre isso na memória do Jardis. Isso não quer dizer que não exista: só que você ainda não me contou. Se quiser, me conte e eu guardo."
+      : null;
   const metadados = {
     conhecimento: {
       entidadeIds,
@@ -328,6 +361,7 @@ export async function prepararConhecimento(
       naoAvaliado: aprendizado?.motivoNaoAvaliado,
       rejeitados: aprendizado?.rejeitados.length ?? 0,
       intencao: analise.principal,
+      semRegistroDoProprietario: !!semRegistroDoProprietario,
       // O que ESTA resposta registrou: alvo de correções na próxima mensagem ("essa informação…").
       registro: {
         entidadeIds: [
@@ -356,6 +390,7 @@ export async function prepararConhecimento(
   };
   const respostaFinal =
     respostaDeterministica ??
+    semRegistroDoProprietario ??
     (historicoBasta
       ? [nota, historicoComercial].filter(Boolean).join("\n\n")
       : null);

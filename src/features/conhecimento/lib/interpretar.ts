@@ -306,6 +306,26 @@ const RELATO_DE_CONHECIMENTO =
 const CONVERSA_SOCIAL =
   /^(obrigad[oa]|valeu|ok|certo|beleza|entendi|legal|otimo|perfeito|bom dia|boa tarde|boa noite|tchau|ate (logo|mais)|tudo bem)\b/;
 
+const PRONOME_DO_PROPRIETARIO = /\b(eu|meu|minha|meus|minhas|mim|comigo)\b/;
+// Conselho, possibilidade, finalidade ou opinião: a resposta é conhecimento geral, não um fato dele.
+const CONSELHO_OU_MODAL =
+  /\b(posso|podia|poderia|devo|deveria|consigo|conseguiria|preciso|precisaria|para|pra|recomenda\w*|sugere|sugest\w*|acha|melhor|ideia|dica\w*)\b/;
+
+/**
+ * Pergunta sobre um FATO do próprio proprietário (rotina, hábitos, dados dele): "que esporte eu pratico
+ * às quintas?", "qual é o meu horário…?". Não inclui pedidos de conselho ou de explicação ("como eu faço
+ * para…", "o que eu devo…"). Critério gramatical geral (teste 13): sem registro, a resposta é do código.
+ */
+export function perguntaSobreFatoDoProprietario(frase: string): boolean {
+  if (!ehPergunta(frase)) return false;
+  const n = normalizar(frase).replace(
+    /^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/,
+    "",
+  );
+  if (/^(como|por que|porque|e se)\b/.test(n)) return false;
+  return PRONOME_DO_PROPRIETARIO.test(n) && !CONSELHO_OU_MODAL.test(n);
+}
+
 /** A frase fala do próprio proprietário (primeira pessoa ou relato de algo que ele aprendeu)? */
 export function ehSobreOProprietario(frase: string): boolean {
   const n = normalizar(frase).replace(

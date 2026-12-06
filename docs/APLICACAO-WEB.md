@@ -133,7 +133,8 @@ Microfone (VAD no navegador: calibra o ruído, detecta início e fim da fala; si
   O segmento que o Kokoro já estiver sintetizando termina no servidor (não é interrompível), mas não é tocado.
 - **Texto:** a resposta também aparece em tempo real; mensagens de texto só falam com "Ouvir respostas de texto" ligado
   ou pelo botão "Ouvir" (também em conversas antigas, por segmentos).
-- **Markdown seguro** (`react-markdown`, sem HTML, sem imagens, links só http/https em nova aba).
+- **Markdown seguro** (`react-markdown` + `remark-gfm`, sem HTML, sem imagens, sem caixas de seleção, links só
+  http/https em nova aba; tabelas com rolagem horizontal — ver "Contrato do fluxo de conversa" no fim).
 
 ## 8. Recursos do Jarvis do Matheus incorporados (MIT, atribuídos no código)
 
@@ -202,3 +203,31 @@ de cada funcionalidade (implementado, parcial ou planejado) em `src/features/adm
   - sem `navigator.clipboard`, usa a seleção de um campo oculto; em falha, mostra "Não foi possível copiar".
 - **Correção no painel:** um turno já encerrado não envia mais interrupção ao servidor. O `finally` de um turno antigo também não
   apaga mais a tela do turno seguinte. Antes, "Nova conversa" logo após uma resposta podia perder a mensagem seguinte.
+
+## Contrato do fluxo de conversa, eventos de áudio e Markdown (2026-12-06)
+
+Usado pela Home e pelo Admin (mesmo núcleo). `POST /api/conversas/fluxo` responde em NDJSON (um JSON por linha).
+Alterações **retrocompatíveis** (só campos novos; nenhum removido ou renomeado):
+
+```jsonc
+{"tipo":"inicio","conversaId":"7b0e…","fluxo":"4c2f…"}          // fluxo: só quando falar=true
+{"tipo":"texto","delta":"A água regula a temperatura do corpo. "}
+{"tipo":"audio","indice":0,"wav":"UklGR…","texto":"A água regula a temperatura do corpo.","fluxo":"4c2f…"}
+{"tipo":"texto","delta":"Também ajuda nos rins."}
+{"tipo":"audio","indice":1,"wav":"UklGR…","texto":"Também ajuda nos rins.","fluxo":"4c2f…"}
+{"tipo":"fim","mensagem":{…},"metricas":{"primeiroAudioMs":1830,"totalMs":4100}}
+```
+
+- `audio.texto`: exatamente o trecho sintetizado (já passou por `limparParaFala`: sem Markdown, links ou outros alfabetos;
+  tabelas viram células separadas por vírgulas). É o texto para legenda sincronizada do segmento que está tocando.
+- `audio.fluxo` (= `inicio.fluxo`): identifica a resposta falada. Ao interromper, descarte áudio de outro `fluxo`.
+- `audio.indice`: ordem (0, 1, 2…), igual à de antes. O `wav` continua em base64.
+- `GET /api/voz/mensagens/[id]` (botão Ouvir / releitura) passou a emitir também `{"tipo":"inicio","fluxo":"…"}` e os
+  mesmos campos em `audio`. Consumidores que ignoram eventos desconhecidos não precisam mudar.
+- Fonte: `src/features/voz/lib/fala-progressiva.ts` (`EventoFluxo`), teste no `testes/e2e/conversas.e2e.ts`.
+
+Markdown (`src/features/conversas/components/texto-markdown.tsx`, compartilhado): parágrafos, listas, negrito, cabeçalhos
+(como texto em destaque), código em linha e em bloco, links http(s), **tabelas GFM** (`remark-gfm` 4, a mesma extensão da
+interface do OpenJarvis), tachado e links automáticos. Continuam bloqueados: HTML (vira texto), imagens, caixas de seleção
+e links que não sejam http(s). Em streaming, uma tabela aparece como texto até a linha separadora (`| --- |`) chegar e então
+vira tabela. Testes: `testes/unidade/nucleo.testes.ts`.

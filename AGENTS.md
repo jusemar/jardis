@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes). Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes e núcleo compartilhado). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -246,6 +246,13 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     validade, uso único). Resultado de agente não vira conhecimento sozinho: incorporação só por ação do usuário, como informação de
     terceiro com evidência, sem sobrescrever o confirmado.
 
+45. **Núcleo único (2026-12-06):** Home e Admin usam o mesmo fluxo, o mesmo prompt e a mesma personalidade; diferenças só por
+    permissões, contexto, histórico e recursos. Perguntas sobre capacidades são respondidas pelo **código** a partir do registro
+    de agentes, estado e permissões (`lib/capacidades.ts`), sem criar tarefa. Regras de negócio, interpretação do ecossistema e
+    "nada encontrado" só entram quando a mensagem pede registros ou trata das empresas — nunca por uma palavra de domínio
+    isolada. Pedidos de conteúdo não são execução nem registro. Mudanças nos contratos compartilhados (eventos NDJSON, Markdown)
+    são retrocompatíveis e documentadas para a outra equipe (`docs/APLICACAO-WEB.md`, `docs/MEMORIA-E-APRENDIZADO.md` §26).
+
 ## 4. Stack obrigatória da plataforma própria (web)
 
 Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod, PostgreSQL, Drizzle ORM,
@@ -297,6 +304,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 11 (Qwen 4B) | Testes 10–12 (conhecimento geral e pessoal) corrigidos por critérios gerais; Qwen 3.5 4B Q4_K_M avaliado contra o 2B; levantamento do OpenJarvis e do Jarvis do Matheus; painel de consumo registrado como pré-requisito da OpenAI; regras 38–39 | **Aguarda a validação manual e a decisão sobre o 4B** (2B segue padrão) |
 | 11 (consolidação) | Teste 13 (pergunta genérica: termos compostos, cobertura da pergunta, contextos sem sujeito) e teste 17 (prompt de propósito geral; regras de negócio só em mensagem empresarial); 4B removido; divisão Codex × Claude Code; provedores, painel de custos e multiagentes no ROADMAP; regras 40–41 | **Etapa 11 encerrada com aprovação do proprietário (2026-12-06)**; limitações em `docs/ROADMAP.md` |
 | 12.1 | Arquitetura multiagentes: orquestrador, contrato comum, tarefas persistentes com RLS, executor com fila/limites/cancelamento/recuperação, coordenação do modelo local, aprovação humana específica; agentes reais Pesquisa de Fornecedores (web pública, só leitura, ferramentas do OpenJarvis) e Análise Comercial; painéis Agentes e Tarefas; incorporação segura; correção residual do "sem registro" empresarial; regras 42–44 (`docs/AGENTES.md`) | Implementada e testada (integração e e2e com pesquisa real); **aguarda a validação manual** |
+| 12.1 (núcleo) | Consolidação do núcleo compartilhado Home/Admin após a auditoria do Codex: causas comprovadas da divergência (atalho da Home × listagem por imperativo no chat, aviso de execução desatualizado, contexto empresarial por palavra isolada, histórico em pedidos de elaboração, pedidos de redação gravados); capacidades pelo registro de agentes; prompt C comparado com o mesmo 2B; tabelas Markdown (`remark-gfm`); `texto`/`fluxo` nos eventos de áudio; regra 45 | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

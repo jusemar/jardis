@@ -425,3 +425,13 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | `http_request`, `pdf_tool` do OpenJarvis | — | ⏳ não usados nesta etapa |
 | Navegador sem cabeça para páginas com JavaScript | — | ⏳ só com autorização |
 
+
+## 17. Núcleo compartilhado Home/Admin (consolidação da Etapa 12.1, 2026-12-06)
+
+| Recurso | Situação | Observação |
+|---|---|---|
+| Respostas sobre capacidades pelo registro de agentes | ✅ instalado e testado | `src/features/agentes/lib/capacidades.ts`; não cria tarefa |
+| Tabelas Markdown no renderizador compartilhado | ✅ instalado e testado | dependência nova `remark-gfm` ^4.0.1 (MIT, a mesma da interface do OpenJarvis); só renderização |
+| Texto e identificador do fluxo em cada evento de áudio | ✅ instalado e testado | campos `texto` e `fluxo` (retrocompatíveis); consumo na Home é da equipe Codex |
+| Comparação de instruções com o mesmo modelo | ✅ script reutilizável | `scripts/diagnostico/comparar-respostas.ts` (banco de testes, dados fictícios) |
+| Pesquisa geral na internet (notícias, assuntos quaisquer) | ❌ inexistente | só a pesquisa de fornecedores por agente |

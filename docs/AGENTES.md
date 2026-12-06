@@ -150,6 +150,16 @@ nenhuma ação externa existe para consumir aprovações (e-mail, WhatsApp, cota
 - `/admin/tarefas` e `/admin/tarefas/<id>`: objetivo, empresa, agente, estado, etapas reais, resultado, fontes, divergências,
   o que faltou, erros, histórico, tarefa seguinte, cancelar e guardar no conhecimento. Atualização a cada 3 s enquanto ativa.
 
+### 11.1 Perguntas sobre capacidades (2026-12-06)
+
+"Você consegue pesquisar…?", "quais agentes você tem?", "o que você não consegue fazer?" são respondidas pelo **código**
+(`lib/capacidades.ts`), a partir deste registro, do estado em `agentes`, do executor (`JARDIS_AGENTES`) e das permissões
+do usuário no contexto responsável pelo domínio do agente — nunca pelo conhecimento interno do modelo. Situações exibidas:
+disponível; existe, sem permissão; temporariamente indisponível; acionado por colaboração. Ações externas aparecem como
+funcionalidades futuras (com aprovação específica) e pesquisa geral na internet como inexistente. A pergunta **não cria
+tarefa**; "você pode levantar fornecedores de X?" (pedido educado, agente reconhecido) continua criando. Novos agentes
+entram automaticamente na resposta. Detalhes: `docs/MEMORIA-E-APRENDIZADO.md` §26.
+
 ## 12. Testes
 
 - Integração (`testes/integracao/agentes.testes.ts`, 21 testes, simuladores rotulados, banco `jardis_testes`): orquestrador,

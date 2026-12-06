@@ -707,3 +707,85 @@ Nada é apagado. As respostas do modelo nunca viram conhecimento: o alvo vem dos
 - Correção residual da Etapa 11: "sem registro" determinístico também para fatos de empresa citada; a interpretação do ecossistema
   só prevalece em pergunta de responsabilidade (`perguntaDeResponsabilidade`). Ver `AGENTES.md` §13.
 
+
+## 26. Núcleo compartilhado entre Home e Admin (consolidação da Etapa 12.1, 2026-12-06)
+
+Ponto de partida: auditoria da equipe Codex (`docs/HOME-PUBLICA.md`, "Resultados da comparação"). A Home e o Admin
+chamam o MESMO `POST /api/conversas/fluxo` → `prepararTurno` → `prepararConhecimento` → motor (Qwen 3.5 2B) com o mesmo
+prompt; a diferença de interface é só de apresentação. Não há uma personalidade por interface.
+
+### 26.1 Causas comprovadas (reproduzidas com dados fictícios no `jardis_testes`)
+
+| Sintoma relatado | Causa comprovada | Classe |
+|---|---|---|
+| Home mostrou o fornecedor; o chat do Admin disse que não havia registros | No teste do Codex, "Mostre meus fornecedores." na Home é um ATALHO para o painel estruturado (`consultarPainel` → `listarFornecedores`), sem passar pelo chat; só o Admin passou pelo núcleo. No núcleo, a recuperação ENCONTRAVA o fornecedor ("consulta por tipo"), mas `ehListagem` não reconhecia o imperativo "mostre": os registros não eram exibidos pelo código antes do modelo, e o 2B, mesmo recebendo o fornecedor, respondeu que não havia registros | intenção + validação (não era permissão nem recuperação) |
+| "Você consegue pesquisar informações atualizadas?" → aviso de compras e campanhas | `intencaoDaFrase` classificava "você consegue + pesquisar" como EXECUÇÃO e o código respondia com `AVISO_EXECUCAO`, cujo texto estava desatualizado desde a Etapa 12.1 ("virá com os agentes das próximas etapas") | intenção + instruções |
+| "Quais agentes você tem?" → "não tenho acesso a informações externas" | Nenhuma fonte oficial de capacidades: o modelo respondia pelo próprio conhecimento, e o prompt fixo dizia "você não tem ferramentas" | instruções |
+| Aviso de ausência de memória em perguntas gerais | Toda CONSULTA ("por que o céu é azul?") recebia o bloco "nada encontrado no conhecimento" e a orientação "em uma ou duas frases" | contexto |
+| Enquadramento empresarial (ideia de negócio, e-mail para cliente) | Uma palavra de domínio ("vender", "cliente") tornava a mensagem empresarial: regras de negócio, "nada encontrado" e "a Nooo é a responsável por vendas" (interpretação do ecossistema) entravam no prompt; o 2B passou a inventar prazos ("5 dias úteis", exemplo das regras) e a puxar a Nooo. Hipóteses pessoais também eram empresariais | contexto |
+| "Me dá um exemplo simples." → exemplo de reunião em vez de API | `dependeDoHistorico` só considerava mensagens de até 4 palavras: o histórico não foi enviado | contexto |
+| "Faça uma tabela…", "Me ajude a escrever um e-mail…", "Escreva um convite…" | "faça/crie" eram sempre execução; pedidos de redação caíam em REGISTRO — "Escreva um convite para o aniversário do meu filho." era **gravado** como conhecimento pessoal (bug anterior, encontrado pelo teste inédito) | intenção |
+| Explicação imprecisa sobre a cor do céu; Santos Dumont "francês" | Limitação do modelo 2B (conhecimento factual), confirmada com o prompt corrigido | modelo |
+
+### 26.2 Correções (gerais, no núcleo; nenhuma regra por frase de teste)
+
+- **Capacidades pelo código** (`src/features/agentes/lib/capacidades.ts` + `capacidades-texto.ts`): pergunta sobre o que o
+  Jardis consegue fazer (meta-pergunta, ou "você/Jardis" + verbo de capacidade + recurso do sistema) é respondida pelo
+  registro de agentes, pelo estado na tabela `agentes`, pelo executor e pelas permissões do usuário no contexto responsável.
+  Situações: disponível / existe sem permissão / temporariamente indisponível / acionado por colaboração; ações externas
+  como futuras (com aprovação específica); pesquisa geral e leitura de arquivos como inexistentes. Não cria tarefa e não vai
+  ao modelo. "Você pode levantar fornecedores de X?" (pedido educado com agente reconhecido) continua criando a tarefa.
+- **`AVISO_EXECUCAO` atualizado** e linha do prompt sobre ferramentas reescrita (agentes existem; na conversa o modelo não
+  acessa a internet nem executa).
+- **Listagem**: imperativos de exibição (`mostre`, `exiba`, `relacione`) e consulta por TIPO mostram os registros pelo código.
+- **Contexto seletivo**: orientação de consulta e "nada encontrado" só quando a mensagem pede registros (consulta de domínio
+  que não seja conselho/opinião — `pedeConselhoOuOpiniao` —, fato do proprietário ou de empresa citada). Regras de negócio
+  só com consulta de domínio empresarial, conhecimento de EMPRESA recuperado (registro pessoal não conta), empresa citada,
+  pedido de ação ou hipótese empresarial. A interpretação do ecossistema só com empresa citada, pergunta de
+  responsabilidade ou pedido de ação/planejamento. O contexto ativo de empresa, sozinho, não traz as regras.
+- **Intenção**: pedido de conteúdo (verbo de produção + artefato de texto; verbos de redação pura; "me ajude a…") é conversa;
+  vem depois do planejamento ("monte um plano para negociar…" segue planejamento) e nunca grava. "Envie", "crie a campanha",
+  "faça o pedido" seguem execução.
+- **Histórico**: pedidos de elaboração sem assunto próprio ("pode dar outro exemplo?", "explique melhor", "resuma") enviam o
+  histórico.
+- **Consulta por tipo com qualificador** (`qualificadorSemRegistro`, `recuperar.ts`): "o fornecedor DE EMBALAGENS da Nooo",
+  sem nenhum registro que corresponda ao qualificador, não lista todos os fornecedores (o e2e mostrou o 2B atribuindo o prazo
+  da Distribuidora ao fornecedor de embalagens quando já havia um fornecedor registrado); fica a resposta de ausência do
+  código. A listagem por tipo pelo código só ocorre quando TODOS os registros vieram da consulta por tipo (com entidade
+  citada, como "o preço do kit da Distribuidora", segue a resposta normal e a preferência de resposta curta).
+- Meta-pergunta "o que você sabe/consegue/faz" só é capacidade quando a frase termina nela ("o que você sabe **sobre** a
+  rotina da Vincis?" é consulta à memória — causa encontrada no e2e).
+- Vocabulário comercial: "entrega" e "frete" entram no domínio de compras ("quanto custa" não: é ambíguo com conhecimento geral).
+
+### 26.3 Comparação das instruções com o mesmo Qwen 2B (`scripts/diagnostico/comparar-respostas.ts`)
+
+Mesmo roteiro (31 mensagens, com perguntas subsequentes, registro e consultas), mesmo banco de testes, mesmo modelo e
+parâmetros. O script troca só as instruções fixas (`JARDIS_DIAG_SISTEMA`), mantendo o restante do turno.
+
+| Versão | Instruções | Resultado |
+|---|---|---|
+| A (anterior) | estilo conciso ("sem títulos, negrito ou listas quando forem poucas informações") | respostas de ~2 s, corretas nas subsequentes após as correções de código |
+| B | personalidade + "no tamanho que o assunto pede; listas ou tabelas quando ajudarem" | respostas 2–4× mais longas (até 13 s), o modelo passou a recitar regras internas ("o sistema não possui registro…", "ecossistema autorizado") |
+| **C (adotada)** | estilo de A + personalidade em uma linha + "tabela quando pedida" + agentes/sem ferramentas na conversa + "não fale do seu funcionamento" | concisa, sem regras recitadas, tabela quando pedida |
+
+Exemplos reais (Qwen 3.5 2B, texto):
+
+- "Você consegue pesquisar informações atualizadas?" — antes: *"Ainda não executo ações como negociar, comprar, enviar
+  mensagens ou publicar campanhas; isso virá com os agentes das próximas etapas. Nada foi feito."* — depois (código):
+  *"Sim, com um escopo definido: a pesquisa na internet do Jardis é feita pelo agente Pesquisa de Fornecedores… Pesquisa
+  geral na internet (notícias, cotações do dia, outros assuntos) ainda não existe…"*.
+- "O que é uma API?" → "Me dá um exemplo simples." — antes: *"imagine que você precisa organizar uma reunião de equipe…"* —
+  depois: *"Um exemplo clássico e simples é a função de busca em uma biblioteca online… A API recebe essa solicitação…"*.
+- "Pensei em vender capas de chuva para motoboys." (após "Quero conversar sobre uma ideia de negócio.") — antes (A, sem a
+  correção de contexto): *"…linha de produtos específicos para o ecossistema, que seria a Nooo… a Nooo é a empresa
+  responsável por vendas…"* — depois: *"Excelente iniciativa. O mercado de acessórios para motoboys é um nicho que ainda tem
+  espaço…"* (sem empresas, sem regras).
+- "Me ajude a escrever um e-mail para um cliente avisando sobre um atraso." — antes: inventava *"5 dias úteis"* e falava de
+  registros — depois: modelo com espaços reservados para o motivo e o prazo, sem regras de negócio.
+- "Mostre meus fornecedores." — depois: *"Pelos registros do Jardis: • [Nooo] Fornecedor: Distribuidora Horizonte
+  Fictícia — Kits de transmissão para CG 160: Preço R$ 95,00"* (pelo código) e o modelo complementa.
+- "Qual é o meu projeto pessoal?" (sem registro) — igual antes e depois: resposta do código "Não encontrei nenhum registro…".
+
+Desempenho: as perguntas de capacidade passaram de ~1,7 s (modelo) a ~5 ms (código); o prompt de perguntas gerais ficou
+menor (sem blocos empresariais). Limitações que permanecem no 2B: fatos históricos e científicos imprecisos, prolixidade
+ocasional em pedidos abertos e variação de redação — não compensadas com regras específicas (regra 41).

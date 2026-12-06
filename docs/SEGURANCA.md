@@ -236,7 +236,7 @@ só ferramenta local) + `cors_origins = []`. Revalidado: banner `Agent: simple`,
 
 - `/api/conversas/fluxo` e `/api/voz/mensagens/[id]` passam pelas mesmas regras de `iniciarTurno`/`exigirContexto`
   (sessão, vínculo, permissão, limites, RLS); colaborador da Nooo pedindo a Netviu → recusado (testado).
-- Markdown das respostas: `react-markdown` com `skipHtml` (HTML vira texto), imagens bloqueadas (sem carregamento remoto),
+- Markdown das respostas: `react-markdown` com `skipHtml` (HTML vira texto) e `remark-gfm` (tabelas; caixas de seleção removidas, 2026-12-06), imagens bloqueadas (sem carregamento remoto),
   links só `http(s)` com `rel="noopener noreferrer nofollow"`. Testado contra `<img onerror>`, `<script>` e `javascript:`.
 - O áudio continua 100% local (Whisper e Kokoro no executor). Nenhuma API externa de voz.
 

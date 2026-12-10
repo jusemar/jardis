@@ -10,6 +10,7 @@ import {
   BotaoIncorporar,
 } from "@/features/agentes/components/acoes-tarefa";
 import { AtualizarEnquantoAtivas } from "@/features/agentes/components/atualizar-enquanto-ativas";
+import { FormCorrecao } from "@/features/agentes/components/experiencias";
 import {
   ESTADOS_EM_ANDAMENTO,
   ROTULO_AGENTE,
@@ -25,6 +26,7 @@ import type {
 import { obterTarefaDoUsuario } from "@/features/agentes/queries/agentes.queries";
 import type { FonteConsultada } from "@/features/agentes/types/agente";
 import { obterAcesso } from "@/features/autenticacao/queries/obter-acesso";
+import { TextoMarkdown } from "@/features/conversas/components/texto-markdown";
 
 export const metadata: Metadata = { title: "Tarefa" };
 export const dynamic = "force-dynamic";
@@ -47,75 +49,243 @@ function Infos({ rotulo, itens }: { rotulo: string; itens: Informacao[] }) {
   );
 }
 
+const ROTULO_TIPO_FORNECEDOR: Record<string, string> = {
+  fabricante: "fabricante",
+  distribuidor: "distribuidor",
+  atacadista: "atacadista",
+  importador: "importador",
+  varejista: "varejista",
+  prestador: "prestador de serviços",
+  representante: "representante comercial",
+  indeterminado: "tipo a confirmar",
+};
+const ROTULO_LOCAL: Record<string, string> = {
+  confirmada: "localização confirmada",
+  mencionada: "localização mencionada",
+  nao_confirmada: "localização não confirmada",
+  divergente: "fora da localização",
+  nao_pedida: "",
+};
+
+function CartaoFornecedor({
+  id,
+  f,
+  i,
+  concluida,
+  podeCorrigir,
+}: {
+  id: string;
+  f: ResultadoPesquisa["fornecedores"][number];
+  i: number;
+  concluida: boolean;
+  podeCorrigir: boolean;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+          {f.nome}
+          {f.tipo && (
+            <Badge variant="outline">
+              {ROTULO_TIPO_FORNECEDOR[f.tipo] ?? f.tipo}
+            </Badge>
+          )}
+          {f.situacao && (
+            <Badge
+              variant={f.situacao === "confirmado" ? "default" : "secondary"}
+            >
+              {f.situacao === "confirmado" ? "confirmado" : "a verificar"}
+            </Badge>
+          )}
+          {!f.situacao && (
+            <Badge variant="outline">
+              {f.vendeOProduto === "sim"
+                ? "oferece o produto"
+                : "oferta do produto não confirmada"}
+            </Badge>
+          )}
+          {f.conteudoSuspeito && (
+            <Badge variant="aviso">conteúdo suspeito ignorado</Badge>
+          )}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1 text-sm">
+        <div>
+          <span className="text-muted-foreground">
+            {f.semSiteProprio ? "Fonte (sem site próprio): " : "Site: "}
+          </span>
+          <a
+            className="underline"
+            href={f.site}
+            target="_blank"
+            rel="noreferrer noopener nofollow"
+          >
+            {f.site}
+          </a>
+        </div>
+        {f.cidade !== undefined && (
+          <div>
+            <span className="text-muted-foreground">Cidade: </span>
+            {f.cidade ?? "não confirmada"}
+            {f.localSituacao && ROTULO_LOCAL[f.localSituacao] && (
+              <span
+                className="text-muted-foreground text-xs"
+                title={f.localEvidencia ?? undefined}
+              >
+                {" "}
+                ({ROTULO_LOCAL[f.localSituacao]})
+              </span>
+            )}
+          </div>
+        )}
+        {f.tipoEvidencias && f.tipoEvidencias.length > 0 && (
+          <Infos rotulo="Evidência do tipo" itens={f.tipoEvidencias} />
+        )}
+        <Infos rotulo="Telefone" itens={f.contatos.telefones} />
+        <Infos rotulo="WhatsApp" itens={f.whatsapp ?? []} />
+        <Infos rotulo="E-mail" itens={f.contatos.emails} />
+        <Infos rotulo="Endereço" itens={f.enderecos ?? []} />
+        {!f.cidade && <Infos rotulo="Localização" itens={f.localizacao} />}
+        <Infos rotulo="CNPJ" itens={f.cnpj} />
+        <Infos
+          rotulo="Preço publicado (anúncio, não é cotação)"
+          itens={f.precosPublicados}
+        />
+        <Infos rotulo="Condições publicadas" itens={f.condicoesPublicadas} />
+        {f.pendencias && f.pendencias.length > 0 && (
+          <p className="text-warning">
+            Falta verificar: {f.pendencias.join("; ")}.
+          </p>
+        )}
+        {f.correcao && (
+          <p className="text-muted-foreground">
+            Correção aprovada aplicada: {f.correcao}
+          </p>
+        )}
+        {f.divergencias.map((x) => (
+          <p key={x} className="text-warning">
+            Divergência: {x}
+          </p>
+        ))}
+        {f.outrasFontes && f.outrasFontes.length > 0 && (
+          <p className="text-muted-foreground text-xs">
+            Também em: {f.outrasFontes.join(", ")}
+          </p>
+        )}
+        {f.naoEncontrado.length > 0 && (
+          <p className="text-muted-foreground">
+            Não encontrado: {f.naoEncontrado.join(", ")}.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {concluida && <BotaoIncorporar id={id} indice={i} />}
+          {concluida && podeCorrigir && (
+            <FormCorrecao tarefaId={id} nome={f.nome} url={f.site} />
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Pesquisa({
   id,
   d,
   concluida,
+  podeCorrigir,
 }: {
   id: string;
   d: ResultadoPesquisa;
   concluida: boolean;
+  podeCorrigir: boolean;
 }) {
+  const indexados = d.fornecedores.map((f, i) => ({ f, i }));
+  const confirmados = indexados.filter((x) => x.f.situacao !== "provavel");
+  const provaveis = indexados.filter((x) => x.f.situacao === "provavel");
   return (
     <div className="space-y-4">
+      {d.interpretacao && (
+        <div className="text-muted-foreground space-y-1 text-xs">
+          {d.interpretacao.premissas.map((p) => (
+            <p key={p}>Premissa: {p}</p>
+          ))}
+          {d.interpretacao.restricoes.length > 0 && (
+            <p>Restrições: {d.interpretacao.restricoes.join("; ")}</p>
+          )}
+        </div>
+      )}
       <p className="text-muted-foreground text-xs">
         Consultas: {d.consultas.map((c) => `“${c}”`).join(", ")} · ferramenta:{" "}
-        {d.ferramenta} · pesquisado em{" "}
-        {new Date(d.pesquisadoEm).toLocaleString("pt-BR")}
+        {d.ferramenta}
+        {d.consumo
+          ? ` · ${d.consumo.consultas}/${d.consumo.limite} consultas${d.consumo.provedores.length ? ` (${d.consumo.provedores.join(", ")})` : ""}${d.consumo.doCache ? `, ${d.consumo.doCache} do cache` : ""} · ${d.consumo.paginasLidas}/${d.consumo.limitePaginas} páginas`
+          : ""}{" "}
+        · pesquisado em {new Date(d.pesquisadoEm).toLocaleString("pt-BR")}
+        {d.versaoFicha ? ` · ficha ${d.versaoFicha}` : ""}
       </p>
-      {d.fornecedores.map((f, i) => (
-        <Card key={f.site}>
-          <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-              {f.nome}
-              <Badge variant="outline">
-                {f.vendeOProduto === "sim"
-                  ? "oferece o produto"
-                  : "oferta do produto não confirmada"}
-              </Badge>
-              {f.conteudoSuspeito && (
-                <Badge variant="aviso">conteúdo suspeito ignorado</Badge>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
-            <div>
-              <span className="text-muted-foreground">Site: </span>
-              <a
-                className="underline"
-                href={f.site}
-                target="_blank"
-                rel="noreferrer noopener nofollow"
-              >
-                {f.site}
-              </a>
-            </div>
-            <Infos rotulo="E-mail" itens={f.contatos.emails} />
-            <Infos rotulo="Telefone" itens={f.contatos.telefones} />
-            <Infos rotulo="Localização" itens={f.localizacao} />
-            <Infos rotulo="CNPJ" itens={f.cnpj} />
-            <Infos
-              rotulo="Preço publicado (anúncio, não é cotação)"
-              itens={f.precosPublicados}
-            />
-            <Infos
-              rotulo="Condições publicadas"
-              itens={f.condicoesPublicadas}
-            />
-            {f.divergencias.map((x) => (
-              <p key={x} className="text-warning">
-                Divergência: {x}
-              </p>
-            ))}
-            {f.naoEncontrado.length > 0 && (
-              <p className="text-muted-foreground">
-                Não encontrado na página: {f.naoEncontrado.join(", ")}.
-              </p>
-            )}
-            {concluida && <BotaoIncorporar id={id} indice={i} />}
-          </CardContent>
-        </Card>
+      {d.cobertura && d.cobertura.length > 0 && (
+        <p className="text-xs">
+          Cobertura:{" "}
+          {d.cobertura
+            .map(
+              (c) =>
+                `${c.localizacao}: ${c.confirmados} confirmado(s), ${c.provaveis} a verificar`,
+            )
+            .join(" · ")}
+          {d.encerramento ? ` — ${d.encerramento}` : ""}
+        </p>
+      )}
+      {confirmados.length > 0 && d.versaoFicha && (
+        <h3 className="font-medium">Confirmados</h3>
+      )}
+      {confirmados.map(({ f, i }) => (
+        <CartaoFornecedor
+          key={f.site}
+          id={id}
+          f={f}
+          i={i}
+          concluida={concluida}
+          podeCorrigir={podeCorrigir}
+        />
       ))}
+      {provaveis.length > 0 && (
+        <h3 className="font-medium">A verificar (evidência incompleta)</h3>
+      )}
+      {provaveis.map(({ f, i }) => (
+        <CartaoFornecedor
+          key={f.site}
+          id={id}
+          f={f}
+          i={i}
+          concluida={concluida}
+          podeCorrigir={podeCorrigir}
+        />
+      ))}
+      {d.descartados && d.descartados.length > 0 && (
+        <div className="space-y-1 text-sm">
+          <h3 className="font-medium">Descartados</h3>
+          <ul className="space-y-1">
+            {d.descartados.map((x) => (
+              <li key={x.url} className="flex flex-wrap items-center gap-2">
+                <a
+                  className="underline"
+                  href={x.url}
+                  target="_blank"
+                  rel="noreferrer noopener nofollow"
+                >
+                  {x.nome}
+                </a>
+                <span className="text-muted-foreground" title={x.evidencia}>
+                  — {x.motivo}
+                </span>
+                {concluida && podeCorrigir && (
+                  <FormCorrecao tarefaId={id} nome={x.nome} url={x.url} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {d.marketplaces.length > 0 && (
         <div className="text-sm">
           <h3 className="font-medium">
@@ -289,12 +459,15 @@ export default async function PaginaTarefa({
       {resultado?.resumo && (
         <section className="space-y-3">
           <h2 className="font-medium">Resultado</h2>
-          <p className="text-sm">{resultado.resumo}</p>
+          <div className="text-sm">
+            <TextoMarkdown texto={resultado.resumo} />
+          </div>
           {t.agente === "pesquisa-fornecedores" && resultado.dados ? (
             <Pesquisa
               id={t.id}
               d={resultado.dados as ResultadoPesquisa}
               concluida={t.estado === "concluida"}
+              podeCorrigir={acesso.papel === "proprietario"}
             />
           ) : null}
           {t.agente === "analise-comercial" && resultado.dados ? (

@@ -10,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { definicaoDoAgente } from "@/features/agentes/lib/registro";
 import { listarAgentes } from "@/features/agentes/queries/agentes.queries";
 import { obterAcesso } from "@/features/autenticacao/queries/obter-acesso";
 
@@ -49,6 +50,13 @@ export default async function PaginaAgentes() {
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <p>{a.descricao}</p>
+              {definicaoDoAgente(a.slug)?.ficha && (
+                <Link className="underline" href={`/admin/agentes/${a.slug}`}>
+                  Ver ficha profissional (
+                  {definicaoDoAgente(a.slug)!.ficha!.identidade.profissao},
+                  ficha {definicaoDoAgente(a.slug)!.ficha!.versao})
+                </Link>
+              )}
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                 <dt className="text-muted-foreground">Modelo</dt>
                 <dd>

@@ -9,12 +9,18 @@ import {
 import { iniciarTurnoDeConversa } from "@/features/motores/lib/fila-modelo";
 import { interromperExecucao } from "@/features/motores/lib/limites";
 import { limparResposta } from "@/features/motores/lib/motor-openjarvis";
-import { obterMotorPadrao } from "@/features/motores/lib/registro-motores";
+import type { UsoTokens } from "@/features/motores/types/motor";
+import {
+  concluirUsoIA,
+  type EscolhaMotor,
+  escolherMotorConversa,
+} from "@/features/plataforma/lib/provedores-ia";
 import {
   FilaDeFala,
   respostaNdjson,
 } from "@/features/voz/lib/fala-progressiva";
 import { contemEscritaNaoLatina } from "@/features/voz/lib/tratamento-texto";
+import { vozConfigurada } from "@/features/voz/lib/vozes";
 
 // Resposta PROGRESSIVA (texto em tempo real + fala por segmentos). Rota de integração com o
 // motor e a voz: exige sessão (middleware) e passa pelas mesmas regras da ação de texto
@@ -43,9 +49,20 @@ export async function POST(request: Request) {
   return respostaNdjson(async (enviar) => {
     // Coordenação do modelo local: a conversa (texto e voz) tem prioridade sobre os agentes.
     const encerrarTurnoModelo = iniciarTurnoDeConversa();
-    const motor = obterMotorPadrao();
+    // Motor do turno: o local por padrão; um provedor externo só com autorização, credencial,
+    // preço com fonte, dados permitidos e reserva de orçamento (provedores-ia.ts).
+    let escolha: EscolhaMotor | null = null;
+    let uso: UsoTokens | undefined;
+    let tGeracao = 0;
     const t0 = Date.now();
-    const fila = falar ? new FilaDeFala(enviar, turno.sinal, t0) : null;
+    const fila = falar
+      ? new FilaDeFala(
+          enviar,
+          turno.sinal,
+          t0,
+          await vozConfigurada(turno.escopo.usuarioId),
+        )
+      : null;
     let texto = "";
     let primeiroTokenMs: number | undefined;
     enviar({
@@ -75,10 +92,21 @@ export async function POST(request: Request) {
           if (preparo.nota) emitir(`${preparo.nota}\n\n`);
           enviar({ tipo: "etapa", detalhe: "Pensando…" });
           const filtro = filtroDoTurno(emitir, preparo);
-          for await (const delta of motor.conversarEmFluxo({
+          escolha = await escolherMotorConversa({
+            usuarioId: turno.escopo.usuarioId,
+            contextoId: turno.escopo.contextoId,
+            conversaId: turno.conversaId,
             mensagens: preparo.mensagens,
+            maxSaida: turno.opcoes.maxTokens,
+          });
+          tGeracao = Date.now();
+          for await (const delta of escolha.motor.conversarEmFluxo({
+            mensagens: escolha.mensagens,
             sinal: turno.sinal,
             opcoes: turno.opcoes,
+            aoUso: (u) => {
+              uso = u;
+            },
           }))
             filtro.adicionar(delta);
           filtro.concluir();
@@ -95,8 +123,7 @@ export async function POST(request: Request) {
               conteudo: final,
               estado: "concluida",
               metadados: {
-                motor: motor.id,
-                modelo: motor.modelo,
+                ...metadadosMotor(escolha),
                 modo: "fluxo",
                 ...extras,
                 duracaoMs: geracaoMs,
@@ -109,7 +136,10 @@ export async function POST(request: Request) {
           : {
               conteudo: respostaDeErro(null).conteudo,
               estado: "erro",
-              metadados: { motor: motor.id, erro: "resposta_invalida" },
+              metadados: {
+                ...metadadosMotor(escolha),
+                erro: "resposta_invalida",
+              },
             };
       } catch (erro) {
         const e = respostaDeErro(erro);
@@ -120,7 +150,7 @@ export async function POST(request: Request) {
             e.estado === "interrompida" && parcial ? parcial : e.conteudo,
           estado: e.estado,
           metadados: {
-            motor: motor.id,
+            ...metadadosMotor(escolha),
             modo: "fluxo",
             erro: e.codigo,
             primeiroTokenMs,
@@ -129,6 +159,15 @@ export async function POST(request: Request) {
         };
         if (e.estado === "erro") enviar({ tipo: "erro", erro: e.conteudo });
       }
+      if (escolha)
+        await concluirUsoIA(escolha, {
+          ok: resultado.estado === "concluida",
+          latenciaMs: Date.now() - tGeracao,
+          uso,
+          detalhe: { estadoTurno: resultado.estado },
+        }).catch((erro) =>
+          console.error("[conversas] consumo", (erro as Error).message),
+        );
       const mensagem = await concluirTurno(turno, resultado);
       if (aprendeu) agendarProjecao(); // Obsidian atualizado em segundo plano
       enviar({
@@ -148,4 +187,18 @@ export async function POST(request: Request) {
       turno.liberar();
     }
   });
+}
+
+/** Quem respondeu (auditoria e interface). Resposta só do código: motor "codigo", sem modelo. */
+function metadadosMotor(escolha: EscolhaMotor | null) {
+  if (!escolha) return { motor: "codigo" };
+  return {
+    motor: escolha.motor.id,
+    modelo: escolha.motor.modelo,
+    provedor: escolha.provedor,
+    ...(escolha.bloqueio && {
+      provedorSolicitado: escolha.solicitado,
+      bloqueioProvedor: escolha.bloqueio,
+    }),
+  };
 }

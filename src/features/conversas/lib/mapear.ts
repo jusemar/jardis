@@ -6,6 +6,8 @@ export function mapearMensagem(
   m: typeof mensagens.$inferSelect,
 ): MensagemConversa {
   const duracao = m.metadados?.duracaoMs;
+  const modelo = m.metadados?.modelo;
+  const provedor = m.metadados?.provedor;
   const c = m.metadados?.conhecimento as
     | {
         usado?: Array<{ nome: string; contexto: string }>;
@@ -25,6 +27,12 @@ export function mapearMensagem(
     estado: m.estado,
     criadoEm: m.criadoEm.toISOString(),
     duracaoMs: typeof duracao === "number" ? duracao : undefined,
+    ...(m.papel === "assistente" &&
+      typeof modelo === "string" &&
+      modelo && { modelo }),
+    ...(m.papel === "assistente" &&
+      typeof provedor === "string" &&
+      provedor && { provedor }),
     // Etapa 12.1: mensagem ligada a uma tarefa de agente (criada ou concluída).
     ...(t?.id && {
       tarefa: {

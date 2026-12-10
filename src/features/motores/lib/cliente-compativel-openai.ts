@@ -30,6 +30,10 @@ export type ConfigCompativelOpenAI = {
   autorizar?: () => void;
   /** Caminho de saúde (OpenJarvis: /health; OpenAI: /v1/models). */
   caminhoSaude?: string;
+  /** Caminho do chat (padrão /v1/chat/completions; outros provedores compatíveis usam outro). */
+  caminhoChat?: string;
+  /** Pede ao provedor o uso de tokens no fim do fluxo (stream_options.include_usage). */
+  usoNoFluxo?: boolean;
   /** Simulador nos testes. */
   buscar?: typeof fetch;
 };
@@ -39,7 +43,15 @@ const esquemaResposta = z.object({
     .array(z.object({ message: z.object({ content: z.string().nullable() }) }))
     .min(1),
   usage: z
-    .object({ prompt_tokens: z.number(), completion_tokens: z.number() })
+    .object({
+      prompt_tokens: z.number(),
+      completion_tokens: z.number(),
+      prompt_tokens_details: z
+        .object({ cached_tokens: z.number().optional() })
+        .nullable()
+        .optional(),
+    })
+    .nullable()
     .optional(),
 });
 const esquemaPedaco = z.object({
@@ -48,7 +60,20 @@ const esquemaPedaco = z.object({
       delta: z.object({ content: z.string().nullable().optional() }).optional(),
     }),
   ),
+  usage: esquemaResposta.shape.usage,
 });
+
+function usoDe(
+  u: z.infer<typeof esquemaResposta>["usage"],
+): UsoTokens | undefined {
+  if (!u) return undefined;
+  const cache = u.prompt_tokens_details?.cached_tokens;
+  return {
+    entrada: u.prompt_tokens,
+    saida: u.completion_tokens,
+    ...(cache !== undefined && { cache }),
+  };
+}
 
 const PAPEIS = {
   sistema: "system",
@@ -84,6 +109,8 @@ export function criarMotorCompativelOpenAI(
       }),
       ...(opcoes?.maxTokens !== undefined && { max_tokens: opcoes.maxTokens }),
       ...(json && { response_format: { type: "json_object" } }),
+      ...(stream &&
+        c.usoNoFluxo && { stream_options: { include_usage: true } }),
       messages: mensagens.map((m) => ({
         role: PAPEIS[m.papel],
         content: m.conteudo,
@@ -115,13 +142,16 @@ export function criarMotorCompativelOpenAI(
     // O portão vem antes de montar o pedido: sem autorização, nada sai do servidor.
     c.autorizar?.();
     try {
-      const r = await buscar(`${c.urlBase()}/v1/chat/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...c.cabecalhos?.() },
-        body: corpo(pedido, stream, json),
-        signal: pedido.sinal,
-        cache: "no-store",
-      });
+      const r = await buscar(
+        `${c.urlBase()}${c.caminhoChat ?? "/v1/chat/completions"}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...c.cabecalhos?.() },
+          body: corpo(pedido, stream, json),
+          signal: pedido.sinal,
+          cache: "no-store",
+        },
+      );
       if (!r.ok)
         throw new ErroMotor(
           r.status === 429 ? "limite_atingido" : "indisponivel",
@@ -147,10 +177,8 @@ export function criarMotorCompativelOpenAI(
       : "";
     if (!texto)
       throw new ErroMotor("resposta_invalida", "O motor não devolveu texto.");
-    const u = dados.success ? dados.data.usage : undefined;
-    const uso: UsoTokens | undefined = u
-      ? { entrada: u.prompt_tokens, saida: u.completion_tokens }
-      : undefined;
+    const uso = dados.success ? usoDe(dados.data.usage) : undefined;
+    if (uso) pedido.aoUso?.(uso);
     return {
       texto,
       modelo: c.modelo,
@@ -230,6 +258,8 @@ export function criarMotorCompativelOpenAI(
             const conteudo = dado.slice(5).trim();
             if (conteudo === "[DONE]") return;
             const pedaco = esquemaPedaco.safeParse(JSON.parse(conteudo));
+            const uso = pedaco.success ? usoDe(pedaco.data.usage) : undefined;
+            if (uso) pedido.aoUso?.(uso);
             let texto = pedaco.success
               ? (pedaco.data.choices[0]?.delta?.content ?? "")
               : "";

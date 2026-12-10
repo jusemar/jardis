@@ -16,7 +16,12 @@ export type CapacidadeMotor =
   | "ferramentas";
 
 /** Tokens consumidos (para limites e custos por tarefa, agente e empresa). */
-export type UsoTokens = { entrada: number; saida: number };
+export type UsoTokens = {
+  entrada: number;
+  saida: number;
+  /** Tokens de entrada servidos do cache do provedor (quando ele informa). */
+  cache?: number;
+};
 export type MensagemMotor = {
   papel: "sistema" | "usuario" | "assistente";
   conteudo: string;
@@ -34,6 +39,11 @@ export type PedidoConversa = {
   /** Cancela a espera (interrupção pelo usuário ou tempo-limite). */
   sinal: AbortSignal;
   opcoes?: OpcoesGeracao;
+  /**
+   * Uso informado PELO PROVEDOR ao fim do fluxo (quando ele informa). Ausente = indisponível —
+   * nunca é tratado como zero. Opcional e retrocompatível.
+   */
+  aoUso?: (uso: UsoTokens) => void;
 };
 
 export type RespostaConversa = {

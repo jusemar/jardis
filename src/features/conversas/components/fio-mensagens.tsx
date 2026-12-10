@@ -93,6 +93,11 @@ export function FioMensagens({
                 s
               </span>
             )}
+            {m.modelo && (
+              <span title={m.provedor ? `Provedor: ${m.provedor}` : undefined}>
+                · {m.modelo}
+              </span>
+            )}
             {m.papel === "assistente" && m.estado === "concluida" && (
               <Button
                 variant="ghost"

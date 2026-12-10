@@ -53,8 +53,14 @@ import {
   montarPromptSistema,
 } from "@/features/motores/lib/prompt-sistema";
 import type { MensagemMotor } from "@/features/motores/types/motor";
+import {
+  perguntaSobreProvedor,
+  textoSobreProvedor,
+} from "@/features/plataforma/lib/pergunta-provedor";
+import { resumoProvedoresIA } from "@/features/plataforma/lib/provedores-ia";
 
 import {
+  AFIRMACAO_DE_MEMORIA,
   FRASE_SOBRE_RESPONSAVEL,
   frasesDeResponsabilidade,
   negacaoDosRegistros,
@@ -146,6 +152,37 @@ export async function prepararConhecimento(
   // e permissões (não cria tarefa e não depende do modelo). "Você pode pesquisar fornecedores de X?"
   // com agente reconhecido continua sendo pedido educado (vai ao orquestrador).
   const frasesMsg = frasesDe(texto);
+
+  // Qual IA responde / pedido de troca de provedor: resposta do CÓDIGO, pelo estado real.
+  const sobreProvedor = perguntaSobreProvedor(texto);
+  if (
+    sobreProvedor &&
+    frasesMsg.every(
+      (f) => perguntaSobreProvedor(f) || intencaoDaFrase(f) === "conversa",
+    )
+  ) {
+    const provedores = await resumoProvedoresIA(acesso.usuarioId).catch(
+      () => [],
+    );
+    return {
+      mensagens: [],
+      respostaDeterministica: textoSobreProvedor(
+        sobreProvedor,
+        texto,
+        provedores,
+      ),
+      nota: null,
+      metadados: {
+        modo: "provedor",
+        pergunta: sobreProvedor,
+        preparoMs: Date.now() - t0,
+      },
+      aprendeu: false,
+      filtrarPorFrase: false,
+      complemento: null,
+      descartar: [],
+    };
+  }
   if (
     frasesMsg.some(perguntaSobreCapacidade) &&
     frasesMsg.every(
@@ -566,6 +603,8 @@ export async function prepararConhecimento(
       : [
           ...(complemento ? [FRASE_SOBRE_RESPONSAVEL] : []),
           ...(negacao ? [negacao] : []),
+          // Turno empresarial sem nada gravado: o modelo não afirma ter algo na memória.
+          ...(empresarial && !efetivos.length ? [AFIRMACAO_DE_MEMORIA] : []),
         ],
     mensagens: [{ papel: "sistema", conteudo: sistema }, ...historico],
     respostaDeterministica: respostaFinal,

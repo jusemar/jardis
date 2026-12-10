@@ -281,3 +281,12 @@ export function filtroDoTurno(
     ? filtroDeAlegacoesPorFrase(emitir, p.descartar ?? [])
     : filtroDeAlegacoes(emitir);
 }
+
+/**
+ * Frase do modelo que afirma ter algo na MEMÓRIA ou que algo foi guardado/memorizado. Causa comprovada
+ * (validação manual de 2026-12-07): com nada registrado nem recuperado, o 2B respondeu que os itens
+ * "foram identificados e estão disponíveis na minha memória". Quem diz o que está registrado é o código;
+ * num turno empresarial sem registro gravado, essa frase é descartada.
+ */
+export const AFIRMACAO_DE_MEMORIA =
+  /\b((n|d)a minha memória|(n|d)a memória do jardis|(em|na) minha base|memorizei|guardei|armazenei|(está|estão|ficou|ficaram|foi|foram)\s+(salv|guardad|armazenad|memorizad|registrad|cadastrad)[oa]s?)\b/i;

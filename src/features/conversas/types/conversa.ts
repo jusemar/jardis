@@ -12,6 +12,10 @@ export type MensagemConversa = {
   estado: "concluida" | "erro" | "interrompida";
   criadoEm: string;
   duracaoMs?: number;
+  /** Modelo que gerou a resposta (ausente quando a resposta veio só do código). Opcional. */
+  modelo?: string;
+  /** Provedor que gerou a resposta (ollama, openai…). Opcional. */
+  provedor?: string;
   /** Conhecimento usado/registrado na resposta (Etapa 11), para transparência na interface. */
   conhecimento?: {
     usado: Array<{ nome: string; contexto: string }>;

@@ -170,6 +170,10 @@ O acesso exige `motores:configurar` (hoje, só o proprietário), conferido no se
 
 **Voz** (`/voz`): ver §8.
 
+> **Limite de consultas por tarefa de agente (2026-12-10):** campo “Máximo de consultas por tarefa de agente (1 a 10)”, padrão 4
+> (`pesquisa.consultasPorTarefa`). O executor usa o menor valor entre ele e o limite do agente; localizações sem consulta são
+> avisadas na entrega (`FORMACAO-DE-AGENTES.md`).
+
 ## 8. Voz
 
 **O que o painel oferece:**

@@ -855,3 +855,11 @@ agente Pesquisa de Fornecedores).
   correta para o texto recebido. Mesma correção da transcrição; a listagem determinística foi mantida.
 - Perguntas sobre qual IA responde são respondidas pelo código, pelo estado real dos provedores (`pergunta-provedor.ts`).
 - Detalhes: `PESQUISA-E-PROVEDORES.md` §§9–11.
+
+## 29. Experiência profissional dos agentes (2026-12-10)
+
+Uma terceira categoria, separada do conhecimento empresarial e dos resultados temporários de pesquisa: a **experiência do agente**
+(`experiencias_agentes`). Ela guarda correções do proprietário, procedimentos aprovados, estratégias úteis, falhas, conhecimento
+comprovado e bons exemplos. Toda experiência nasce como proposta e só influencia o agente **depois de aprovada pelo proprietário**
+(auditada, com a versão da ficha). Não há DELETE: experiências são rejeitadas ou arquivadas. Resultados de pesquisa continuam
+sem virar fato permanente sozinhos (regra 44). Não há treinamento nem fine-tuning (regra 41). Detalhes: `FORMACAO-DE-AGENTES.md` §7.

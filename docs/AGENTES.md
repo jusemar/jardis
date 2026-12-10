@@ -193,3 +193,12 @@ ferramentas da tarefa com `ferramentas.paraTarefa({tarefaId, usuarioId, contexto
 Simuladores de teste sem `paraTarefa` seguem funcionando. Quando todos os provedores falham, a tarefa falha com a lista dos
 mecanismos tentados e o motivo (nada inventado); `ferramenta` no resultado registra os provedores efetivamente usados. Nenhum
 agente novo foi criado.
+
+## 16. Formação profissional do agente 01 (2026-12-10)
+
+O agente Pesquisa de Fornecedores passou a ser um **Especialista em Sourcing** com ficha profissional versionada (1.0.0),
+metodologia em 5 etapas registradas, tipo de fornecedor e localização verificados com evidência, entrega em tabela na conversa e
+experiência aprovada pelo proprietário. **Mudanças de comportamento em relação ao §6/§7:** a Análise Comercial só é acionada quando
+o pedido menciona comparação, preços, cotação, análise ou negociação; o limite de consultas por tarefa vem de Configurações →
+Provedores e consumo (`consultasPorTarefa`, padrão 4); perguntas como “Quem vende colchões no atacado?” viram tarefa.
+Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md).

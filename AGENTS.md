@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes, núcleo compartilhado, central de pesquisa e provedores). Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes, núcleo compartilhado, central de pesquisa e provedores, formação profissional do agente 01). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -123,6 +123,7 @@ Detalhes nestes documentos:
 | [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR); [ADR-002](docs/adr/ADR-002-arquitetura-hibrida-de-ia.md): arquitetura híbrida de IA |
 | [docs/PESQUISA-E-PROVEDORES.md](docs/PESQUISA-E-PROVEDORES.md) | Central de pesquisa (SerpApi/DuckDuckGo), provedores de IA, consumo, limites financeiros, cofre, voz, isolamento de builds (2026-12-10) |
 | [docs/AGENTES.md](docs/AGENTES.md) | Multiagentes (Etapa 12.1): orquestrador, contrato, tarefas, fila do modelo, ferramentas, aprovações, Pesquisa de Fornecedores e Análise Comercial |
+| [docs/FORMACAO-DE-AGENTES.md](docs/FORMACAO-DE-AGENTES.md) | Formação profissional de agentes (2026-12-10): ficha versionada, metodologia do Especialista em Sourcing, entrega em lista, experiência aprovada, avaliação profissional |
 
 Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `docs/OBSIDIAN.md` §12, `docs/ARQUITETURA.md` §10,
 `docs/SEGURANCA.md` §3.7.
@@ -262,6 +263,13 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     dados permitidos e reserva de orçamento (`provedores-ia.ts`); padrão de gasto = desligado e zero. Credenciais só no cofre
     (`credenciais_provedores`, máscara na interface, nunca na conversa). Métrica não informada é "não disponível", nunca zero.
     Builds: Admin em `.next`, Home em `.next-home` (`scripts/build-isolado.sh`, um por vez). Detalhes: `docs/PESQUISA-E-PROVEDORES.md`.
+47. **Formação profissional de agentes (2026-12-10):** agente especializado tem **ficha profissional versionada** no próprio registro
+    (`DefinicaoAgente.ficha`; nada de segunda plataforma). Competências determinísticas ficam em módulos puros testáveis
+    (ex.: `lib/sourcing/`); o modelo só **propõe** e só vale ancorado no texto, com a divergência registrada. Interpretação por
+    critérios gerais (tipo, produto, localizações, restrições, premissas declaradas), nunca por segmento. Colaboração só quando
+    pedida (Análise Comercial só com pedido de comparação/preço/cotação). Entrega com a lista na resposta principal. Experiência do
+    agente (`experiencias_agentes`) só vale **aprovada pelo proprietário**; o agente nunca altera ficha, instruções, permissões ou
+    competências. Avaliação profissional com fontes simuladas (`scripts/avaliacao/`), sem créditos reais. Detalhes: `docs/FORMACAO-DE-AGENTES.md`.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -319,6 +327,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 12.1 (núcleo) | Consolidação do núcleo compartilhado Home/Admin após a auditoria do Codex: causas comprovadas da divergência (atalho da Home × listagem por imperativo no chat, aviso de execução desatualizado, contexto empresarial por palavra isolada, histórico em pedidos de elaboração, pedidos de redação gravados); capacidades pelo registro de agentes; prompt C comparado com o mesmo 2B; tabelas Markdown (`remark-gfm`); `texto`/`fluxo` nos eventos de áudio; regra 45 | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 | 12.1 (residuais) | Correções residuais após o Codex: o modelo não contradiz os registros (listagem pura pelo código; negação global dos tipos recuperados descartada), empresa ativa só em mensagem empresarial, limite do 2B em ciência comprovado; avaliação do isolamento de builds sem alterar configurações (`docs/MEMORIA-E-APRENDIZADO.md` §27) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 | 12.1 (pesquisa e provedores) | Causa da 1ª pesquisa real (DuckDuckGo sem resposta, comprovado pelos eventos); central de pesquisa (SerpApi gratuita + DuckDuckGo, franquia pela Account API, reservas, cache, telemetria); provedores de IA pela política (OpenAI só simulada; Gemini/Claude só contrato); controles financeiros e cofre; Configurações → Provedores e consumo e → Voz; dica de vocabulário na transcrição; afirmação falsa de memória descartada; isolamento de builds; regra 46 (`docs/PESQUISA-E-PROVEDORES.md`) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
+| 12.1 (formação do agente 01) | Diagnóstico da tarefa reprovada e04d7b12 (pelos registros, sem consultas novas); Pesquisa de Fornecedores como Especialista em Sourcing: ficha 1.0.0, interpretação natural, tipo de fornecedor e cidade com evidência, leitura priorizada, duplicidades, cobertura e complemento, entrega em tabela, Análise só quando pedida, limite de consultas por tarefa, experiência aprovada (migração 0009), ficha no Admin, avaliação profissional em 5 segmentos; regra 47 (`docs/FORMACAO-DE-AGENTES.md`) | Implementada e testada com fontes simuladas; **aguarda a validação manual** (com pesquisa real autorizada) |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

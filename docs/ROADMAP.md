@@ -71,6 +71,9 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
   linguagem natural, conhecimento não previsto e o botão de copiar (`MEMORIA-E-APRENDIZADO.md` §22).
 - [ ] Etapa 12.1: pedir uma pesquisa de fornecedores pela conversa, acompanhar em Tarefas, conferir fontes, cancelar uma tarefa e
   testar "Guardar no conhecimento" (`AGENTES.md` §11).
+- [ ] Etapa 12.1 (formação do agente 01, 2026-12-10): repetir a pesquisa de distribuidores de motopeças em BH e Contagem com a SerpApi,
+  conferir a tabela na conversa, os descartados, a ausência da Análise Comercial, a ficha e uma correção aprovada
+  (`FORMACAO-DE-AGENTES.md`). Pendentes: correções em linguagem natural pela conversa e um agente de qualificação aprofundada (não autorizados).
 
 ## Próximas fases em detalhe (dependem de autorização)
 

@@ -453,3 +453,15 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | Dica de vocabulário contextual no Whisper | ✅ medido (63% → 99%) | `scripts/diagnostico/avaliar_transcricao.py` |
 | Isolamento de builds (`.next`/`.next-home`) | ✅ instalado e testado | `scripts/build-isolado.sh`, `servir-isolado.sh` |
 | Pesquisa geral pela conversa | 🔵 planejado | Escopo futuro (`ROADMAP.md`) |
+
+## 19. Formação profissional do agente 01 — Pesquisa de Fornecedores (2026-12-10)
+
+| Recurso | Situação | Observação |
+|---|---|---|
+| Ficha profissional versionada (contrato `FichaProfissional`) | ✅ instalado e testado | Ficha 1.0.0; `/admin/agentes/pesquisa-fornecedores` |
+| Competências de sourcing (`lib/sourcing/`) | ✅ testado com fontes simuladas | Interpretação, tipo, localização, contatos, duplicidades, entrega |
+| Experiência aprovada (`experiencias_agentes`, migração 0009) | ✅ instalado e testado | Proposta → aprovação do proprietário; RLS |
+| Limite de consultas por tarefa | ✅ instalado e testado | Configurações → Provedores e consumo |
+| Avaliação profissional (`scripts/avaliacao/`) | ✅ 5 segmentos, 0 falhas | Com e sem o Qwen 3.5 2B; nenhuma consulta real |
+| Qualidade em pesquisa real | 🌐 depende de serviço externo | Aguarda a validação manual com a SerpApi |
+| Correções em linguagem natural pela conversa | 🔵 planejado | Hoje pela página da tarefa |

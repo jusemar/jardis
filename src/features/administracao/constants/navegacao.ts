@@ -74,9 +74,10 @@ export const MODULOS_ADMIN: readonly ModuloAdmin[] = [
   {
     slug: "configuracoes",
     rotulo: "Configurações",
-    descricao: "Modelos, voz, políticas de autonomia e orçamento.",
+    descricao: "Provedores de IA e de pesquisa, consumo, limites e voz.",
     equivalenteOpenJarvis: "Settings",
     icone: Settings,
+    operacional: true,
   },
 ] as const;
 

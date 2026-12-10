@@ -1,0 +1,484 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+import {
+  removerCredencialAcao,
+  removerPrecoAcao,
+  restaurarConfiguracaoAcao,
+  type ResultadoAcao,
+  salvarConfiguracaoAcao,
+  salvarCredencialAcao,
+  salvarPrecoAcao,
+  sincronizarSerpApiAcao,
+} from "../actions/configuracoes.actions";
+import type {
+  ConfigIA,
+  ConfigPesquisa,
+  Orcamento,
+} from "../constants/configuracoes";
+
+// Formulários das Configurações (cliente). Toda validação real acontece no servidor (ações + RLS);
+// o navegador nunca recebe credenciais — só a máscara.
+
+const CLASSE_SELECT =
+  "border-input bg-background h-9 rounded-md border px-2 text-sm";
+
+function useAcao() {
+  const [pendente, iniciar] = useTransition();
+  const [aviso, setAviso] = useState<ResultadoAcao | null>(null);
+  const router = useRouter();
+  const executar = (fn: () => Promise<ResultadoAcao>) =>
+    iniciar(async () => {
+      const r = await fn();
+      setAviso(r);
+      if (r.ok) router.refresh();
+    });
+  const mensagem = aviso && (
+    <p
+      role="status"
+      className={`text-xs ${aviso.ok ? "text-muted-foreground" : "text-destructive"}`}
+    >
+      {aviso.ok ? aviso.mensagem : aviso.erro}
+    </p>
+  );
+  return { pendente, executar, mensagem };
+}
+
+export function FormCredencial({
+  provedor,
+  mascara,
+  ajuda,
+}: {
+  provedor: string;
+  mascara: string | null;
+  ajuda?: string;
+}) {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <form
+      className="space-y-2"
+      action={(dados) => {
+        executar(() => salvarCredencialAcao(provedor, dados));
+      }}
+    >
+      <Label htmlFor={`cred-${provedor}`}>
+        Credencial {mascara ? `(atual: ${mascara})` : "(não configurada)"}
+      </Label>
+      <div className="flex gap-2">
+        <Input
+          id={`cred-${provedor}`}
+          name="credencial"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={mascara ? "Substituir credencial" : "Colar a chave aqui"}
+          required
+          minLength={8}
+          maxLength={400}
+        />
+        <Button type="submit" size="sm" disabled={pendente}>
+          Salvar
+        </Button>
+        {mascara && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pendente}
+            onClick={() => executar(() => removerCredencialAcao(provedor))}
+          >
+            Remover
+          </Button>
+        )}
+      </div>
+      {ajuda && <p className="text-muted-foreground text-xs">{ajuda}</p>}
+      {mensagem}
+    </form>
+  );
+}
+
+export function BotaoSincronizarSerpApi() {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <div className="space-y-1">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pendente}
+        onClick={() => executar(sincronizarSerpApiAcao)}
+      >
+        {pendente ? "Atualizando…" : "Atualizar saldo"}
+      </Button>
+      {mensagem}
+    </div>
+  );
+}
+
+function numeroOuZero(v: FormDataEntryValue | null) {
+  const n = Number(String(v ?? "").replace(",", "."));
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+export function FormOrcamento({ valor }: { valor: Orcamento }) {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      action={(d) =>
+        executar(() =>
+          salvarConfiguracaoAcao("orcamento", {
+            servicosPagos: d.get("servicosPagos") === "on",
+            limiteDiarioUSD: numeroOuZero(d.get("limiteDiarioUSD")),
+            limiteMensalUSD: numeroOuZero(d.get("limiteMensalUSD")),
+            limitePorSolicitacaoUSD: numeroOuZero(
+              d.get("limitePorSolicitacaoUSD"),
+            ),
+          }),
+        )
+      }
+    >
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input
+          type="checkbox"
+          name="servicosPagos"
+          defaultChecked={valor.servicosPagos}
+        />
+        Permitir serviços pagos (chave geral; desligada = nenhum gasto)
+      </label>
+      {(
+        [
+          ["limitePorSolicitacaoUSD", "Limite por solicitação/tarefa (USD)"],
+          ["limiteDiarioUSD", "Limite diário (USD)"],
+          ["limiteMensalUSD", "Limite mensal (USD)"],
+        ] as const
+      ).map(([nome, rotulo]) => (
+        <div key={nome} className="space-y-1">
+          <Label htmlFor={nome}>{rotulo}</Label>
+          <Input
+            id={nome}
+            name={nome}
+            inputMode="decimal"
+            defaultValue={String(valor[nome])}
+          />
+        </div>
+      ))}
+      <div className="flex items-center gap-2 sm:col-span-2">
+        <Button type="submit" size="sm" disabled={pendente}>
+          Salvar limites
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={pendente}
+          onClick={() => executar(() => restaurarConfiguracaoAcao("orcamento"))}
+        >
+          Restaurar padrão (tudo zero)
+        </Button>
+        {mensagem}
+      </div>
+    </form>
+  );
+}
+
+export function FormPesquisa({ valor }: { valor: ConfigPesquisa }) {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      action={(d) => {
+        const limite = String(d.get("limiteMensalAutorizado") ?? "").trim();
+        executar(() =>
+          salvarConfiguracaoAcao("pesquisa", {
+            serpapiAtiva: d.get("serpapiAtiva") === "on",
+            mecanismoPreferido: d.get("mecanismoPreferido"),
+            limiteMensalAutorizado: limite
+              ? Math.floor(numeroOuZero(limite))
+              : null,
+            duckduckgoAutomatico: d.get("duckduckgoAutomatico") === "on",
+            cacheHoras: Math.min(
+              168,
+              Math.floor(numeroOuZero(d.get("cacheHoras"))),
+            ),
+          }),
+        );
+      }}
+    >
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="serpapiAtiva"
+          defaultChecked={valor.serpapiAtiva}
+        />
+        Usar a SerpApi quando configurada e com franquia
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="duckduckgoAutomatico"
+          defaultChecked={valor.duckduckgoAutomatico}
+        />
+        DuckDuckGo como alternativa gratuita automática
+      </label>
+      <div className="space-y-1">
+        <Label htmlFor="mecanismoPreferido">Mecanismo na SerpApi</Label>
+        <select
+          id="mecanismoPreferido"
+          name="mecanismoPreferido"
+          defaultValue={valor.mecanismoPreferido}
+          className={CLASSE_SELECT}
+        >
+          <option value="google">Google (preferencial)</option>
+          <option value="bing">Bing</option>
+        </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="limiteMensalAutorizado">
+          Máximo de pesquisas SerpApi por mês (vazio = a franquia oficial)
+        </Label>
+        <Input
+          id="limiteMensalAutorizado"
+          name="limiteMensalAutorizado"
+          inputMode="numeric"
+          defaultValue={valor.limiteMensalAutorizado ?? ""}
+        />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="cacheHoras">Reaproveitar resultados por (horas)</Label>
+        <Input
+          id="cacheHoras"
+          name="cacheHoras"
+          inputMode="numeric"
+          defaultValue={String(valor.cacheHoras)}
+        />
+      </div>
+      <div className="flex items-center gap-2 sm:col-span-2">
+        <Button type="submit" size="sm" disabled={pendente}>
+          Salvar pesquisa
+        </Button>
+        {mensagem}
+      </div>
+    </form>
+  );
+}
+
+const ROTULO_DADOS = {
+  publico: "Públicos",
+  geral: "Gerais (sem dados das empresas)",
+  empresarial: "Empresariais",
+  pessoal: "Pessoais",
+} as const;
+
+export function FormIA({
+  valor,
+  implementados,
+}: {
+  valor: ConfigIA;
+  implementados: string[];
+}) {
+  const { pendente, executar, mensagem } = useAcao();
+  const externos = ["openai", "gemini", "anthropic"] as const;
+  return (
+    <form
+      className="space-y-3"
+      action={(d) =>
+        executar(() =>
+          salvarConfiguracaoAcao("ia", {
+            ...valor,
+            provedorPadrao: d.get("provedorPadrao"),
+            modelos: Object.fromEntries(
+              externos.map((p) => [
+                p,
+                String(d.get(`modelo-${p}`) ?? "").trim(),
+              ]),
+            ),
+            autorizados: Object.fromEntries(
+              externos.map((p) => [p, d.get(`autorizado-${p}`) === "on"]),
+            ),
+            dadosPermitidos: (
+              Object.keys(ROTULO_DADOS) as (keyof typeof ROTULO_DADOS)[]
+            ).filter((k) => d.get(`dados-${k}`) === "on"),
+          }),
+        )
+      }
+    >
+      <div className="space-y-1">
+        <Label htmlFor="provedorPadrao">Provedor das conversas</Label>
+        <select
+          id="provedorPadrao"
+          name="provedorPadrao"
+          defaultValue={valor.provedorPadrao}
+          className={CLASSE_SELECT}
+        >
+          <option value="ollama">Ollama local (padrão, gratuito)</option>
+          {externos.map((p) => (
+            <option key={p} value={p} disabled={!implementados.includes(p)}>
+              {p === "openai"
+                ? "OpenAI"
+                : p === "gemini"
+                  ? "Gemini"
+                  : "Anthropic Claude"}
+              {implementados.includes(p) ? "" : " — adaptador não implementado"}
+            </option>
+          ))}
+        </select>
+        <p className="text-muted-foreground text-xs">
+          Escolher um provedor pago não autoriza gastos: sem autorização,
+          credencial, preço com fonte e orçamento, o Jardis continua no modelo
+          local e registra o motivo.
+        </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {externos.map((p) => (
+          <div key={p} className="space-y-1">
+            <Label htmlFor={`modelo-${p}`}>Modelo {p}</Label>
+            <Input
+              id={`modelo-${p}`}
+              name={`modelo-${p}`}
+              defaultValue={valor.modelos[p]}
+              maxLength={120}
+            />
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                name={`autorizado-${p}`}
+                defaultChecked={valor.autorizados[p]}
+              />
+              Autorizar o uso
+            </label>
+          </div>
+        ))}
+      </div>
+      <fieldset className="space-y-1">
+        <legend className="text-sm font-medium">
+          Dados que podem sair do servidor (sensíveis nunca saem)
+        </legend>
+        <div className="flex flex-wrap gap-4">
+          {(Object.keys(ROTULO_DADOS) as (keyof typeof ROTULO_DADOS)[]).map(
+            (k) => (
+              <label key={k} className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  name={`dados-${k}`}
+                  defaultChecked={valor.dadosPermitidos.includes(k)}
+                />
+                {ROTULO_DADOS[k]}
+              </label>
+            ),
+          )}
+        </div>
+      </fieldset>
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" disabled={pendente}>
+          Salvar provedores
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={pendente}
+          onClick={() => executar(() => restaurarConfiguracaoAcao("ia"))}
+        >
+          Restaurar padrão (local)
+        </Button>
+        {mensagem}
+      </div>
+    </form>
+  );
+}
+
+export function FormPreco() {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <form
+      className="grid gap-2 sm:grid-cols-4"
+      action={(d) => {
+        const n = (k: string) => {
+          const v = String(d.get(k) ?? "").trim();
+          return v ? numeroOuZero(v) : null;
+        };
+        executar(() =>
+          salvarPrecoAcao({
+            provedor: d.get("provedor"),
+            modelo: String(d.get("modelo") ?? "").trim(),
+            entradaPorMilhaoUSD: n("entrada"),
+            saidaPorMilhaoUSD: n("saida"),
+            cacheEntradaPorMilhaoUSD: n("cache"),
+            fonte: String(d.get("fonte") ?? "").trim(),
+            versao: String(d.get("versao") ?? "").trim(),
+            atualizadoEm: String(d.get("atualizadoEm") ?? ""),
+          }),
+        );
+      }}
+    >
+      <select name="provedor" className={CLASSE_SELECT} defaultValue="openai">
+        <option value="openai">OpenAI</option>
+        <option value="gemini">Gemini</option>
+        <option value="anthropic">Anthropic</option>
+      </select>
+      <Input name="modelo" placeholder="Modelo (exato)" required />
+      <Input
+        name="entrada"
+        inputMode="decimal"
+        placeholder="Entrada USD/1M"
+        required
+      />
+      <Input
+        name="saida"
+        inputMode="decimal"
+        placeholder="Saída USD/1M"
+        required
+      />
+      <Input
+        name="cache"
+        inputMode="decimal"
+        placeholder="Entrada em cache USD/1M (opcional)"
+      />
+      <Input
+        name="fonte"
+        type="url"
+        placeholder="Fonte oficial (URL)"
+        required
+        className="sm:col-span-2"
+      />
+      <Input name="versao" placeholder="Versão da tabela" required />
+      <Input name="atualizadoEm" type="date" required />
+      <div className="flex items-center gap-2 sm:col-span-4">
+        <Button type="submit" size="sm" disabled={pendente}>
+          Registrar preço
+        </Button>
+        {mensagem}
+      </div>
+    </form>
+  );
+}
+
+export function BotaoRemoverPreco({
+  provedor,
+  modelo,
+}: {
+  provedor: string;
+  modelo: string;
+}) {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-6 px-1.5 text-xs"
+        disabled={pendente}
+        onClick={() => executar(() => removerPrecoAcao(provedor, modelo))}
+      >
+        remover
+      </Button>
+      {mensagem}
+    </span>
+  );
+}

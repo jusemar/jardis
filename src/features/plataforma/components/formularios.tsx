@@ -206,6 +206,13 @@ export function FormPesquisa({ valor }: { valor: ConfigPesquisa }) {
               168,
               Math.floor(numeroOuZero(d.get("cacheHoras"))),
             ),
+            consultasPorTarefa: Math.min(
+              10,
+              Math.max(
+                1,
+                Math.floor(numeroOuZero(d.get("consultasPorTarefa"))),
+              ),
+            ),
           }),
         );
       }}
@@ -257,6 +264,21 @@ export function FormPesquisa({ valor }: { valor: ConfigPesquisa }) {
           inputMode="numeric"
           defaultValue={String(valor.cacheHoras)}
         />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="consultasPorTarefa">
+          Máximo de consultas por tarefa de agente (1 a 10)
+        </Label>
+        <Input
+          id="consultasPorTarefa"
+          name="consultasPorTarefa"
+          inputMode="numeric"
+          defaultValue={String(valor.consultasPorTarefa)}
+        />
+        <p className="text-muted-foreground text-xs">
+          O agente usa menos quando a cobertura já foi atendida; nunca mais que
+          isso.
+        </p>
       </div>
       <div className="flex items-center gap-2 sm:col-span-2">
         <Button type="submit" size="sm" disabled={pendente}>

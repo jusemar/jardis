@@ -64,6 +64,71 @@ export type ContextoExecucao<P> = {
   usouModelo(modelo: string): void;
   /** Lê o resultado de outra tarefa do mesmo solicitante e contexto (colaboração). */
   resultadoDaTarefa(id: string): Promise<unknown>;
+  /**
+   * Experiência profissional APROVADA pelo proprietário para este agente (correções, procedimentos),
+   * visível ao solicitante. Nunca altera instruções, permissões ou competências: só informa o trabalho.
+   */
+  experiencias: ExperienciaAprovada[];
+};
+
+/** Experiência profissional de um agente (tabela `experiencias_agentes`, só as aprovadas). */
+export type ExperienciaAprovada = {
+  id: string;
+  tipo: TipoExperiencia;
+  conteudo: string;
+  efeito: EfeitoExperiencia;
+  aprovadaEm: string;
+};
+export const TIPOS_EXPERIENCIA = [
+  "correcao",
+  "procedimento",
+  "estrategia",
+  "falha",
+  "conhecimento",
+  "exemplo",
+] as const;
+export type TipoExperiencia = (typeof TIPOS_EXPERIENCIA)[number];
+/**
+ * Efeito estruturado (opcional) de uma correção aprovada. Hoje só o pesquisador usa: reclassificar ou
+ * excluir uma empresa identificada pelo domínio ou pelo nome. Texto livre nunca vira regra sozinho.
+ */
+export type EfeitoExperiencia = {
+  dominio?: string;
+  nome?: string;
+  classificacao?: string;
+  excluir?: boolean;
+};
+
+/**
+ * Ficha profissional (padrão de formação dos agentes, 2026-12-10). Versionada no código (revisável,
+ * testável, com histórico no Git); a experiência aprovada vive no banco e é exibida junto.
+ */
+export type FichaProfissional = {
+  versao: string;
+  atualizadaEm: string;
+  identidade: { nome: string; profissao: string; departamento: string };
+  missao: string;
+  responsabilidades: string[];
+  competencias: string[];
+  conhecimentos: { tema: string; conteudo: string }[];
+  instrucoesPermanentes: string[];
+  procedimentos: { nome: string; passos: string[] }[];
+  ferramentasAutorizadas: { ferramenta: string; uso: string }[];
+  contratoEntrada: { campo: string; descricao: string; obrigatorio: boolean }[];
+  contratoSaida: { campo: string; descricao: string }[];
+  criteriosQualidade: string[];
+  permissoes: string[];
+  limitesAutonomia: {
+    autonomo: string[];
+    comAprovacao: string[];
+    nunca: string[];
+  };
+  colaboracao: string[];
+  memoriaEspecializada: string[];
+  exemplosEsperados: { pedido: string; comportamento: string }[];
+  exemplosFalhas: { situacao: string; porque: string; correto: string }[];
+  indicadores: { nome: string; definicao: string }[];
+  historico: { versao: string; data: string; mudanca: string }[];
 };
 
 export type DefinicaoAgente<P = unknown> = {
@@ -93,10 +158,21 @@ export type DefinicaoAgente<P = unknown> = {
    * de OBJETOS (o que se procura), normalizadas. Dados do agente, não regras por frase. Sem isto, o
    * agente só é acionado por outro agente (colaboração).
    */
-  reconhecimento?: { verbos: string[]; objetos: string[] };
-  /** Monta a entrada a partir da mensagem; `falta` = o que perguntar ao usuário (nada é criado). */
+  reconhecimento?: {
+    verbos: string[];
+    objetos: string[];
+    /** Perguntas que equivalem a um pedido ("quem vende X…"), quando não se referem a registros. */
+    perguntas?: string[];
+  };
+  /**
+   * Monta a entrada a partir da mensagem; `falta` = o que perguntar ao usuário (nada é criado).
+   * `entendimento`: como o agente entendeu o pedido (premissas), mostrado na resposta imediata.
+   */
   prepararEntrada?(
     texto: string,
-  ): { entrada: P; objetivo: string } | { falta: string };
+  ):
+    { entrada: P; objetivo: string; entendimento?: string } | { falta: string };
+  /** Ficha profissional (agentes especializados pelo padrão de formação). */
+  ficha?: FichaProfissional;
   executar(ctx: ContextoExecucao<P>): Promise<ResultadoAgente>;
 };

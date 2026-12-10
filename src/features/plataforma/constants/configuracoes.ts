@@ -39,6 +39,8 @@ export const esquemaPesquisa = z.object({
   duckduckgoAutomatico: z.boolean(),
   /** Reaproveitar a mesma pesquisa (mesmo contexto) por este tempo. */
   cacheHoras: z.number().int().min(0).max(168),
+  /** Máximo de consultas por tarefa de agente (o agente pode usar menos; nunca mais que o dele). */
+  consultasPorTarefa: z.number().int().min(1).max(10).default(4),
 });
 export type ConfigPesquisa = z.infer<typeof esquemaPesquisa>;
 
@@ -104,6 +106,7 @@ export const CONFIGURACOES = {
       limiteMensalAutorizado: null,
       duckduckgoAutomatico: true,
       cacheHoras: 24,
+      consultasPorTarefa: 4,
     } satisfies ConfigPesquisa,
   },
   ia: {

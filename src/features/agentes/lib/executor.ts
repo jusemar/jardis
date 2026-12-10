@@ -15,8 +15,14 @@ import {
 import type { Permissao } from "@/features/autenticacao/constants/permissoes";
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
 import { ferramentasJardis } from "@/features/pesquisa/lib/ferramentas-agente";
+import { lerConfiguracao } from "@/features/plataforma/lib/configuracoes-servidor";
 
-import type { ContextoExecucao, ResultadoAgente } from "../types/agente";
+import type {
+  ContextoExecucao,
+  ExperienciaAprovada,
+  ResultadoAgente,
+} from "../types/agente";
+import { experienciasAprovadas } from "./experiencias";
 import { type FerramentasAgente } from "./ferramentas";
 import { definicaoDoAgente } from "./registro";
 import { criarTarefa, type OrigemTarefa, registrarEvento } from "./tarefas";
@@ -135,12 +141,15 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
           .from(tabelaAgentes)
           .where(eq(tabelaAgentes.slug, t.agente))
       : [];
-    return { t, c, cfg };
+    // Experiência profissional aprovada, no escopo do solicitante (RLS: nunca de empresa que ele não vê).
+    const experiencias = t ? await experienciasAprovadas(tx, t.agente) : [];
+    return { t, c, cfg, experiencias };
   });
-  const { t, c, cfg } = carregado as {
+  const { t, c, cfg, experiencias } = carregado as {
     t?: typeof tarefas.$inferSelect;
     c?: { id: string; slug: string; nome: string };
     cfg?: typeof tabelaAgentes.$inferSelect;
+    experiencias: ExperienciaAprovada[];
   };
   if (!t || !c) {
     // Invisível pelo RLS do solicitante: perdeu o acesso depois de pedir → falha, sem executar nada.
@@ -238,11 +247,24 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
       if (x?.cancelar) parar("cancelada");
     }).catch(() => undefined);
   }, SINAL_MS);
+  // Limite de consultas por tarefa configurável (Configurações → Pesquisa), nunca acima do do agente.
+  let limites = def.limites;
+  if (def.ferramentas.includes("busca_web")) {
+    const cfgPesquisa = await lerConfiguracao(
+      e.solicitanteId,
+      "pesquisa",
+    ).catch(() => null);
+    if (cfgPesquisa)
+      limites = {
+        ...limites,
+        maxBuscas: Math.min(limites.maxBuscas, cfgPesquisa.consultasPorTarefa),
+      };
+  }
   const usados = { busca: 0, pagina: 0, modelo: 0 };
   const maximos = {
-    busca: def.limites.maxBuscas,
-    pagina: def.limites.maxPaginas,
-    modelo: def.limites.maxChamadasModelo,
+    busca: limites.maxBuscas,
+    pagina: limites.maxPaginas,
+    modelo: limites.maxChamadasModelo,
   };
   let modelo: string | null = null;
 
@@ -264,7 +286,8 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
     parametros: entrada.data,
     ferramentas: ferramentasTarefa,
     sinal: controle.signal,
-    limites: def.limites,
+    limites,
+    experiencias,
     async etapa(nome, fn) {
       await conferirParada();
       const t0 = Date.now();
@@ -335,7 +358,8 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
         {
           ferramentas: def.ferramentas,
           modeloConfigurado: cfg?.modelo ?? null,
-          limites: def.limites,
+          limites,
+          experienciasAprovadas: experiencias.length,
         },
       );
     });

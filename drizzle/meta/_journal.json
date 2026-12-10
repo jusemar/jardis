@@ -64,6 +64,13 @@
       "when": 1796900000000,
       "tag": "0008_provedores_consumo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0009_experiencias_agentes",
+      "breakpoints": true
     }
   ]
 }

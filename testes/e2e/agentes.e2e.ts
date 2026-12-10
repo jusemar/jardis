@@ -291,8 +291,12 @@ async function main(exe: string) {
               ),
           ) && Array.isArray(f.naoEncontrado),
       ) &&
-        // Tarefa sem resultado (ex.: busca real indisponível) vira FAIL registrado, não exceção do teste.
-        !!res?.dados.avisos.some((a) => /não cotações formais/.test(a)),
+        // Entrega profissional (ficha 1.0.0): lista organizada na resposta principal.
+        !!res &&
+        (/\| Fornecedor \| Tipo \| Cidade \| Telefone \| WhatsApp \| Site \|/.test(
+          res.resumo,
+        ) ||
+          /Nenhum fornecedor foi confirmado/.test(res.resumo)),
       fornecedores
         .map(
           (f) =>
@@ -328,35 +332,25 @@ async function main(exe: string) {
       corpo.slice(0, 160),
     );
 
-    // Colaboração: Análise Comercial (se houve fornecedores) e avisos na conversa.
-    let analise = null as Awaited<ReturnType<typeof lerTarefa>> | null;
-    if (fornecedores.length) {
-      const t1 = Date.now();
-      while (Date.now() - t1 < 60_000) {
-        const [f] = await admin.db
-          .select()
-          .from(tarefas)
-          .where(eq(tarefas.tarefaPaiId, id));
-        if (f && ["concluida", "falhou", "cancelada"].includes(f.estado)) {
-          analise = f;
-          break;
-        }
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      relatorio.analise = analise?.resultado;
-      registrar(
-        "colaboração: Análise Comercial recebeu o resultado e concluiu",
-        analise?.estado === "concluida",
-        `${analise?.estado} ${analise?.erro ?? ""}`,
-      );
-    }
+    // Colaboração só quando pedida: este pedido NÃO pediu comparação/análise comercial.
+    await new Promise((r) => setTimeout(r, 3000));
+    const filhas = await admin.db
+      .select()
+      .from(tarefas)
+      .where(eq(tarefas.tarefaPaiId, id));
+    relatorio.analise = filhas.map((f) => f.agente);
+    registrar(
+      "sem pedido de análise, a Análise Comercial NÃO é acionada",
+      filhas.length === 0,
+      filhas.map((f) => f.agente).join(", ") || "nenhuma tarefa filha",
+    );
     await p
       .waitForFunction(
         (n) =>
           document.querySelectorAll(
             "article[data-papel=assistente] a[data-tarefa]",
           ).length >= n,
-        fornecedores.length ? 5 : 4,
+        4,
         { timeout: 40_000 },
       )
       .catch(() => undefined);
@@ -380,6 +374,16 @@ async function main(exe: string) {
       /Pesquisa de Fornecedores/.test(ag) &&
         /Análise Comercial/.test(ag) &&
         /qwen3\.5:2b/.test(ag),
+    );
+    await aba.goto(`${BASE}/admin/agentes/pesquisa-fornecedores`);
+    const ficha = await aba.locator("body").innerText();
+    registrar(
+      "ficha profissional do pesquisador (identidade, metodologia, critérios, experiência)",
+      /Especialista em Sourcing/.test(ficha) &&
+        /Metodologia/.test(ficha) &&
+        /Critérios de qualidade/.test(ficha) &&
+        /Experiência profissional/.test(ficha),
+      ficha.slice(0, 160),
     );
     await aba.goto(`${BASE}/admin/tarefas`);
     const lista = await aba.locator("body").innerText();

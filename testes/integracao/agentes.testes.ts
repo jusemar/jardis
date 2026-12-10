@@ -211,6 +211,7 @@ async function criarComoProprietario(
   produto: string,
   extra: {
     origem?: { conversaId: string; conversaContextoId: string | null };
+    analise?: boolean;
   } = {},
 ) {
   return comEscopo(
@@ -221,7 +222,11 @@ async function criarComoProprietario(
         solicitanteId: proprietario,
         agente: "pesquisa-fornecedores",
         objetivo: `Pesquisar fornecedores de ${produto}`,
-        entrada: { produto, regiao: null },
+        entrada: {
+          produto,
+          regiao: null,
+          ...(extra.analise ? { analise: true } : {}),
+        },
         etapasPrevistas: 5,
         origem: extra.origem ?? null,
       }),
@@ -252,10 +257,21 @@ describe("orquestrador: pedido de trabalho × conversa (critérios gerais, sem r
     if (d.tipo !== "tarefa") return;
     assert.equal(d.agente.slug, "pesquisa-fornecedores");
     assert.equal(d.contexto.slug, "nooo");
-    assert.deepEqual(d.entrada, {
-      produto: "kits de transmissão para motocicletas Honda CG 160",
-      regiao: null,
-    });
+    const e = d.entrada as {
+      produto: string;
+      regiao: string | null;
+      tipo: string;
+      analise: boolean;
+      localizacoes: unknown[];
+    };
+    assert.equal(
+      e.produto,
+      "kits de transmissão para motocicletas Honda CG 160",
+    );
+    assert.equal(e.regiao, null);
+    assert.equal(e.tipo, "fornecedor");
+    assert.equal(e.analise, false, "análise comercial não foi pedida");
+    assert.deepEqual(e.localizacoes, []);
   });
   test("variações de pedido (imperativo, infinitivo, pergunta de capacidade, região)", () => {
     for (const f of [
@@ -452,6 +468,7 @@ describe("tarefas persistentes e executor (ferramentas SIMULADAS)", () => {
       "kit transmissão Honda CG 160",
       {
         origem: { conversaId: conversa!.id, conversaContextoId: nooo },
+        analise: true,
       },
     );
     const ferramentas = simulador();
@@ -527,6 +544,58 @@ describe("tarefas persistentes e executor (ferramentas SIMULADAS)", () => {
     assert.ok(
       avisos.every((m) => (m.metadados as { modo?: string }).modo === "tarefa"),
     );
+  });
+
+  test("sem pedido de análise comercial: entrega a lista e NÃO aciona a Análise Comercial", async () => {
+    const [conversa] = await comEscopo(
+      { usuarioId: proprietario, contextoId: nooo, modo: "contexto" },
+      (tx) =>
+        tx
+          .insert(conversas)
+          .values({
+            contextoId: nooo,
+            usuarioId: proprietario,
+            titulo: "Teste sem análise",
+          })
+          .returning(),
+    );
+    const { tarefa: t } = await criarComoProprietario(
+      "kit transmissão Honda CG 160 lista",
+      {
+        origem: { conversaId: conversa!.id, conversaContextoId: nooo },
+      },
+    );
+    // Mesmo produto do simulador (páginas mencionam "Kit transmissão Honda CG 160").
+    await admin.db
+      .update(tarefas)
+      .set({
+        parametros: {
+          entrada: { produto: "kit transmissão Honda CG 160", regiao: null },
+          origem: { conversaId: conversa!.id, conversaContextoId: nooo },
+        },
+      })
+      .where(eq(tarefas.id, t.id));
+    assert.equal(await executarProximaTarefa(simulador()), t.id);
+    const final = await tarefa(t.id);
+    assert.equal(final.estado, "concluida");
+    const filhas = await admin.db
+      .select()
+      .from(tarefas)
+      .where(eq(tarefas.tarefaPaiId, t.id));
+    assert.equal(filhas.length, 0, "nenhuma Análise Comercial sem pedido");
+    const avisos = await admin.db
+      .select()
+      .from(mensagens)
+      .where(eq(mensagens.conversaId, conversa!.id));
+    assert.equal(avisos.length, 1);
+    const texto = avisos[0]!.conteudo;
+    assert.match(
+      texto,
+      /\| Fornecedor \| Tipo \| Cidade \| Telefone \| WhatsApp \| Site \|/,
+    );
+    assert.ok(texto.includes(NOME_FICTICIO), texto);
+    assert.match(texto, /\(41\) 3333-4444/);
+    assert.ok(!/Análise Comercial já está/.test(texto));
   });
 
   test("falha da ferramenta: tarefa falha com motivo real e sem resultado inventado", async () => {

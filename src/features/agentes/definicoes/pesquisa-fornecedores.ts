@@ -255,10 +255,12 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
 
     const listas = await ctx.etapa("Buscar na web", async () => {
       const r: ResultadoBusca[][] = [];
+      const falhas: string[] = [];
       for (const consulta of consultas) {
         ctx.consumir("busca");
         const b = await ctx.ferramentas.busca(consulta, 8, ctx.sinal);
         if (!b.ok) {
+          falhas.push(b.detalhe ?? b.erro);
           await ctx.evento(
             "ferramenta_falhou",
             `Busca “${consulta}” falhou (${b.erro}).`,
@@ -284,7 +286,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
       }
       if (!r.length)
         throw new Error(
-          "Nenhuma busca funcionou: a ferramenta de pesquisa está indisponível. Nada foi inventado.",
+          `Nenhuma busca funcionou${falhas.length ? ` (${[...new Set(falhas)].join(" | ").slice(0, 400)})` : ""}. Nada foi inventado.`,
         );
       return r;
     });

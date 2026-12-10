@@ -14,9 +14,10 @@ import {
 } from "@/db/schema";
 import type { Permissao } from "@/features/autenticacao/constants/permissoes";
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
+import { ferramentasJardis } from "@/features/pesquisa/lib/ferramentas-agente";
 
 import type { ContextoExecucao, ResultadoAgente } from "../types/agente";
-import { type FerramentasAgente, ferramentasOpenJarvis } from "./ferramentas";
+import { type FerramentasAgente } from "./ferramentas";
 import { definicaoDoAgente } from "./registro";
 import { criarTarefa, type OrigemTarefa, registrarEvento } from "./tarefas";
 
@@ -94,7 +95,7 @@ async function avisarConversa(
 
 /** Reivindica e executa UMA tarefa pendente. Devolve o id executado (ou null se a fila está vazia). */
 export async function executarProximaTarefa(
-  ferramentas: FerramentasAgente = ferramentasOpenJarvis,
+  ferramentas: FerramentasAgente = ferramentasJardis,
 ): Promise<string | null> {
   const r = await obterBanco().execute<{
     id: string;
@@ -206,6 +207,16 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
     return;
   }
 
+  // Ferramentas identificadas para ESTA tarefa (central de pesquisa: permissões, franquia, telemetria).
+  const ferramentasTarefa =
+    ferramentas.paraTarefa?.({
+      tarefaId: e.id,
+      usuarioId: e.solicitanteId,
+      contextoId: e.contextoId,
+      agente: t.agente,
+      conversaId: origem?.conversaId ?? null,
+    }) ?? ferramentas;
+
   const controle = new AbortController();
   let motivoParada: "cancelada" | "tempo" | null = null;
   const parar = (m: "cancelada" | "tempo") => {
@@ -251,7 +262,7 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
     tarefaId: e.id,
     contexto: c,
     parametros: entrada.data,
-    ferramentas,
+    ferramentas: ferramentasTarefa,
     sinal: controle.signal,
     limites: def.limites,
     async etapa(nome, fn) {

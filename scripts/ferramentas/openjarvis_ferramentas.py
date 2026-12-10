@@ -5,7 +5,9 @@ da entrada padrão e escreve um resultado JSON na saída. Ferramentas reaproveit
   - busca: WebSearchTool (motor DuckDuckGo via `ddgs`, gratuito e sem chave; o modo "auto" usaria You.com);
   - pagina: WebSearchTool._fetch_url (checagem SSRF a cada redirecionamento, sem PDF, texto limitado);
   - EgressGuard (política do executor do Jardis) antes de enviar qualquer termo para fora;
-  - InjectionScanner sobre o conteúdo recebido (conteúdo externo é dado, nunca instrução).
+  - InjectionScanner sobre o conteúdo recebido (conteúdo externo é dado, nunca instrução);
+  - verificar: as MESMAS proteções para provedores da central de pesquisa do Jardis (ex.: SerpApi), que
+    chamam o provedor no servidor web: EgressGuard na consulta antes do envio e InjectionScanner nos textos.
 Respeita robots.txt na leitura de páginas (sem contornar proteções de sites).
 """
 from __future__ import annotations
@@ -85,11 +87,20 @@ def pagina(url: str) -> dict:
     return {"ok": True, "texto": texto, "robots": robots, "injecao": _achados(texto)}
 
 
+def verificar(consulta: str, textos: list) -> dict:
+    decisao = EgressGuard().inspect(consulta)
+    if not decisao.allowed:
+        return {"ok": True, "permitido": False, "categorias": decisao.categories, "injecao": []}
+    return {"ok": True, "permitido": True, "categorias": [], "injecao": _achados("\n".join(str(t) for t in textos)[:50_000])}
+
+
 def main() -> None:
     pedido = json.loads(sys.stdin.read() or "{}")
     t0 = time.time()
     if pedido.get("ferramenta") == "busca":
         r = busca(str(pedido.get("consulta", ""))[:300], int(pedido.get("maximo", 8)))
+    elif pedido.get("ferramenta") == "verificar":
+        r = verificar(str(pedido.get("consulta", ""))[:300], list(pedido.get("textos", []))[:50])
     elif pedido.get("ferramenta") == "pagina":
         r = pagina(str(pedido.get("url", ""))[:2000])
     else:

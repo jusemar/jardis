@@ -22,6 +22,9 @@ export type RespostaBusca =
       resultados: ResultadoBusca[];
       injecao: string[];
       ms: number;
+      /** Central de pesquisa: provedores/mecanismos tentados e se veio do cache. */
+      tentativas?: unknown[];
+      cache?: boolean;
     }
   | {
       ok: false;
@@ -29,6 +32,7 @@ export type RespostaBusca =
       detalhe?: string;
       categorias?: string[];
       ms?: number;
+      tentativas?: unknown[];
     };
 
 export type RespostaPagina =
@@ -51,7 +55,20 @@ export interface FerramentasAgente {
     sinal?: AbortSignal,
   ): Promise<RespostaBusca>;
   pagina(url: string, sinal?: AbortSignal): Promise<RespostaPagina>;
+  /**
+   * Ferramentas identificadas para UMA tarefa (quem pediu, empresa, agente): a central de pesquisa usa
+   * isso para permissões, franquia, cache e telemetria. Simuladores de teste não precisam implementar.
+   */
+  paraTarefa?(info: InfoTarefaFerramentas): FerramentasAgente;
 }
+
+export type InfoTarefaFerramentas = {
+  tarefaId: string;
+  usuarioId: string;
+  contextoId: string;
+  agente: string;
+  conversaId?: string | null;
+};
 
 const esquemaBusca = z.union([
   z.object({
@@ -152,6 +169,29 @@ function rodarPonte(pedido: object, sinal?: AbortSignal): Promise<unknown> {
     });
     filho.stdin.end(JSON.stringify(pedido));
   });
+}
+
+const esquemaVerificacao = z.object({
+  ok: z.literal(true),
+  permitido: z.boolean(),
+  categorias: z.array(z.string()),
+  injecao: z.array(z.string()),
+});
+
+/**
+ * Proteções do OpenJarvis para provedores da central de pesquisa que chamam o serviço no servidor web
+ * (ex.: SerpApi): EgressGuard na consulta ANTES do envio e InjectionScanner nos textos recebidos.
+ * Falha da verificação → a consulta não sai (nunca "passa sem verificar").
+ */
+export async function verificarConsultaETextos(
+  consulta: string,
+  textos: string[],
+  sinal?: AbortSignal,
+): Promise<z.infer<typeof esquemaVerificacao> | null> {
+  const r = esquemaVerificacao.safeParse(
+    await rodarPonte({ ferramenta: "verificar", consulta, textos }, sinal),
+  );
+  return r.success ? r.data : null;
 }
 
 export const ferramentasOpenJarvis: FerramentasAgente = {

@@ -1,0 +1,99 @@
+// Contrato da CENTRAL DE PESQUISA do Jardis: independente do modelo de IA (Qwen, OpenAI, Gemini, Claude
+// e os agentes usam as mesmas ferramentas). Novos provedores implementam `ProvedorPesquisa`.
+
+export type MecanismoPesquisa = "google" | "bing" | "duckduckgo";
+export type IdProvedorPesquisa = "serpapi" | "duckduckgo";
+
+/** Resultado NORMALIZADO. A descrição vem do buscador: é indício, não fato comprovado. */
+export type ResultadoPesquisa = {
+  posicao: number;
+  titulo: string;
+  url: string;
+  descricao: string;
+  /** Data informada pelo buscador (quando houver); null = não informada. */
+  data: string | null;
+  dominio: string;
+  provedor: IdProvedorPesquisa;
+  mecanismo: MecanismoPesquisa;
+};
+
+export type ErroPesquisa =
+  | "nao_configurado"
+  | "credencial_invalida"
+  | "franquia_esgotada"
+  | "limite_por_hora"
+  | "limite_autorizado"
+  | "saldo_nao_confirmado"
+  | "plano_pago_sem_autorizacao"
+  | "desativado"
+  | "indisponivel"
+  | "tempo_esgotado"
+  | "resposta_invalida"
+  | "bloqueio_do_buscador"
+  | "egress"
+  | "cancelada";
+
+export type RespostaProvedor =
+  | {
+      ok: true;
+      resultados: ResultadoPesquisa[];
+      /** Identificador do provedor para a busca (auditoria), quando houver. */
+      idExterno?: string;
+      /** Padrões de injeção encontrados nos textos recebidos (tratados só como dado). */
+      injecao: string[];
+      ms: number;
+    }
+  | {
+      ok: false;
+      erro: ErroPesquisa;
+      detalhe?: string;
+      http?: number;
+      ms: number;
+    };
+
+export type PedidoPesquisa = {
+  consulta: string;
+  maximo: number;
+  /** Local (cidade/estado) quando pertinente; o país é sempre o Brasil. */
+  local?: string | null;
+  mecanismo: Exclude<MecanismoPesquisa, "duckduckgo">;
+  sinal?: AbortSignal;
+};
+
+export interface ProvedorPesquisa {
+  id: IdProvedorPesquisa;
+  pesquisar(p: PedidoPesquisa): Promise<RespostaProvedor>;
+}
+
+/** Cada provedor/mecanismo tentado numa pesquisa (registro honesto do que aconteceu). */
+export type Tentativa = {
+  provedor: IdProvedorPesquisa;
+  mecanismo: MecanismoPesquisa | null;
+  ok: boolean;
+  erro?: ErroPesquisa;
+  detalhe?: string;
+  ms?: number;
+  /** Veio do cache do Jardis (sem nova consulta externa). */
+  cache?: boolean;
+};
+
+export type RespostaCentral =
+  | {
+      ok: true;
+      resultados: ResultadoPesquisa[];
+      provedor: IdProvedorPesquisa;
+      mecanismo: MecanismoPesquisa;
+      cache: boolean;
+      tentativas: Tentativa[];
+      injecao: string[];
+      ms: number;
+    }
+  | { ok: false; erro: string; tentativas: Tentativa[]; ms: number };
+
+export function dominioDe(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}

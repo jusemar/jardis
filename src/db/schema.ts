@@ -5,4 +5,5 @@ export * from "./tables/autenticacao";
 export * from "./tables/conhecimento";
 export * from "./tables/contextos";
 export * from "./tables/conversas";
+export * from "./tables/plataforma";
 export * from "./tables/preferencias";

@@ -4,8 +4,16 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/jardis-comum.sh"
 ARQ="$JARDIS_DIR/.env.local"
-if [[ -f "$ARQ" ]]; then ok ".env.local já existe (mantido)"; exit 0; fi
 aleatorio() { openssl rand -hex "$1"; }
+# Chave do cofre de credenciais de provedores (AES-256-GCM, só no servidor). Acrescentada também a um
+# .env.local existente, sem ler nem alterar as outras credenciais.
+garantir_chave_cofre() {
+  if ! grep -q '^JARDIS_COFRE_CHAVE=' "$ARQ"; then
+    printf '# Cofre das credenciais de provedores (SerpApi, OpenAI…): nunca versionar nem copiar\nJARDIS_COFRE_CHAVE=%s\n' "$(aleatorio 32)" >> "$ARQ"
+    ok "Chave do cofre de credenciais criada no .env.local"
+  fi
+}
+if [[ -f "$ARQ" ]]; then ok ".env.local já existe (mantido)"; garantir_chave_cofre; exit 0; fi
 SUPER=$(aleatorio 24); MIGRACAO=$(aleatorio 24); APP=$(aleatorio 24)
 umask 177
 cat > "$ARQ" <<CONF
@@ -28,4 +36,5 @@ JARDIS_MOTOR_OPENJARVIS_URL=http://127.0.0.1:$JARDIS_EXEC_PORTA
 JARDIS_VOZ_URL=http://127.0.0.1:$JARDIS_EXEC_PORTA
 CONF
 chmod 600 "$ARQ"
+garantir_chave_cofre
 ok ".env.local criado com credenciais aleatórias (permissão 600)"

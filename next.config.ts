@@ -8,7 +8,14 @@ const cabecalhosSeguranca = [
   { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" },
 ];
 
+// Isolamento de builds entre as equipes (aprovado pelo proprietário; contrato em docs/APLICACAO-WEB.md):
+// JARDIS_BUILD=home → saída em .next-home e tipos pelo tsconfig.home.json (prévias/testes da Home, Codex);
+// sem a variável → .next e tsconfig.json (Admin e o servidor principal em 5720). Mesmo checkout e código.
+const buildHome = process.env.JARDIS_BUILD === "home";
+
 const nextConfig: NextConfig = {
+  distDir: buildHome ? ".next-home" : ".next",
+  typescript: { tsconfigPath: buildHome ? "tsconfig.home.json" : "tsconfig.json" },
   poweredByHeader: false,
   reactStrictMode: true,
   experimental: {

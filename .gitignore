@@ -1,6 +1,8 @@
 # Dependências e builds
 node_modules/
 .next/
+.next-home/
+.next-build.lock
 out/
 next-env.d.ts
 *.tsbuildinfo

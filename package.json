@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 5720",
     "build": "next build",
+    "build:admin": "scripts/build-isolado.sh admin",
+    "build:home": "scripts/build-isolado.sh home",
     "start": "next start --hostname 127.0.0.1 --port 5720",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

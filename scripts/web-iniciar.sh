@@ -14,9 +14,9 @@ case "$modo" in
   producao)
     # Recompila só se algum arquivo do código for mais novo que o último build.
     if [[ ! -f .next/BUILD_ID ]] || [[ -n "$(find src next.config.ts package.json -newer .next/BUILD_ID -print -quit)" ]]; then
-      echo "  … compilando (next build)"; npm run build >>"$JARDIS_WEB_LOG" 2>&1 || { erro "Build falhou (log: $JARDIS_WEB_LOG)"; exit 1; }
+      echo "  … compilando (next build)"; scripts/build-isolado.sh admin >>"$JARDIS_WEB_LOG" 2>&1 || { erro "Build falhou (log: $JARDIS_WEB_LOG)"; exit 1; }
     fi
-    comando=(npm run start) ;;
+    comando=(env -u JARDIS_BUILD npm run start) ;;
   dev) comando=(npm run dev) ;;
   *) erro "Modo inválido: $modo (use producao ou dev)"; exit 1 ;;
 esac

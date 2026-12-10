@@ -10,6 +10,8 @@ import { eq, like, sql } from "drizzle-orm";
 
 import { comEscopo } from "@/db/connection";
 import {
+  configuracoesPlataforma,
+  consumoServicos,
   conversas,
   entidades,
   mensagens,
@@ -52,6 +54,7 @@ import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
 import type { ContextoAutorizado } from "@/features/autenticacao/queries/obter-acesso";
 import { aplicarFatosPropostos } from "@/features/conhecimento/lib/aprendizado";
 import type { EscopoConversa } from "@/features/contextos/lib/exigir-escopo-conversa";
+import { ferramentasDaCentral } from "@/features/pesquisa/lib/ferramentas-agente";
 
 import { admin, criarUsuario, idContexto, limpar } from "./apoio";
 
@@ -533,6 +536,52 @@ describe("tarefas persistentes e executor (ferramentas SIMULADAS)", () => {
     assert.equal(f.estado, "falhou");
     assert.match(f.erro ?? "", /indisponível|Nada foi inventado/);
     assert.equal(f.resultado, null);
+  });
+
+  test("central de pesquisa no executor: todos os provedores falham → tarefa falha listando os mecanismos tentados", async () => {
+    await admin.db.delete(consumoServicos);
+    await admin.db.delete(configuracoesPlataforma);
+    const { tarefa: t } = await criarComoProprietario("corrente 520 fictícia");
+    const base = simulador();
+    const ferramentas: FerramentasAgente = {
+      ...base,
+      paraTarefa: (info) => ({
+        ...ferramentasDaCentral(info, {
+          verificar: async () => ({
+            ok: true as const,
+            permitido: true,
+            categorias: [],
+            injecao: [],
+          }),
+          duckduckgo: async () => ({
+            ok: false as const,
+            erro: "indisponivel" as const,
+            detalhe: "No results found",
+            ms: 1,
+          }),
+        }),
+        pagina: base.pagina,
+      }),
+    };
+    await executarProximaTarefa(ferramentas);
+    const f = await tarefa(t.id);
+    assert.equal(f.estado, "falhou");
+    assert.match(f.erro ?? "", /duckduckgo: indisponivel/);
+    assert.match(f.erro ?? "", /Nada foi inventado/);
+    assert.equal(f.resultado, null);
+    // Telemetria ligada à tarefa e ao agente.
+    const c = await admin.db
+      .select()
+      .from(consumoServicos)
+      .where(eq(consumoServicos.tarefaId, t.id));
+    assert.ok(c.length >= 1);
+    assert.ok(
+      c.every(
+        (x) =>
+          x.agente === "pesquisa-fornecedores" && x.provedor === "duckduckgo",
+      ),
+    );
+    await admin.db.delete(consumoServicos);
   });
 
   test("duplicidade: a mesma pesquisa ativa não é criada de novo", async () => {

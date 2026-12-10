@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes e núcleo compartilhado). Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes, núcleo compartilhado, central de pesquisa e provedores). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -121,6 +121,7 @@ Detalhes nestes documentos:
 | [docs/AVALIACAO-MODELOS-LOCAIS.md](docs/AVALIACAO-MODELOS-LOCAIS.md) | Qwen 3.5 2B × 4B: qualidade, desempenho, voz e recomendação (2026-12-06) |
 | [docs/REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md](docs/REAPROVEITAMENTO-OPENJARVIS-E-MATHEUS.md) | Levantamento de recursos reaproveitáveis do OpenJarvis e do Jarvis do Matheus, licenças (2026-12-06) |
 | [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR); [ADR-002](docs/adr/ADR-002-arquitetura-hibrida-de-ia.md): arquitetura híbrida de IA |
+| [docs/PESQUISA-E-PROVEDORES.md](docs/PESQUISA-E-PROVEDORES.md) | Central de pesquisa (SerpApi/DuckDuckGo), provedores de IA, consumo, limites financeiros, cofre, voz, isolamento de builds (2026-12-10) |
 | [docs/AGENTES.md](docs/AGENTES.md) | Multiagentes (Etapa 12.1): orquestrador, contrato, tarefas, fila do modelo, ferramentas, aprovações, Pesquisa de Fornecedores e Análise Comercial |
 
 Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `docs/OBSIDIAN.md` §12, `docs/ARQUITETURA.md` §10,
@@ -254,6 +255,13 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     são retrocompatíveis e documentadas para a outra equipe (`docs/APLICACAO-WEB.md`, `docs/MEMORIA-E-APRENDIZADO.md` §26).
     O modelo nunca contradiz os registros mostrados pelo código: listagem pura é respondida só pelo código e negações globais
     de tipos recuperados são descartadas (§27). A empresa ativa não fica no prompt fixo.
+46. **Pesquisa, provedores e consumo (2026-12-10):** toda busca na internet passa pela central (`src/features/pesquisa`):
+    SerpApi (Google preferencial, Bing) só com credencial própria, saldo confirmado pela Account API e reserva atômica; DuckDuckGo
+    como alternativa gratuita automática; nunca a mesma pesquisa nos dois mecanismos; limites da franquia vêm do provedor, não do
+    código. Provedor de IA externo só com adaptador implementado, autorização, credencial no cofre, preço com fonte/versão/data,
+    dados permitidos e reserva de orçamento (`provedores-ia.ts`); padrão de gasto = desligado e zero. Credenciais só no cofre
+    (`credenciais_provedores`, máscara na interface, nunca na conversa). Métrica não informada é "não disponível", nunca zero.
+    Builds: Admin em `.next`, Home em `.next-home` (`scripts/build-isolado.sh`, um por vez). Detalhes: `docs/PESQUISA-E-PROVEDORES.md`.
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -272,6 +280,8 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | Stack local | `/home/junior/jardes-stack/` (ver `README.md` lá) |
 | **Jardis (tudo)** | `scripts/jardis-iniciar.sh` / `jardis-status.sh` / `jardis-parar.sh` → http://localhost:5720/admin (login) · Home: http://localhost:5720 |
 | Aplicação web própria (Next.js) | `/home/junior/jardis` (Git local `main`) · só a web: `scripts/web-iniciar.sh [dev]` / `web-parar.sh` |
+| Builds e servidores de teste | `scripts/build-isolado.sh admin\|home` (`.next` / `.next-home`, flock) · `scripts/servir-isolado.sh admin\|home` → 127.0.0.1:5721 / 5722 (`jardis_testes`) |
+| Configurações | http://localhost:5720/admin/configuracoes (Provedores e consumo · Voz) — só o proprietário |
 | PostgreSQL do Jardis | container `jardis-postgres-local` (pgvector/pg17), 127.0.0.1:55434, bancos `jardis_desenvolvimento` e `jardis_testes`; credenciais aleatórias em `.env.local` |
 | Executor OpenJarvis do Jardis | 127.0.0.1:8740, home `~/jardes-stack/jardis-executor/home` (conversa + voz; sem ferramentas) |
 | Protótipo Vite antigo | **Migrado e removido** na Etapa 09. Backup: `~/jardes-stack/backups/etapa09-prototipo-vite-20261130-192330/` |
@@ -308,6 +318,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 12.1 | Arquitetura multiagentes: orquestrador, contrato comum, tarefas persistentes com RLS, executor com fila/limites/cancelamento/recuperação, coordenação do modelo local, aprovação humana específica; agentes reais Pesquisa de Fornecedores (web pública, só leitura, ferramentas do OpenJarvis) e Análise Comercial; painéis Agentes e Tarefas; incorporação segura; correção residual do "sem registro" empresarial; regras 42–44 (`docs/AGENTES.md`) | Implementada e testada (integração e e2e com pesquisa real); **aguarda a validação manual** |
 | 12.1 (núcleo) | Consolidação do núcleo compartilhado Home/Admin após a auditoria do Codex: causas comprovadas da divergência (atalho da Home × listagem por imperativo no chat, aviso de execução desatualizado, contexto empresarial por palavra isolada, histórico em pedidos de elaboração, pedidos de redação gravados); capacidades pelo registro de agentes; prompt C comparado com o mesmo 2B; tabelas Markdown (`remark-gfm`); `texto`/`fluxo` nos eventos de áudio; regra 45 | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 | 12.1 (residuais) | Correções residuais após o Codex: o modelo não contradiz os registros (listagem pura pelo código; negação global dos tipos recuperados descartada), empresa ativa só em mensagem empresarial, limite do 2B em ciência comprovado; avaliação do isolamento de builds sem alterar configurações (`docs/MEMORIA-E-APRENDIZADO.md` §27) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
+| 12.1 (pesquisa e provedores) | Causa da 1ª pesquisa real (DuckDuckGo sem resposta, comprovado pelos eventos); central de pesquisa (SerpApi gratuita + DuckDuckGo, franquia pela Account API, reservas, cache, telemetria); provedores de IA pela política (OpenAI só simulada; Gemini/Claude só contrato); controles financeiros e cofre; Configurações → Provedores e consumo e → Voz; dica de vocabulário na transcrição; afirmação falsa de memória descartada; isolamento de builds; regra 46 (`docs/PESQUISA-E-PROVEDORES.md`) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

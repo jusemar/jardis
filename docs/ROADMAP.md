@@ -200,6 +200,7 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 | **12.1** | Arquitetura multiagentes (orquestrador, contrato comum, tarefas persistentes, fila do modelo local, aprovações), Pesquisa de Fornecedores (web pública, só leitura), Análise Comercial, painéis Agentes/Tarefas, incorporação segura ao conhecimento | 🟢 **Implementada e testada** (`AGENTES.md`); aguarda validação manual |
 | 12.1 (núcleo) | Núcleo compartilhado Home/Admin: capacidades pelo registro de agentes, intenções de conteúdo, contexto empresarial seletivo, histórico em pedidos de elaboração, tabelas Markdown, texto nos eventos de áudio (`MEMORIA-E-APRENDIZADO.md` §26) | 🟢 **Implementada e testada**; aguarda validação manual junto da 12.1 |
 | 12.1 (residuais) | Coerência com os registros (listagem pura pelo código, validação de negações no complemento), empresa ativa fora do prompt fixo, limite comprovado do 2B em ciência (`MEMORIA-E-APRENDIZADO.md` §27); avaliação do isolamento de builds (proposta, sem alteração) | 🟢 **Implementada e testada**; aguarda validação manual junto da 12.1 |
+| 12.1 (pesquisa e provedores) | Central de pesquisa (SerpApi Google/Bing gratuita quando configurada, DuckDuckGo automático, franquia pela Account API, reservas atômicas, cache), provedores de IA pela política (Ollama padrão; OpenAI por simuladores; Gemini/Claude só contrato), telemetria e controles financeiros no PostgreSQL, cofre de credenciais, Configurações → Provedores e consumo e → Voz, dica de vocabulário na transcrição, isolamento de builds (`PESQUISA-E-PROVEDORES.md`) | 🟢 **Implementada e testada**; aguarda validação manual |
 | 12.2 | Cotações e análise: pedido de cotação com aprovação específica, acompanhamento de respostas, comparação de propostas | ⏳ Só com autorização |
 | 12.3 | Negociação e compras dentro de limites autorizados | ⏳ Só com autorização |
 | 12.4 | Integração comercial com a Nooo (cadastro de fornecedores, preços e disponibilidade no catálogo) | ⏳ Só com autorização |
@@ -245,3 +246,9 @@ serviço externo pago, citado no Jarvis do Matheus).
 **Próxima etapa sugerida (depende de autorização):** conhecimento e memória (PostgreSQL → projeção Markdown/Obsidian por
 empresa, BM25/tsvector/pgvector, grafo), gestão de usuários no painel e executor por empresa antes de qualquer ferramenta.
 
+
+## Escopo futuro da central de pesquisa (registrado em 2026-12-10; não implementado)
+A central (`src/features/pesquisa`) servirá, cada uso com etapa autorizada: conhecimento geral, pesquisa de mercado, marketing
+(Netviu), tecnologia, concorrentes, produtos e informações empresariais públicas. Hoje só o agente de Pesquisa de Fornecedores a
+usa. Pendências de provedores: adaptadores Gemini e Anthropic (este pelo SDK oficial, dependência nova a coordenar), primeiro
+teste real pago só com autorização (`PESQUISA-E-PROVEDORES.md` §4).

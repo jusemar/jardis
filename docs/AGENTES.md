@@ -184,3 +184,12 @@ agente continua determinístico.
 
 Cotações reais, contato com fornecedores, e-mail, WhatsApp, negociação, compra, pagamento, catálogo da Nooo, marketing
 (sequência no `ROADMAP.md`: 12.2 cotações e análise · 12.3 negociação e compras · 12.4 integração comercial com a Nooo · depois marketing).
+
+## 15. Central de pesquisa (2026-12-10)
+
+O agente de Pesquisa de Fornecedores busca pela **central de pesquisa** (`PESQUISA-E-PROVEDORES.md`): o executor cria as
+ferramentas da tarefa com `ferramentas.paraTarefa({tarefaId, usuarioId, contextoId, agente})`, e a busca vai à SerpApi
+(Google/Bing, quando configurada e com franquia) ou ao DuckDuckGo. A leitura de páginas continua pela ponte do OpenJarvis.
+Simuladores de teste sem `paraTarefa` seguem funcionando. Quando todos os provedores falham, a tarefa falha com a lista dos
+mecanismos tentados e o motivo (nada inventado); `ferramenta` no resultado registra os provedores efetivamente usados. Nenhum
+agente novo foi criado.

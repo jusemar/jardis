@@ -435,3 +435,21 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | Texto e identificador do fluxo em cada evento de áudio | ✅ instalado e testado | campos `texto` e `fluxo` (retrocompatíveis); consumo na Home é da equipe Codex |
 | Comparação de instruções com o mesmo modelo | ✅ script reutilizável | `scripts/diagnostico/comparar-respostas.ts` (banco de testes, dados fictícios) |
 | Pesquisa geral na internet (notícias, assuntos quaisquer) | ❌ inexistente | só a pesquisa de fornecedores por agente |
+
+## 18. Central de pesquisa, provedores, consumo e configurações (Etapa 12.1, 2026-12-10)
+
+| Recurso | Situação | Observação |
+|---|---|---|
+| Central de pesquisa (`src/features/pesquisa`) | ✅ instalado e testado | Agentes usam por padrão; cache, duplicidade, EgressGuard, telemetria |
+| SerpApi (Google/Bing) | 🌐 depende de serviço externo · ✅ testado com simuladores | Sem conta configurada → "Não configurado"; nenhum crédito usado nos testes |
+| DuckDuckGo (ponte OpenJarvis) | 🌐 depende de serviço externo · 🟡 instável | Pode bloquear buscas automatizadas ("No results found") |
+| Provedor Ollama/Qwen 3.5 2B | ✅ ativo (padrão) | Tokens não informados → "não disponível" |
+| Provedor OpenAI | ✅ adaptador testado só com simuladores | Liberação exige autorização, credencial, preço com fonte e orçamento |
+| Provedores Gemini e Anthropic | 🔧 exige desenvolvimento próprio | Só contrato e configuração; Anthropic pelo SDK oficial (dependência nova) |
+| Telemetria e controles financeiros | ✅ instalado e testado | `consumo_servicos`, reservas atômicas, padrão desligado e zero |
+| Cofre de credenciais | ✅ instalado e testado | AES-256-GCM, máscara, só proprietário |
+| Configurações → Provedores e consumo / Voz | ✅ instalado (aguarda validação manual) | `/admin/configuracoes` |
+| Vozes locais pt-BR (Kokoro) | ✅ `pf_dora` (padrão), `pm_alex`, `pm_santa` | Lidas do disco; nenhuma baixada |
+| Dica de vocabulário contextual no Whisper | ✅ medido (63% → 99%) | `scripts/diagnostico/avaliar_transcricao.py` |
+| Isolamento de builds (`.next`/`.next-home`) | ✅ instalado e testado | `scripts/build-isolado.sh`, `servir-isolado.sh` |
+| Pesquisa geral pela conversa | 🔵 planejado | Escopo futuro (`ROADMAP.md`) |

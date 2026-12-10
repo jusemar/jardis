@@ -844,3 +844,14 @@ idioma). O prompt mínimo melhora parcialmente o céu azul (mais respostas mista
 mas não o pôr do sol. **Conclusão: é limite do modelo, não do núcleo.** Não foram criadas respostas por assunto. Caminhos futuros,
 só com autorização: modelo maior ou OpenAI pela política (ADR-002) e pesquisa geral na internet (capacidade futura, distinta do
 agente Pesquisa de Fornecedores).
+
+## 28. Validação manual de 2026-12-06: transcrição e afirmação falsa de memória (2026-12-10)
+
+- "quatro anelcedores… empresa NO" (voz): nenhum registro indevido no PostgreSQL nem no Obsidian (conferido); o modelo
+  afirmou falsamente ter os itens "na minha memória". Correções: dica de vocabulário contextual no Whisper (empresas
+  autorizadas + termos comerciais; medido 63% → 99% dos termos-chave, sem trocas de palavras) e descarte da frase de afirmação
+  de memória em turno empresarial sem registro gravado (`AFIRMACAO_DE_MEMORIA`).
+- "Mostre meus fornecedores" → concursos: a mensagem de voz foi transcrita "mostre-me os seus vencedores"; a recuperação foi
+  correta para o texto recebido. Mesma correção da transcrição; a listagem determinística foi mantida.
+- Perguntas sobre qual IA responde são respondidas pelo código, pelo estado real dos provedores (`pergunta-provedor.ts`).
+- Detalhes: `PESQUISA-E-PROVEDORES.md` §§9–11.

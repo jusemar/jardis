@@ -296,3 +296,18 @@ Nenhum provedor pago (OpenAI, Gemini, Claude ou outro) é ativado sem **todos** 
 6. Pedido na conversa ("use a OpenAI") escolhe o provedor **dentro** da política; não autoriza pagamento nem amplia dados.
 7. Falha do modelo local nunca vira chamada paga automática; nenhuma nova tentativa paga sem contabilizar.
 8. Testes de provedores só com simuladores até a autorização do primeiro teste real.
+
+## 3.10 Cofre de credenciais, controles financeiros e central de pesquisa (2026-12-10)
+
+Detalhes: `PESQUISA-E-PROVEDORES.md`. Situação dos pré-requisitos da §3.9:
+
+- Credenciais de provedores: AES-256-GCM com a chave `JARDIS_COFRE_CHAVE` (gerada por `jardis-configurar-ambiente.sh`, só no
+  `.env.local`), provedor como dado autenticado, tabela `credenciais_provedores` só do proprietário (RLS). A interface e as
+  respostas mostram só a máscara; erros removem a chave; nada vai a logs, prompts, Obsidian ou navegador.
+- Itens 3 e 4 da §3.9 **atendidos**: limites persistentes (por solicitação, diário, mensal), chave geral (padrão desligada, zero),
+  reserva atômica antes (`jardis_reservar_orcamento`) e conciliação depois, preços com fonte/versão/data. O item 8 continua:
+  só simuladores; nenhum teste real pago foi feito.
+- Pesquisa: EgressGuard antes de qualquer envio (sem verificação, nada sai), InjectionScanner nos textos recebidos, SSRF e
+  robots.txt na leitura de páginas (ponte), franquia da SerpApi com reserva atômica; plano pago só com serviços pagos
+  autorizados; nenhuma contratação, recarga ou troca de plano automática.
+- Configurações só com `motores:configurar` (servidor + RLS); toda alteração vai à auditoria sem valores secretos.

@@ -318,3 +318,15 @@ só de compras. Os modos abaixo são **responsabilidades dentro do mesmo fluxo**
 - **Provedores:** Ollama (padrão), OpenAI, Gemini, Claude e outros aprovados pelo mesmo contrato; seleção por interface, por
   conversa ("use a OpenAI…") e por agente/tarefa, sempre submetida à política de autorização, limites e envio mínimo
   (`SEGURANCA.md` §3.9). Painel de consumo e custos: `ROADMAP.md`.
+
+## 17. Central de pesquisa, provedores e consumo (2026-12-10)
+
+- `src/features/pesquisa`: central independente do modelo (SerpApi → DuckDuckGo, cache, franquia, telemetria), usada pelos
+  agentes por `ferramentasJardis.paraTarefa()` (a tarefa identifica quem pede, empresa e agente).
+- `src/features/plataforma`: configurações persistentes (`configuracoes_plataforma`), cofre (`credenciais_provedores`),
+  telemetria (`consumo_servicos`), cache de pesquisas (`cache_pesquisas`) — migração `drizzle/0008` com RLS e funções
+  SECURITY DEFINER de reserva (`jardis_reservar_pesquisa`, `jardis_reservar_orcamento`).
+- Seleção do motor por turno (`escolherMotorConversa`): local por padrão; externo só pela política completa. O contrato de
+  motores ganhou campos opcionais (`aoUso`, `UsoTokens.cache`, `caminhoChat`, `usoNoFluxo`), retrocompatíveis.
+- Builds isolados por equipe (`.next` × `.next-home`): `APLICACAO-WEB.md`, "Isolamento de builds".
+- Detalhes e testes: `PESQUISA-E-PROVEDORES.md`.

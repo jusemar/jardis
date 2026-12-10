@@ -231,3 +231,30 @@ Markdown (`src/features/conversas/components/texto-markdown.tsx`, compartilhado)
 interface do OpenJarvis), tachado e links automáticos. Continuam bloqueados: HTML (vira texto), imagens, caixas de seleção
 e links que não sejam http(s). Em streaming, uma tabela aparece como texto até a linha separadora (`| --- |`) chegar e então
 vira tabela. Testes: `testes/unidade/nucleo.testes.ts`.
+
+## Isolamento de builds entre as equipes (2026-12-10) ✅
+
+Aprovado em princípio pelo proprietário e implementado pela equipe Claude Code (proposta equivalente à do Codex em
+`HOME-PUBLICA.md`). Mesmo checkout, mesmo código; saídas separadas:
+
+| Uso | Comando | Saída | tsconfig | Servidor de testes |
+|---|---|---|---|---|
+| Admin / servidor principal | `npm run build:admin` (`scripts/build-isolado.sh admin`) | `.next` | `tsconfig.json` | `scripts/servir-isolado.sh admin` → 127.0.0.1:5721 |
+| Home (Codex) | `npm run build:home` (`scripts/build-isolado.sh home`) | `.next-home` | `tsconfig.home.json` | `scripts/servir-isolado.sh home` → 127.0.0.1:5722 |
+
+- A variável `JARDIS_BUILD=home` seleciona `.next-home` no `next build` **e** no `next start` (`next.config.ts`).
+- Um build por vez: `flock` em `.next-build.lock` (espera até 20 min). `next-env.d.ts` é restaurado ao fim do build.
+- Os servidores de teste usam sempre `jardis_testes` e só 127.0.0.1; quem inicia encerra.
+- Testes que sobem o próprio `next start` (ex.: `testes/e2e/home.e2e.ts`) devem passar `JARDIS_BUILD=home` no ambiente para
+  ler `.next-home`. O `npm run build` puro continua existindo (equivale ao Admin, sem trava).
+- `scripts/web-iniciar.sh` (5720) usa o build isolado do Admin.
+
+## Voz configurável no núcleo (2026-12-10) — contrato para a Home
+
+- A voz e a velocidade escolhidas em **Configurações → Voz** são aplicadas **no servidor** (`FilaDeFala`), tanto em
+  `POST /api/conversas/fluxo` quanto em `GET /api/voz/mensagens/[id]`. A Home não precisa mudar nada: os eventos de áudio são
+  os mesmos (`inicio.fluxo`, `audio.indice/wav/texto/fluxo`, `fim`).
+- A transcrição compartilhada (`transcreverAudio`) envia ao Whisper uma dica com "Jardis", as empresas que o usuário pode ver e
+  termos comerciais (sem trocar palavras depois). Nada muda no contrato da ação.
+- Mensagens do assistente ganharam, opcionalmente, `modelo` e `provedor` (`MensagemConversa`); respostas só do código não têm
+  `modelo`. Consumidores que ignoram campos desconhecidos não precisam mudar.

@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { SegmentadorFala } from "./segmentador-fala";
-import { ErroVoz, sintetizar } from "./servico-voz";
+import { ErroVoz, type OpcoesVoz, sintetizar } from "./servico-voz";
 import { limparParaFala } from "./tratamento-texto";
 
 /** Evento enviado ao navegador (uma linha JSON por evento, formato NDJSON). */
@@ -45,6 +45,8 @@ export class FilaDeFala {
     private enviar: (e: EventoFluxo) => void,
     private sinal: AbortSignal,
     private inicio = Date.now(),
+    /** Voz configurada (opcional; ausente = padrão do executor). */
+    private voz?: OpcoesVoz,
   ) {}
 
   /** Texto novo do modelo. */
@@ -65,7 +67,7 @@ export class FilaDeFala {
     this.cadeia = this.cadeia.then(async () => {
       if (this.sinal.aborted || this.falhou) return;
       try {
-        const audio = await sintetizar(fala, this.sinal);
+        const audio = await sintetizar(fala, this.sinal, this.voz);
         if (this.sinal.aborted) return;
         this.primeiroAudioMs ??= Date.now() - this.inicio;
         this.segmentos++;

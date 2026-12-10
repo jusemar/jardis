@@ -34,6 +34,8 @@ const esquemaTranscricao = z.object({
 export async function transcrever(
   audio: Blob,
   extensao: "webm" | "ogg" | "wav",
+  /** Dica de vocabulário (vozes-texto.ts: dicaDeVocabulario); padrão: só "Jardis". */
+  dica = "Jardis",
 ) {
   const corpo = new FormData();
   corpo.append("file", audio, `fala.${extensao}`);
@@ -41,7 +43,9 @@ export async function transcrever(
   // Recurso nativo do backend Faster-Whisper do OpenJarvis: a dica de vocabulário corrige
   // o nome ("Jax", "Jardim", "Já diz" → "Jardis") e liga o filtro de voz (Silero VAD),
   // que descarta silêncio e ruído. Medido: 12/12 acertos com a dica × 3/12 sem.
-  corpo.append("hotwords", "Jardis");
+  // Desde 2026-12-10 a dica inclui as empresas autorizadas e termos comerciais (medido com
+  // scripts/diagnostico/avaliar_transcricao.py: 63% → 99% dos termos-chave, sem trocar palavras).
+  corpo.append("hotwords", dica.slice(0, 200));
   const r = await fetch(`${urlBase()}/v1/speech/transcribe`, {
     method: "POST",
     body: corpo,
@@ -57,15 +61,22 @@ export async function transcrever(
   };
 }
 
+export type OpcoesVoz = { vozId: string; velocidade: number };
+
 export async function sintetizar(
   texto: string,
   sinal?: AbortSignal,
+  /** Voz e velocidade (Configurações → Voz). Ausente = padrão do executor (pf_dora, 1.0). */
+  voz?: OpcoesVoz,
 ): Promise<ArrayBuffer> {
   const limite = AbortSignal.timeout(90_000);
   const r = await fetch(`${urlBase()}/v1/speech/synthesize`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: texto }),
+    body: JSON.stringify({
+      text: texto,
+      ...(voz && { voice_id: voz.vozId, speed: voz.velocidade }),
+    }),
     signal: sinal ? AbortSignal.any([limite, sinal]) : limite,
     cache: "no-store",
   }).catch(() => null);

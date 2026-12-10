@@ -6,6 +6,7 @@ import { exigirEscopoConversa } from "@/features/contextos/lib/exigir-escopo-con
 
 import { ErroVoz, transcrever } from "../lib/servico-voz";
 import { filtrarTranscricao } from "../lib/tratamento-texto";
+import { dicaDeVocabulario } from "../lib/vozes-texto";
 
 const TAMANHO_MAXIMO = 3 * 1024 * 1024; // ~3 MB (bem acima de 60 s de Opus)
 const TIPOS = {
@@ -35,7 +36,9 @@ export async function transcreverAudio(
       return { ok: false, erro: "Formato de áudio não suportado." };
 
     const inicio = Date.now();
-    const { texto } = await transcrever(audio, TIPOS[tipo]);
+    // Dica: Jardis + empresas que ESTE usuário pode ver + termos comerciais (nunca as de outros).
+    const dica = dicaDeVocabulario(acesso.contextos.map((c) => c.nome));
+    const { texto } = await transcrever(audio, TIPOS[tipo], dica);
     const filtrado = filtrarTranscricao(texto);
     await registrarAuditoria({
       usuarioId: acesso.usuarioId,
@@ -46,6 +49,7 @@ export async function transcreverAudio(
         bytes: audio.size,
         duracaoMs: Date.now() - inicio,
         descartada: !filtrado,
+        dicaVocabulario: true,
       },
     });
     if (!filtrado)

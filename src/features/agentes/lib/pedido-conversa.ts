@@ -64,7 +64,7 @@ export async function tratarPedidoDeAgente(p: {
   const link = `/admin/tarefas/${tarefa.id}`;
   const resposta = duplicada
     ? `Essa pesquisa já está em andamento (${tarefa.estado}) e não criei outra igual. Acompanhe em ${link}.`
-    : `Criei a tarefa “${d.objetivo}” para o agente ${d.agente.nome}, na ${d.contexto.nome}. Ela roda em segundo plano, só com pesquisa em páginas públicas: nenhum contato com fornecedores, cotação ou compra. Acompanhe o andamento em ${link}; quando terminar, aviso aqui com os resultados e as fontes.`;
+    : `Criei a tarefa “${d.objetivo}” para o agente ${d.agente.nome}, na ${d.contexto.nome}.${d.entendimento ? ` ${d.entendimento}` : ""} Ela roda em segundo plano, só com pesquisa em páginas públicas: nenhum contato com fornecedores, cotação ou compra. Acompanhe o andamento em ${link}; quando terminar, aviso aqui com a lista de fornecedores e as fontes.`;
   return {
     resposta,
     metadados: {

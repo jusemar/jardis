@@ -26,6 +26,8 @@ export type DecisaoOrquestrador =
       contexto: ContextoAutorizado;
       entrada: unknown;
       objetivo: string;
+      /** Como o agente entendeu o pedido (premissas), para a resposta imediata. */
+      entendimento?: string;
     };
 
 const HIPOTESE_OU_PASSADO =
@@ -40,7 +42,18 @@ const PERGUNTA_DE_ORIENTACAO =
  */
 function pedeAcao(n: string, verbos: string[]) {
   return verbos.some((v) =>
-    new RegExp(`\\b${v}(e|a|ar|er|ir|ie|ue|uem|em|ra)\\b`).test(n),
+    new RegExp(`\\b${v}(e|a|ar|er|ir|ie|ue|uem|em|ra|)\\b`).test(n),
+  );
+}
+
+/** Pergunta que é pedido ("quem vende colchões no atacado?") e não consulta a registros do Jardis. */
+const REFERE_REGISTROS =
+  /\b(registrad\w*|cadastrad\w*|nosso|nossa|nossos|nossas|meu|minha|meus|minhas|temos|ja|atual\w*|conhecid\w*|anotad\w*)\b/;
+function perguntaQuePede(n: string, perguntas: string[] = []) {
+  const sem = n.replace(/^jardis\s+/, "");
+  return (
+    perguntas.some((q) => sem.startsWith(q) && sem.length > q.length + 3) &&
+    !REFERE_REGISTROS.test(sem)
   );
 }
 
@@ -54,7 +67,8 @@ export function reconhecerAgente(
     const r = a.reconhecimento;
     if (!r) continue;
     const temObjeto = r.objetos.some((o) => new RegExp(`\\b${o}`).test(n));
-    if (temObjeto && pedeAcao(n, r.verbos)) return a;
+    if ((temObjeto && pedeAcao(n, r.verbos)) || perguntaQuePede(n, r.perguntas))
+      return a;
   }
   return null;
 }
@@ -116,5 +130,6 @@ export function decidir(
     contexto,
     entrada: valida.data,
     objetivo: preparo.objetivo,
+    ...(preparo.entendimento ? { entendimento: preparo.entendimento } : {}),
   };
 }

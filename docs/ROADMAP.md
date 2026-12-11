@@ -77,6 +77,8 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 - [ ] Etapa 12.1 (aperfeiçoamento, ficha 1.1.0): repetir a pesquisa real e conferir avaliação/reformulação, nomes, contatos
   apontados e o motivo do encerramento (`FORMACAO-DE-AGENTES.md` §10). Google Maps autorizado e implementado (ficha 1.2.0,
   §11): validar na pesquisa real o mapa primeiro, o complemento pelo Google e o consumo por mecanismo no painel.
+- [ ] Ficha 1.3.0 (§12): validar por voz e texto a interpretação geográfica (IBGE local), a pergunta antes de consumir créditos,
+  os sinais da atividade e o histórico de conversas recolhível em /admin/conversas.
 
 ## Próximas fases em detalhe (dependem de autorização)
 

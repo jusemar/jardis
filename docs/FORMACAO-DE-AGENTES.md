@@ -328,3 +328,65 @@ A página de preços não informa se o plano gratuito cobre todas as APIs. Pesqu
 - A qualidade real do Maps para cada segmento só será conhecida na validação do proprietário.
 - A cobertura das APIs no plano gratuito e o custo da paginação não constam da documentação. A conta do proprietário (Account API) mostrará o consumo.
 - A categoria “Loja de…” no mapa ainda leva ao descarte por varejo, com a evidência mostrada. Uma distribuidora cadastrada como “loja” no Google pode ser descartada.
+
+## 12. Interpretação geográfica, sinais da atividade e cobertura — ficha 1.3.0 (2026-12-10)
+
+### 12.1 Diagnóstico comprovado (pelos registros, sem consultas novas)
+
+| Tarefa | Origem | Localizações gravadas | Efeito |
+|---|---|---|---|
+| `b43ba687-38f2-4493-b7b3-e7d0bdeaafe4` | voz | `["Belo Horizonte de Contagem"]` | A transcrição trocou “e” por “de”; o intérprete aceitava qualquer sequência curta de palavras como cidade. As 4 consultas usaram o lugar inexistente; distribuidoras reais de BH e Contagem (R2, Kalango, Nacional) foram descartadas como “fora da localização pedida”. 0 confirmados. |
+| `8d8b5e3c-e577-4e10-bf97-0b22e6a2277b` | texto | `["Cidades de Belo Horizonte", "Contagem", "Em Minas Gerais"]` | A expressão introdutória (“cidades de”) e a preposição (“em”) ficaram no nome; o estado virou uma 3ª localização e gastou uma consulta; distribuidoras de BH (R2, LFX, Ciclone, Automarcas) foram descartadas pela verificação de localização. |
+
+As duas tarefas rodaram com a ficha 1.1.0 (o Google Maps entrou depois). As transcrições originais continuam preservadas nas mensagens.
+
+### 12.2 Interpretação geográfica (`lib/sourcing/geografia.ts`)
+
+- Base **local** de municípios do IBGE (`lib/sourcing/dados/municipios-ibge.ts`, 5.571 municípios em 27 UFs, obtida uma vez da API
+  pública de Localidades do IBGE; o cabeçalho explica como regenerar). Nenhuma consulta externa por pedido.
+- Cada trecho é classificado como país, estado, região (“região metropolitana de X”, “Grande X”, “região sul”), bairro,
+  “Cidade - UF”/“Cidade (UF)”, município do IBGE, apelido (BH, Sampa, POA…) ou desconhecido. Preposições, conjunções e
+  expressões introdutórias (“nas cidades de”, “em”, “no”) nunca fazem parte do nome.
+- Um estado citado junto de cidades **qualifica** as cidades (premissa declarada) e não vira outra localização. Um estado ou país
+  sozinho continua sendo pesquisa ampla (estadual, nacional, internacional).
+- Homônimos: o estado citado ou o das outras cidades decide; sem contexto, premissa “existe em N estados; pesquisei sem filtrar”.
+- Limitação conhecida: um nome estrangeiro que também é município brasileiro (ex.: “Buenos Aires”, PE) só é entendido como exterior
+  com o país citado.
+
+### 12.3 Validação antes de consumir créditos (voz e texto)
+
+- Trecho desconhecido que é a junção de dois lugares (“A de B”, ambos municípios/estados) ou que difere de um único município por
+  1–2 letras (“Contajem”) → `prepararEntrada` devolve uma **pergunta** (“Você quis dizer Belo Horizonte e Contagem?”), o
+  orquestrador não cria tarefa e nada é consultado. A resposta traz o “Pedido sugerido”, que troca só o trecho da localização.
+- “Sim” (ou “isso”, “pode pesquisar”…) na mensagem seguinte usa o pedido sugerido (`pedidoConfirmado`); a mensagem original e a
+  transcrição continuam gravadas como foram. Nomes reais com “de” (Rio de Janeiro, Ribeirão das Neves) não disparam a pergunta.
+- Voz: Faster-Whisper e Kokoro não foram alterados. A dica de vocabulário (`vozes-texto.ts`) só influencia a decodificação; a troca
+  de “e” por “de” é acústica e é tratada pela validação acima (sem substituição de palavras às cegas).
+
+### 12.4 Sinais da atividade (revisão de duas decisões da 1.2.0)
+
+- Nome, categoria do mapa, resumo do buscador e texto da página são **sinais independentes** (`sinaisDoTipo`). O tipo no nome
+  deixou de ser obrigatório: a confirmação por terceiros exige **dois sinais compatíveis e nenhum contrário** (ex.: categoria
+  “Distribuidor de autopeças” + resumo “venda no atacado para lojistas”).
+- Categoria “Loja” não descarta mais sozinha: com sinal compatível (ex.: nome “Distribuidora”), a empresa fica **a verificar**, com
+  a ressalva “Evidências contraditórias sobre a atividade… — confirme”. Sem nenhum sinal compatível, o descarte continua.
+- Novos sinais de atacado: “atendemos lojistas/revendedores”, “para revenda”, “seja revendedor”, “cadastro de clientes CNPJ”,
+  “pedido mínimo”. Um único sinal gera a pendência “atividade indicada por um único sinal”.
+- As palavras do produto pedido não viram nome de empresa (“Atacado de Motopeças e Distribuidor de Motopeças” → “LFX MOTOPARTS”).
+
+### 12.5 Cobertura e encerramento
+
+Uma localização é atendida com 3 confirmados **com contato comercial** (referência operacional, não cota) ou com ao menos um
+confirmado com contato depois de todas as fontes pertinentes e **sem candidato compatível ainda a verificar**. Caso contrário, o
+orçamento restante (limite de 4 consultas, inalterado) vai para verificar candidatos; nada é inventado para completar a lista.
+
+### 12.6 Testes e reprodução
+
+- Unidade e integração: formulações naturais, nomes compostos, estados diferentes, estado/país/região/exterior, homônimos,
+  erros de transcrição e grafia, pergunta sem tarefa e confirmação por “sim”, sinais contraditórios, loja sem sinal, um único sinal.
+- Cenário simulado `autopecas-sinais` (distribuidor sem a palavra no nome confirmado pelo site; distribuidora cadastrada como loja
+  → a verificar; loja descartada; estado no fim do pedido).
+- `reproduzir-tarefa-real.ts` usa agora a **mensagem original** da conversa: b43ba687 → pergunta de esclarecimento (nenhuma
+  consulta); 8d8b5e3c e d4fbc351 → as duas cidades corretas; os resultados preservados são reaproveitados por cidade
+  (aproximação declarada, sem leitura de páginas), por isso não há confirmados na reprodução. **Reprodução simulada não comprova a
+  qualidade real**; a validação real fica com o proprietário.

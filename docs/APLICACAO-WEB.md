@@ -258,3 +258,11 @@ Aprovado em princípio pelo proprietário e implementado pela equipe Claude Code
   termos comerciais (sem trocar palavras depois). Nada muda no contrato da ação.
 - Mensagens do assistente ganharam, opcionalmente, `modelo` e `provedor` (`MensagemConversa`); respostas só do código não têm
   `modelo`. Consumidores que ignoram campos desconhecidos não precisam mudar.
+
+## Conversas: histórico recolhível (2026-12-10) ✅
+
+Em `/admin/conversas` (`features/conversas/components/painel-conversas.tsx`) a coluna do histórico começa **recolhida**; o botão
+na barra da conversa (ícone de painel, `aria-expanded`/`aria-controls`) mostra ou recolhe a coluna com transição leve (respeita
+`prefers-reduced-motion`), e “Nova conversa” fica acessível também com a coluna recolhida. Abrir/recolher só muda a
+visibilidade: não apaga conversas, não interrompe respostas, voz ou tarefas e não muda a conversa nem o contexto. Em telas menores
+o mesmo histórico aparece abaixo da barra. O menu principal do Admin não muda. Arquivos da Home não foram tocados.

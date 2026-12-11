@@ -469,4 +469,5 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | Identificação empresarial e coerência de contatos | ✅ testado | `lib/sourcing/identidade.ts` |
 | Resultados locais do Google (mesma resposta da SerpApi) | ✅ testado com simuladores · 🌐 depende do Google devolver o bloco | Sem consumo adicional |
 | SerpApi Google Maps | ✅ implementado e testado com simuladores · 🌐 depende da franquia gratuita (aguarda validação real) | 1 pesquisa por requisição/página; mesmo limite por tarefa (ficha 1.2.0) |
+| Base local de municípios do IBGE | ✅ implementado e testado (sem consulta externa por pedido) | Interpretação geográfica do agente 01 (ficha 1.3.0); regenerável pela API pública de Localidades |
 | SerpApi Google Local | 🔵 avaliado, não habilitado | 1 pesquisa por requisição |

@@ -211,3 +211,7 @@ limitadas pela configuração. Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AG
 limite de consultas da tarefa), com a pesquisa normal do Google para complementar e verificar. `FerramentasAgente.busca` aceita
 `opcoes.mecanismo = "google_maps"` (retrocompatível: ferramentas sem mapa fazem a pesquisa normal; o mecanismo efetivo vem em
 `motor`). Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md) §11.
+
+**Ficha 1.3.0 (2026-12-10):** localizações interpretadas pela base local de municípios do IBGE; localidade provavelmente errada
+(ex.: transcrição “Belo Horizonte de Contagem”) vira **pergunta antes de criar a tarefa** (nenhuma consulta), e “sim” confirma o
+pedido sugerido; nome e categoria do mapa são sinais, não provas. Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md) §12.

@@ -11,7 +11,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
+  MODELOS_VERIFICADOS,
+  WEB_SEARCH_OPENAI_POR_MIL_USD,
+} from "@/features/motores/constants/modelos-verificados";
+import {
   BotaoRemoverPreco,
+  BotaoSincronizarGateway,
   BotaoSincronizarSerpApi,
   FormCredencial,
   FormIA,
@@ -154,10 +159,33 @@ export default async function PaginaProvedores() {
                       : ND}
                     {!p.local && <> · custo estimado: {fmtUSD(custo)}</>}
                   </p>
+                  {p.id === "vercel" && (
+                    <div className="space-y-1 text-xs">
+                      <p>
+                        Saldo informado pelo Gateway:{" "}
+                        {d.gateway
+                          ? `${fmtUSD(d.gateway.saldoUSD)} (usado ${fmtUSD(d.gateway.usadoUSD)}${d.gateway.tokenPass ? `; Token Pass ${fmtUSD(d.gateway.tokenPass.restanteUSD)}` : ""}) · sincronizado em ${fmtData(d.gateway.sincronizadoEm)}`
+                          : ND}
+                      </p>
+                      <p className="text-muted-foreground">
+                        O saldo não separa crédito gratuito de crédito comprado;
+                        o valor do crédito gratuito mensal não é publicado na
+                        documentação. Comprar créditos muda a conta para o plano
+                        pago. O Jardis não compra, não recarrega e não ativa
+                        recarga automática: toda chamada passa pelos limites
+                        abaixo.
+                      </p>
+                      {p.credencial && <BotaoSincronizarGateway />}
+                    </div>
+                  )}
                   {!p.local && p.implementado && (
                     <FormCredencial
                       provedor={p.id}
                       mascara={p.credencial?.mascara ?? null}
+                      {...(p.id === "vercel" && {
+                        ajuda:
+                          "Chave do AI Gateway (Vercel → AI Gateway → API Keys), criada só para o Jardis. Fica cifrada no servidor.",
+                      })}
                     />
                   )}
                 </CardContent>
@@ -165,6 +193,84 @@ export default async function PaginaProvedores() {
             );
           })}
         </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Modelos avaliados (referência verificada em 2026-12-11)
+            </CardTitle>
+            <CardDescription>
+              Dados da documentação oficial, sem chamadas reais. Nada aqui está
+              habilitado: um modelo só responde com credencial, autorização,
+              preço registrado e orçamento. A escolha por agente fica na ficha
+              de cada agente.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b">
+                  <th className="py-1 pr-2">Modelo</th>
+                  <th className="py-1 pr-2">Identificadores</th>
+                  <th className="py-1 pr-2">USD/1M (entrada/cache/saída)</th>
+                  <th className="py-1 pr-2">Web Search nativa</th>
+                  <th className="py-1">Situação e privacidade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {MODELOS_VERIFICADOS.map((m) => (
+                  <tr key={m.chave} className="border-b align-top">
+                    <td className="py-1 pr-2 font-medium">
+                      {m.nome}
+                      <div className="text-muted-foreground font-normal">
+                        {m.fabricante}
+                      </div>
+                    </td>
+                    <td className="py-1 pr-2 font-mono">
+                      {Object.entries(m.ids).map(([r, id]) => (
+                        <div key={r}>
+                          {r}: {id}
+                        </div>
+                      ))}
+                    </td>
+                    <td className="py-1 pr-2">
+                      {m.preco ? (
+                        <>
+                          <a
+                            className="underline"
+                            href={m.preco.fonte}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {m.preco.entrada} / {m.preco.cacheEntrada ?? "—"} /{" "}
+                            {m.preco.saida}
+                          </a>
+                          {m.preco.observacao && (
+                            <div className="text-muted-foreground">
+                              {m.preco.observacao}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        "local, sem custo de API"
+                      )}
+                    </td>
+                    <td className="py-1 pr-2">
+                      {m.webSearchNativo
+                        ? `sim (US$ ${WEB_SEARCH_OPENAI_POR_MIL_USD}/1.000 chamadas + tokens)`
+                        : "não"}
+                    </td>
+                    <td className="py-1">
+                      {m.situacao}
+                      <div className="text-muted-foreground">
+                        {m.privacidade}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Seleção e autorização</CardTitle>
@@ -192,7 +298,11 @@ export default async function PaginaProvedores() {
                       saída {p.saidaPorMilhaoUSD}
                       {p.cacheEntradaPorMilhaoUSD != null &&
                         `, cache ${p.cacheEntradaPorMilhaoUSD}`}{" "}
-                      USD por 1M —{" "}
+                      USD por 1M
+                      {p.pesquisaPorMilUSD != null &&
+                        ` · web search ${p.pesquisaPorMilUSD} USD/1.000`}{" "}
+                      · {p.modalidade.replaceAll("_", " ")}
+                      {p.validoAte && ` até ${p.validoAte}`} —{" "}
                       <a
                         className="underline"
                         href={p.fonte}
@@ -412,6 +522,54 @@ export default async function PaginaProvedores() {
               <dt>Valor faturado oficial</dt>
               <dd>{ND}</dd>
             </dl>
+            {d.usoPorAgente.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="py-1 pr-2">Agente</th>
+                      <th className="py-1 pr-2">Provedor/modelo</th>
+                      <th className="py-1 pr-2">Chamadas (tarefas)</th>
+                      <th className="py-1 pr-2">
+                        Tokens entrada/cache/saída (raciocínio)
+                      </th>
+                      <th className="py-1 pr-2">Buscas da web search</th>
+                      <th className="py-1">Custo estimado / informado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.usoPorAgente.map((u) => (
+                      <tr
+                        key={`${u.agente}/${u.provedor}/${u.modelo}/${u.mecanismo}`}
+                        className="border-b"
+                      >
+                        <td className="py-1 pr-2">{u.agente}</td>
+                        <td className="py-1 pr-2">
+                          {u.provedor}/{u.modelo ?? "?"}
+                          {u.mecanismo ? ` · ${u.mecanismo}` : ""}
+                        </td>
+                        <td className="py-1 pr-2">
+                          {u.chamadas} ({u.tarefas})
+                        </td>
+                        <td className="py-1 pr-2">
+                          {u.tokens_entrada ?? "n/d"}/{u.tokens_cache ?? "n/d"}/
+                          {u.tokens_saida ?? "n/d"}
+                          {u.tokens_raciocinio != null &&
+                            ` (${u.tokens_raciocinio}, já incluídos na saída)`}
+                        </td>
+                        <td className="py-1 pr-2">{u.pesquisas ?? "—"}</td>
+                        <td className="py-1">
+                          {u.custo != null ? fmtUSD(Number(u.custo)) : "n/d"} /{" "}
+                          {u.custo_informado != null
+                            ? fmtUSD(Number(u.custo_informado))
+                            : "não informado"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <p className="text-muted-foreground text-xs">
               Custo estimado = tokens informados pelo provedor × preço
               registrado (com fonte). Processamento local e a franquia gratuita

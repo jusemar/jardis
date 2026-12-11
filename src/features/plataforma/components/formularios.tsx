@@ -15,6 +15,7 @@ import {
   salvarConfiguracaoAcao,
   salvarCredencialAcao,
   salvarPrecoAcao,
+  sincronizarGatewayAcao,
   sincronizarSerpApiAcao,
 } from "../actions/configuracoes.actions";
 import type {
@@ -103,6 +104,23 @@ export function FormCredencial({
   );
 }
 
+export function BotaoSincronizarGateway() {
+  const { pendente, executar, mensagem } = useAcao();
+  return (
+    <div className="space-y-1">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={pendente}
+        onClick={() => executar(sincronizarGatewayAcao)}
+      >
+        {pendente ? "Atualizando…" : "Atualizar saldo e custos"}
+      </Button>
+      {mensagem}
+    </div>
+  );
+}
+
 export function BotaoSincronizarSerpApi() {
   const { pendente, executar, mensagem } = useAcao();
   return (
@@ -139,6 +157,7 @@ export function FormOrcamento({ valor }: { valor: Orcamento }) {
             limitePorSolicitacaoUSD: numeroOuZero(
               d.get("limitePorSolicitacaoUSD"),
             ),
+            limitePorTarefaUSD: numeroOuZero(d.get("limitePorTarefaUSD")),
           }),
         )
       }
@@ -153,7 +172,8 @@ export function FormOrcamento({ valor }: { valor: Orcamento }) {
       </label>
       {(
         [
-          ["limitePorSolicitacaoUSD", "Limite por solicitação/tarefa (USD)"],
+          ["limitePorSolicitacaoUSD", "Limite por solicitação (USD)"],
+          ["limitePorTarefaUSD", "Limite por tarefa de agente, somado (USD)"],
           ["limiteDiarioUSD", "Limite diário (USD)"],
           ["limiteMensalUSD", "Limite mensal (USD)"],
         ] as const
@@ -305,7 +325,13 @@ export function FormIA({
   implementados: string[];
 }) {
   const { pendente, executar, mensagem } = useAcao();
-  const externos = ["openai", "gemini", "anthropic"] as const;
+  const externos = ["openai", "vercel", "gemini", "anthropic"] as const;
+  const nomes = {
+    openai: "OpenAI (direta)",
+    vercel: "Vercel AI Gateway",
+    gemini: "Gemini",
+    anthropic: "Anthropic Claude",
+  } as const;
   return (
     <form
       className="space-y-3"
@@ -341,11 +367,7 @@ export function FormIA({
           <option value="ollama">Ollama local (padrão, gratuito)</option>
           {externos.map((p) => (
             <option key={p} value={p} disabled={!implementados.includes(p)}>
-              {p === "openai"
-                ? "OpenAI"
-                : p === "gemini"
-                  ? "Gemini"
-                  : "Anthropic Claude"}
+              {nomes[p]}
               {implementados.includes(p) ? "" : " — adaptador não implementado"}
             </option>
           ))}
@@ -356,15 +378,24 @@ export function FormIA({
           local e registra o motivo.
         </p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         {externos.map((p) => (
           <div key={p} className="space-y-1">
-            <Label htmlFor={`modelo-${p}`}>Modelo {p}</Label>
+            <Label htmlFor={`modelo-${p}`}>
+              Modelo das conversas — {nomes[p]}
+            </Label>
             <Input
               id={`modelo-${p}`}
               name={`modelo-${p}`}
               defaultValue={valor.modelos[p]}
               maxLength={120}
+              placeholder={
+                p === "vercel"
+                  ? "criador/modelo (ex.: openai/gpt-6-luna)"
+                  : p === "openai"
+                    ? "ex.: gpt-6-luna"
+                    : ""
+              }
             />
             <label className="flex items-center gap-2 text-xs">
               <input
@@ -435,12 +466,16 @@ export function FormPreco() {
             fonte: String(d.get("fonte") ?? "").trim(),
             versao: String(d.get("versao") ?? "").trim(),
             atualizadoEm: String(d.get("atualizadoEm") ?? ""),
+            pesquisaPorMilUSD: n("pesquisa"),
+            modalidade: d.get("modalidade"),
+            validoAte: String(d.get("validoAte") ?? "") || null,
           }),
         );
       }}
     >
       <select name="provedor" className={CLASSE_SELECT} defaultValue="openai">
         <option value="openai">OpenAI</option>
+        <option value="vercel">Vercel AI Gateway</option>
         <option value="gemini">Gemini</option>
         <option value="anthropic">Anthropic</option>
       </select>
@@ -471,6 +506,29 @@ export function FormPreco() {
       />
       <Input name="versao" placeholder="Versão da tabela" required />
       <Input name="atualizadoEm" type="date" required />
+      <Input
+        name="pesquisa"
+        inputMode="decimal"
+        placeholder="Web search USD/1.000 chamadas (opcional)"
+      />
+      <select
+        name="modalidade"
+        className={CLASSE_SELECT}
+        defaultValue="consumo_pago"
+        aria-label="Modalidade de cobrança"
+      >
+        <option value="consumo_pago">Consumo pago</option>
+        <option value="credito_pre_pago">Crédito pré-pago</option>
+        <option value="credito_promocional">Crédito promocional</option>
+        <option value="franquia_renovavel">Franquia renovável</option>
+        <option value="gratuidade_permanente">Gratuidade permanente</option>
+      </select>
+      <div className="space-y-0.5">
+        <Input name="validoAte" type="date" aria-label="Válido até" />
+        <p className="text-muted-foreground text-[11px]">
+          Válido até (promoção/crédito; opcional)
+        </p>
+      </div>
       <div className="flex items-center gap-2 sm:col-span-4">
         <Button type="submit" size="sm" disabled={pendente}>
           Registrar preço

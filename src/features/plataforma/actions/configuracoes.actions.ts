@@ -3,18 +3,29 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { definicaoDoAgente } from "@/features/agentes/lib/registro";
 import { registrarAuditoria } from "@/features/auditoria/lib/registrar-auditoria";
+import {
+  consultarCreditosGateway,
+  consultarGeracaoGateway,
+} from "@/features/motores/lib/gateway-vercel";
 import { contaSerpApiAtual } from "@/features/pesquisa/lib/central";
 import { ErroVoz, sintetizar } from "@/features/voz/lib/servico-voz";
 import { listarVozesLocais } from "@/features/voz/lib/vozes";
 
 import {
   CONFIGURACOES,
+  esquemaAgenteIA,
   esquemaPreco,
   PROVEDORES_COM_CREDENCIAL,
 } from "../constants/configuracoes";
 import { exigirConfigurador } from "../lib/acesso-configuracoes";
 import {
+  linhasSemCustoOficial,
+  registrarCustoOficial,
+} from "../lib/chamada-externa";
+import {
+  gravarEstadoProvedor,
   lerConfiguracao,
   obterCredencial,
   removerCredencial,
@@ -191,6 +202,72 @@ export async function sincronizarSerpApiAcao(): Promise<ResultadoAcao> {
         ok: false,
         erro: `Não foi possível consultar a conta (${r.erro ?? "erro"}).`,
       };
+}
+
+/**
+ * Vercel AI Gateway: saldo (GET /v1/credits) e custo OFICIAL das gerações recentes (GET /v1/generation).
+ * Consultas de conta: não geram inferência nem custo. O custo oficial SUBSTITUI o estimado na mesma linha
+ * (nunca é somado de novo) e fica registrado como “informado pelo provedor”.
+ */
+export async function sincronizarGatewayAcao(): Promise<ResultadoAcao> {
+  const acesso = await exigirConfigurador();
+  if (!acesso) return SEM_PERMISSAO;
+  const chave = await obterCredencial(acesso.usuario.id, "vercel");
+  if (!chave) return { ok: false, erro: "Vercel AI Gateway não configurado." };
+  const r = await consultarCreditosGateway(chave);
+  if (!r.ok) {
+    await auditar(acesso.usuario.id, "vercel.sincronizar", {
+      ok: false,
+      erro: r.erro,
+    });
+    return {
+      ok: false,
+      erro: `Não foi possível consultar o saldo (${r.erro}).`,
+    };
+  }
+  await gravarEstadoProvedor(acesso.usuario.id, "estado:vercel", r.conta);
+  const pendentes = await linhasSemCustoOficial(acesso.usuario.id);
+  let conciliadas = 0;
+  for (const l of pendentes) {
+    const g = await consultarGeracaoGateway(chave, l.idExterno);
+    if (!g || g.custoUSD == null) continue;
+    await registrarCustoOficial(acesso.usuario.id, l.id, g);
+    conciliadas++;
+  }
+  await auditar(acesso.usuario.id, "vercel.sincronizar", {
+    ok: true,
+    conciliadas,
+  });
+  revalidatePath(PAINEL);
+  return {
+    ok: true,
+    mensagem: `Saldo atualizado${pendentes.length ? `; ${conciliadas} de ${pendentes.length} chamada(s) com custo oficial` : ""}.`,
+  };
+}
+
+/** Modelo e ferramenta de pesquisa de um agente (escolher modelo pago NÃO autoriza gasto). */
+export async function salvarAgenteIAAcao(
+  slug: string,
+  valor: unknown,
+): Promise<ResultadoAcao> {
+  const acesso = await exigirConfigurador();
+  if (!acesso) return SEM_PERMISSAO;
+  if (!definicaoDoAgente(slug))
+    return { ok: false, erro: "Agente inexistente." };
+  const v = esquemaAgenteIA.safeParse(valor);
+  if (!v.success)
+    return { ok: false, erro: "Valores inválidos: confira os campos." };
+  const atual = await lerConfiguracao(acesso.usuario.id, "agentes");
+  await salvarConfiguracao(acesso.usuario.id, "agentes", {
+    ...atual,
+    [slug]: v.data,
+  });
+  await auditar(acesso.usuario.id, "configuracao.agentes", {
+    agente: slug,
+    valor: v.data,
+  });
+  revalidatePath(`/admin/agentes/${slug}`);
+  return { ok: true, mensagem: "Inteligência do agente salva." };
 }
 
 const FRASE_PREVIA =

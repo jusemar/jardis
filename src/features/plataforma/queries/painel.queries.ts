@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { sql } from "drizzle-orm";
 
 import { type BancoJardis, comEscopo } from "@/db/connection";
+import type { ContaGateway } from "@/features/motores/lib/gateway-vercel";
 import {
   avaliarConta,
   type ContaSerpApi,
@@ -78,6 +79,46 @@ async function usoIA(usuarioId: string, desde: Date, db?: BancoJardis) {
           from consumo_servicos
          where tipo = 'ia' and ocorrido_em >= ${desde.toISOString()}::timestamptz
          group by 1, 2 order by 1, 2`),
+    db,
+  );
+  return r.rows;
+}
+
+type UsoAgente = {
+  agente: string;
+  provedor: string;
+  modelo: string | null;
+  mecanismo: string | null;
+  chamadas: number;
+  tokens_entrada: number | null;
+  tokens_saida: number | null;
+  tokens_cache: number | null;
+  tokens_raciocinio: number | null;
+  pesquisas: number | null;
+  custo: string | null;
+  custo_informado: string | null;
+  tarefas: number;
+};
+
+/** Consumo de IA por agente, provedor, modelo e mecanismo (inclui a OpenAI Web Search). */
+async function usoPorAgente(usuarioId: string, desde: Date, db?: BancoJardis) {
+  const r = await comEscopo(
+    escopoPlataforma(usuarioId),
+    (tx) =>
+      tx.execute<UsoAgente>(sql`
+        select agente, provedor, modelo, mecanismo,
+               count(*) filter (where estado in ('sucesso','falha'))::int as chamadas,
+               sum(tokens_entrada)::int as tokens_entrada, sum(tokens_saida)::int as tokens_saida,
+               sum(tokens_cache)::int as tokens_cache,
+               sum((detalhe->>'tokensRaciocinio')::int)::int as tokens_raciocinio,
+               sum(pesquisas)::int as pesquisas,
+               sum(custo_estimado)::text as custo,
+               sum((detalhe->>'custoInformadoUSD')::numeric)::text as custo_informado,
+               count(distinct tarefa_id)::int as tarefas
+          from consumo_servicos
+         where tipo = 'ia' and agente is not null and provedor <> 'ollama'
+           and ocorrido_em >= ${desde.toISOString()}::timestamptz
+         group by 1, 2, 3, 4 order by 1, 2, 3, 4`),
     db,
   );
   return r.rows;
@@ -163,6 +204,9 @@ export async function dadosPainelProvedores(
     uso,
     gasto,
     provedoresIA,
+    estadoGateway,
+    agentesIA,
+    porAgente,
   ] = await Promise.all([
     lerConfiguracao(usuarioId, "pesquisa", db),
     lerConfiguracao(usuarioId, "orcamento", db),
@@ -173,6 +217,9 @@ export async function dadosPainelProvedores(
     usoIA(usuarioId, mes, db),
     gastos(usuarioId, db),
     resumoProvedoresIA(usuarioId, db),
+    lerEstadoProvedor(usuarioId, "estado:vercel", db),
+    lerConfiguracao(usuarioId, "agentes", db),
+    usoPorAgente(usuarioId, mes, db),
   ]);
   const conta = (estadoSerp?.valor ?? null) as ContaSerpApi | null;
   const credSerp = credenciais.find((c) => c.provedor === "serpapi") ?? null;
@@ -257,6 +304,9 @@ export async function dadosPainelProvedores(
     },
     provedoresIA,
     usoIA: uso,
+    gateway: (estadoGateway?.valor ?? null) as ContaGateway | null,
+    agentesIA,
+    usoPorAgente: porAgente,
   };
 }
 

@@ -14,9 +14,14 @@ import {
   DecisaoExperiencia,
   FormExperiencia,
 } from "@/features/agentes/components/experiencias";
+import { FormInteligenciaAgente } from "@/features/agentes/components/inteligencia-agente";
 import { listarExperiencias } from "@/features/agentes/lib/experiencias";
 import { definicaoDoAgente } from "@/features/agentes/lib/registro";
 import { obterAcesso } from "@/features/autenticacao/queries/obter-acesso";
+import { modeloPesquisaPadrao } from "@/features/pesquisa/lib/openai-web-search";
+import { agenteIA } from "@/features/plataforma/constants/configuracoes";
+import { pendenciasDoAgente } from "@/features/plataforma/lib/chamada-externa";
+import { lerConfiguracao } from "@/features/plataforma/lib/configuracoes-servidor";
 
 export const metadata: Metadata = { title: "Ficha profissional" };
 export const dynamic = "force-dynamic";
@@ -71,6 +76,18 @@ export default async function PaginaFichaAgente({
   if (!def || !f) notFound();
   const proprietario = acesso.papel === "proprietario";
   const experiencias = await listarExperiencias(acesso.usuario.id, slug);
+  // Inteligência do agente (modelo × ferramenta de pesquisa) e o que falta para funcionar DE FATO.
+  const ia = agenteIA(
+    await lerConfiguracao(acesso.usuario.id, "agentes").catch(() => ({})),
+    slug,
+  );
+  const pendencias = proprietario
+    ? await pendenciasDoAgente(
+        acesso.usuario.id,
+        ia,
+        modeloPesquisaPadrao(ia.rotaPesquisa),
+      ).catch(() => null)
+    : null;
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <Link
@@ -123,6 +140,42 @@ export default async function PaginaFichaAgente({
             </ol>
           </div>
         ))}
+      </Secao>
+
+      <Secao titulo="Inteligência e pesquisa (substituíveis)">
+        <p className="text-xs">
+          Em uso:{" "}
+          <span className="font-medium">
+            {ia.provedor === "ollama"
+              ? `Qwen local (${ia.modelo || "qwen3.5:2b"})`
+              : `${ia.provedor}/${ia.modelo || "modelo não escolhido"}`}
+          </span>{" "}
+          + pesquisa{" "}
+          <span className="font-medium">
+            {ia.pesquisa === "central"
+              ? "pela central do Jardis (SerpApi/DuckDuckGo)"
+              : `OpenAI Web Search (${ia.rotaPesquisa === "vercel" ? "via Vercel AI Gateway" : "direta"}, ${ia.modeloPesquisa || modeloPesquisaPadrao(ia.rotaPesquisa)})`}
+          </span>
+          . A ficha, as instruções, o conhecimento e as permissões não mudam com
+          o modelo.
+        </p>
+        {pendencias &&
+          (pendencias.modelo.length > 0 || pendencias.pesquisa.length > 0) && (
+            <p className="text-warning text-xs">
+              Ainda não operacional —{" "}
+              {pendencias.modelo.length > 0 &&
+                `modelo: ${pendencias.modelo.join("; ")} (as tarefas seguem com a alternativa). `}
+              {pendencias.pesquisa.length > 0 &&
+                `pesquisa: ${pendencias.pesquisa.join("; ")} (as tarefas usam a central).`}
+            </p>
+          )}
+        {proprietario ? (
+          <FormInteligenciaAgente slug={slug} valor={ia} />
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            Só o proprietário altera o modelo e a pesquisa do agente.
+          </p>
+        )}
       </Secao>
 
       <div className="grid gap-4 md:grid-cols-2">

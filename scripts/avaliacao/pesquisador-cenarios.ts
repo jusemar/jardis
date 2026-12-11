@@ -31,6 +31,11 @@ export type Cenario = {
     exata?: boolean;
     /** Simula falha da central (ex.: "franquia_esgotada") a partir da N-ésima consulta (1 = primeira). */
     falhaApartirDe?: { n: number; detalhe: string };
+    /**
+     * Regra do Google Maps (só casa com pesquisas no mapa). Cenário SEM regras de mapa simula o mapa
+     * indisponível: a central faz a pesquisa normal com a mesma frase (como sem SerpApi).
+     */
+    mecanismo?: "google_maps";
   }[];
   paginas: Record<string, string>;
   /** Palavras-chave (normalizadas) das empresas que DEVEM ser entregues (confirmadas ou a verificar). */
@@ -608,7 +613,8 @@ export const CENARIOS: Cenario[] = [
     casos: [
       "resultados locais do buscador (mesma resposta, sem consulta adicional)",
       "varejista no mapa descartado",
-      "encerramento por qualidade suficiente",
+      "categoria do mapa sozinha não confirma a atividade (ficha 1.2.0)",
+      "mapa indisponível: pesquisa normal sem repetir a consulta equivalente",
     ],
     pedido: "Preciso de fabricantes de embalagens de papelão em Joinville.",
     buscas: [
@@ -636,23 +642,22 @@ export const CENARIOS: Cenario[] = [
     ],
     paginas: {},
     compativeis: ["lambda"],
-    confirmadas: ["lambda"],
     incompativeis: ["mu", "dicas"],
     verificar: (x) => {
       const f: string[] = [];
-      if (x.dados.consultas.length !== 1)
-        f.push(
-          `Esperava 1 consulta (qualidade suficiente), houve ${x.dados.consultas.length}.`,
-        );
-      if (!/Qualidade suficiente/.test(x.dados.encerramento ?? ""))
-        f.push("Encerramento não justifica a qualidade suficiente.");
       const l = x.dados.fornecedores.find((v) =>
         normalizar(v.nome).includes("lambda"),
       );
-      if (l && l.confirmacao !== "fonte_terceiros")
+      if (l?.situacao === "confirmado")
         f.push(
-          "Confirmação da Lambda deveria ser por fonte de terceiros (mapa).",
+          "Lambda confirmada só pela categoria do mapa (o nome não diz fabricante).",
         );
+      if (l && !l.divergencias.some((d) => /categoria do mapa/.test(d)))
+        f.push("Falta a ressalva de que a categoria do mapa é de terceiro.");
+      const chaves = x.dados.consultas.map((q) => normalizar(q));
+      if (new Set(chaves).size !== chaves.length)
+        f.push(`Consulta repetida: ${x.dados.consultas.join(" | ")}.`);
+      if (!x.dados.encerramento) f.push("Sem motivo de encerramento.");
       return f;
     },
   },
@@ -695,6 +700,125 @@ export const CENARIOS: Cenario[] = [
       return f;
     },
   },
+  {
+    id: "eletricos-mapa",
+    segmento: "Material elétrico",
+    casos: [
+      "Google Maps primeiro para fornecedores regionais; Google para complementar",
+      "limite de 4 consultas compartilhado entre os mecanismos",
+      "categoria do mapa (“atacadista”) sem o tipo no nome não confirma",
+      "varejista do mapa descartado; DDD de outro estado apontado",
+      "um confirmado não encerra a cidade sem a pesquisa complementar",
+      "mecanismo registrado nas evidências",
+    ],
+    pedido:
+      "Jardis, encontre distribuidores de material elétrico em Londrina e Maringá.",
+    buscas: [
+      {
+        quando: "Londrina",
+        mecanismo: "google_maps",
+        resultados: [
+          local(
+            "Distribuidora Elétrica Sigma Fictícia",
+            "Distribuidor de material elétrico",
+            "Av. Fictícia, 100 - Londrina - PR",
+            "(43) 3000-1001",
+          ),
+          local(
+            "Casa Tau Fictícia",
+            "Atacadista de material elétrico",
+            "Rua Fictícia, 200 - Londrina - PR",
+            "(43) 3000-1002",
+          ),
+          local(
+            "Phi Elétrica Fictícia",
+            "Loja de materiais elétricos",
+            "Rua Fictícia, 300 - Londrina - PR",
+            "(43) 3000-1003",
+          ),
+          local(
+            "Distribuidora Ômega Elétrica Fictícia",
+            "Distribuidor de material elétrico",
+            "Rua Fictícia, 400 - Londrina - PR",
+            "(11) 3000-1004",
+          ),
+        ],
+      },
+      {
+        quando: "Maringá",
+        mecanismo: "google_maps",
+        resultados: [
+          local(
+            "Rho Distribuidora de Materiais Elétricos Fictícia",
+            "Distribuidor de material elétrico",
+            "Av. Fictícia, 50 - Maringá - PR",
+            "(44) 3000-2001",
+            "https://rho-eletrica.test/",
+          ),
+        ],
+      },
+      {
+        quando: "Londrina",
+        resultados: [
+          r(
+            "Material elétrico: guia de compras",
+            "https://blog-ficticio.test/blog/guia-eletrico",
+          ),
+        ],
+      },
+    ],
+    paginas: {
+      "https://rho-eletrica.test/":
+        "Rho Distribuidora de Materiais Elétricos Fictícia — distribuidora de material elétrico para lojistas e construtoras. Atendemos revendas no Paraná. Av. Fictícia, 50 - Maringá - PR. Telefone (44) 3000-2001.",
+    },
+    compativeis: ["sigma", "rho", "tau", "omega"],
+    confirmadas: ["sigma", "rho"],
+    incompativeis: ["phi", "guia"],
+    verificar: (x) => {
+      const f: string[] = [];
+      const q = x.dados.buscas ?? [];
+      if (!q.length || !/google_maps|Google Maps/.test(q[0]!.mecanismo))
+        f.push("A primeira consulta deveria ser no mapa.");
+      if (x.dados.consultas.length > 4)
+        f.push(`Mais de 4 consultas: ${x.dados.consultas.length}.`);
+      if (!q.some((b) => !/google_maps|Google Maps/.test(b.mecanismo)))
+        f.push("Faltou a pesquisa normal para complementar.");
+      const tau = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("tau"),
+      );
+      if (tau?.situacao === "confirmado")
+        f.push("Casa Tau confirmada só pela categoria “atacadista” do mapa.");
+      const omega = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("omega"),
+      );
+      if (omega && !omega.contatoAVerificar)
+        f.push("Ômega: o DDD (11) deveria ser apontado.");
+      const sigma = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("sigma"),
+      );
+      if (!sigma?.mecanismo || !/google_maps|Google Maps/.test(sigma.mecanismo))
+        f.push("Mecanismo (Google Maps) ausente das evidências da Sigma.");
+      // Um confirmado por cidade não basta: só encerra por qualidade depois do mapa E da web.
+      for (const cidade of ["Londrina", "Maringá"])
+        if (
+          /Qualidade suficiente/.test(x.dados.encerramento ?? "") &&
+          !q.some(
+            (b) =>
+              b.consulta.includes(cidade) &&
+              !/google_maps|Google Maps/.test(b.mecanismo),
+          )
+        )
+          f.push(`${cidade}: encerrou sem a pesquisa complementar na web.`);
+      const rho = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("rho"),
+      );
+      if (rho?.confirmacao !== "site_proprio")
+        f.push(
+          "Rho: o site próprio informado pelo mapa deveria ter sido lido.",
+        );
+      return f;
+    },
+  },
 ];
 
 function simulador(c: Cenario): FerramentasAgente & { consultas: string[] } {
@@ -702,19 +826,24 @@ function simulador(c: Cenario): FerramentasAgente & { consultas: string[] } {
   return {
     origem: "simulador-de-avaliacao (fontes fictícias)",
     consultas,
-    async busca(consulta) {
-      consultas.push(consulta);
+    async busca(consulta, _maximo, _sinal, opcoes) {
+      const mapa =
+        opcoes?.mecanismo === "google_maps" &&
+        c.buscas.some((b) => b.mecanismo === "google_maps");
+      consultas.push(mapa ? `[mapa] ${consulta}` : consulta);
       const falha = c.buscas.find((b) => b.falhaApartirDe)?.falhaApartirDe;
       if (falha && consultas.length >= falha.n)
         return { ok: false, erro: "ferramenta", detalhe: falha.detalhe, ms: 1 };
-      const regra = c.buscas.find((b) =>
-        b.exata ? consulta === b.quando : consulta.includes(b.quando),
+      const regra = c.buscas.find(
+        (b) =>
+          (b.mecanismo === "google_maps") === mapa &&
+          (b.exata ? consulta === b.quando : consulta.includes(b.quando)),
       ) ?? {
         resultados: [],
       };
       return {
         ok: true,
-        motor: "simulador",
+        motor: mapa ? "simulador/google_maps" : "simulador",
         resultados: regra.resultados,
         injecao: [],
         ms: 1,

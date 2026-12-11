@@ -69,6 +69,7 @@ type OpcoesSerp = {
 };
 function serpSimulada(o: OpcoesSerp = {}) {
   const chamadas: string[] = [];
+  const parametros: URLSearchParams[] = [];
   const buscar = (async (url: string | URL | Request) => {
     const u = new URL(String(url));
     chamadas.push(u.pathname);
@@ -96,6 +97,28 @@ function serpSimulada(o: OpcoesSerp = {}) {
         { error: o.erro ?? "erro simulado" },
         { status: o.status },
       );
+    parametros.push(u.searchParams);
+    if (u.searchParams.get("engine") === "google_maps")
+      return Response.json({
+        search_metadata: { id: "sim-maps" },
+        local_results: [
+          {
+            position: 1,
+            title: "Distribuidora Fictícia do Mapa",
+            type: "Distribuidor de embalagens",
+            address: "Rua Fictícia, 1 - Curitiba - PR",
+            phone: "(41) 3000-0000",
+            data_cid: "123456789",
+          },
+          {
+            position: 2,
+            title: "Loja Fictícia do Mapa",
+            type: "Loja de embalagens",
+            address: "Rua Fictícia, 2 - Curitiba - PR",
+            website: "https://loja-mapa-ficticia.invalid/",
+          },
+        ],
+      });
     return Response.json({
       search_metadata: { id: "sim" },
       organic_results: [
@@ -108,7 +131,7 @@ function serpSimulada(o: OpcoesSerp = {}) {
       ],
     });
   }) as typeof fetch;
-  return { buscar, chamadas };
+  return { buscar, chamadas, parametros };
 }
 
 const ddgOk = async () => ({
@@ -271,6 +294,74 @@ describe("central de pesquisa", () => {
     assert.ok(
       c.every((x) => x.pesquisas === 1 && x.custoEstimado === "0.000000"),
     );
+  });
+
+  test("Google Maps pela mesma franquia: dados estruturados, cada consulta e cada página contadas à parte", async () => {
+    await salvarCredencial(dono, "serpapi", CHAVE_SERP, app.db);
+    const s = serpSimulada();
+    const r = await pesquisar(
+      pedido("distribuidora de embalagens Curitiba", {
+        mecanismo: "google_maps",
+        maximo: 20,
+      }),
+      deps({ buscar: s.buscar }),
+    );
+    assert.ok(
+      r.ok && r.provedor === "serpapi" && r.mecanismo === "google_maps",
+    );
+    const q = s.parametros.at(-1)!;
+    assert.equal(q.get("engine"), "google_maps");
+    assert.equal(q.get("type"), "search");
+    assert.equal(q.get("location"), null, "a cidade vai no q (sem location)");
+    assert.equal(r.resultados.length, 2);
+    assert.deepEqual(r.resultados[0]!.local, {
+      nome: "Distribuidora Fictícia do Mapa",
+      categoria: "Distribuidor de embalagens",
+      endereco: "Rua Fictícia, 1 - Curitiba - PR",
+      telefone: "(41) 3000-0000",
+      site: null,
+    });
+    assert.equal(
+      r.resultados[0]!.url,
+      "https://maps.google.com/?cid=123456789",
+    );
+    assert.equal(r.resultados[1]!.url, "https://loja-mapa-ficticia.invalid/");
+    // Segunda página: outra requisição, outra reserva na franquia.
+    const p2 = await pesquisar(
+      pedido("distribuidora de embalagens Curitiba", {
+        mecanismo: "google_maps",
+        maximo: 20,
+        inicio: 20,
+      }),
+      deps({ buscar: s.buscar }),
+    );
+    assert.ok(p2.ok && !p2.cache, "página 2 não é a página 1 do cache");
+    assert.equal(s.parametros.at(-1)!.get("start"), "20");
+    const c = (await consumos()).filter(
+      (x) => x.provedor === "serpapi" && x.mecanismo === "google_maps",
+    );
+    assert.equal(c.length, 2);
+    assert.ok(c.every((x) => x.estado === "sucesso" && x.pesquisas === 1));
+    assert.ok(
+      c.some((x) => (x.detalhe as { pagina?: number }).pagina === 2),
+      "a página fica registrada",
+    );
+    // A mesma consulta na pesquisa normal é outra pesquisa (outro mecanismo), não o cache do mapa.
+    const g = await pesquisar(
+      pedido("distribuidora de embalagens Curitiba"),
+      deps({ buscar: s.buscar }),
+    );
+    assert.ok(g.ok && g.mecanismo === "google" && !g.cache);
+  });
+
+  test("Google Maps sem SerpApi disponível → DuckDuckGo automático", async () => {
+    const r = await pesquisar(
+      pedido("distribuidora de embalagens Londrina fictícia", {
+        mecanismo: "google_maps",
+      }),
+      deps(),
+    );
+    assert.ok(r.ok && r.provedor === "duckduckgo");
   });
 
   test("franquia esgotada → bloqueia a SerpApi e usa o DuckDuckGo, sem chamar /search", async () => {

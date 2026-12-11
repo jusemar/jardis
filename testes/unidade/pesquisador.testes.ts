@@ -21,6 +21,7 @@ import {
   avaliarQualidade,
   chaveConsulta,
   estrategiasPara,
+  META_CONFIRMADOS,
   proximaAcao,
 } from "@/features/agentes/lib/sourcing/estrategia";
 import {
@@ -37,11 +38,16 @@ import {
   interpretarPedido,
 } from "@/features/agentes/lib/sourcing/interpretacao";
 import {
+  avaliarFicha,
   avaliarPagina,
+  complementarComMapa,
   consolidar,
 } from "@/features/agentes/lib/sourcing/qualificacao";
 import type { ResultadoPesquisa } from "@/features/agentes/lib/sourcing/tipos";
-import { lugaresLocais } from "@/features/pesquisa/lib/serpapi";
+import {
+  lugaresLocais,
+  parametrosSerpApi,
+} from "@/features/pesquisa/lib/serpapi";
 
 describe("interpretação natural do pedido (sem regras por segmento)", () => {
   test("a frase da validação reprovada: tipo, produto e cidades; empresa fora do produto", () => {
@@ -642,9 +648,18 @@ describe("avaliação e reformulação limitadas (ficha 1.1.0)", () => {
     i,
     lugares: [recife!, olinda!],
     aceitos: [] as never[],
+    // Plano da ficha 1.2.0: mapa e web já feitos nas duas cidades.
     feitas: [
       "distribuidora de ferramentas elétricas Recife",
       "distribuidora de ferramentas elétricas Olinda",
+      {
+        consulta: "distribuidora de ferramentas elétricas Recife",
+        mecanismo: "google_maps" as const,
+      },
+      {
+        consulta: "distribuidora de ferramentas elétricas Olinda",
+        mecanismo: "google_maps" as const,
+      },
     ],
     verificados: new Set<string>(),
     restantes: 2,
@@ -657,10 +672,16 @@ describe("avaliação e reformulação limitadas (ficha 1.1.0)", () => {
     });
     assert.equal(a.acao, "pesquisar");
     if (a.acao === "pesquisar") {
-      assert.ok(
-        !base.feitas
-          .map(chaveConsulta)
-          .includes(chaveConsulta(a.estrategia.consulta)),
+      const ja = base.feitas.map((x) =>
+        typeof x === "string"
+          ? chaveConsulta(x)
+          : chaveConsulta(x.consulta, x.mecanismo),
+      );
+      assert.equal(
+        ja.includes(
+          chaveConsulta(a.estrategia.consulta, a.estrategia.mecanismo),
+        ),
+        false,
       );
       assert.equal(a.estrategia.tipo, "sinonimo");
     }
@@ -690,7 +711,10 @@ describe("avaliação e reformulação limitadas (ficha 1.1.0)", () => {
       s.acao === "encerrar" && /não trouxeram candidatos novos/.test(s.motivo),
     );
     const todas = [recife!, olinda!].flatMap((l) =>
-      estrategiasPara(i, l).map((e) => e.consulta),
+      estrategiasPara(i, l).map((e) => ({
+        consulta: e.consulta,
+        mecanismo: e.mecanismo,
+      })),
     );
     const e = proximaAcao({
       ...base,
@@ -767,5 +791,165 @@ describe("resultados locais da SerpApi (mesma resposta, sem consulta adicional)"
     assert.equal(r[0]!.posicao, 9);
     assert.equal(r[1]!.url, "https://mu-ficticia.test/");
     assert.equal(r[1]!.local?.telefone, "(47) 3000-2000");
+  });
+});
+
+describe("Google Maps pela SerpApi (ficha 1.2.0)", () => {
+  test("parâmetros: engine google_maps, type=search, cidade no q, paginação por start", () => {
+    const q = parametrosSerpApi(
+      {
+        consulta: "distribuidora de embalagens Curitiba PR",
+        maximo: 20,
+        mecanismo: "google_maps",
+        local: "Curitiba",
+        inicio: 20,
+      },
+      "chave-ficticia",
+      "Curitiba,State of Parana,Brazil",
+    );
+    assert.equal(q.get("engine"), "google_maps");
+    assert.equal(q.get("type"), "search");
+    assert.equal(q.get("start"), "20");
+    assert.equal(q.get("location"), null);
+    assert.equal(q.get("hl"), "pt-br");
+  });
+
+  test("lista do Maps: website direto, data_cid, até o máximo pedido", () => {
+    const lista = Array.from({ length: 25 }, (_, n) => ({
+      title: `Empresa Fictícia ${n}`,
+      type: "Distribuidor",
+      data_cid: String(1000 + n),
+      ...(n === 0 ? { website: "https://empresa0.test/" } : {}),
+    }));
+    const r = lugaresLocais(lista, "google_maps", 1, 20);
+    assert.equal(r.length, 20);
+    assert.equal(r[0]!.url, "https://empresa0.test/");
+    assert.equal(r[1]!.url, "https://maps.google.com/?cid=1001");
+    assert.equal(r[1]!.mecanismo, "google_maps");
+  });
+});
+
+describe("categoria do mapa, abrangência e mecanismos (ficha 1.2.0)", () => {
+  const i = interpretarPedido(
+    "distribuidores de material elétrico em Londrina",
+  )!;
+  const ficha = (nome: string, categoria: string, telefone: string) =>
+    avaliarFicha({
+      i,
+      url: "https://maps.google.com/?cid=1",
+      titulo: nome,
+      resumo: `${categoria} · Rua Fictícia, 1 - Londrina - PR · ${telefone}`,
+      nome,
+      categoria: "local_empresa",
+      experiencias: [],
+      local: {
+        categoria,
+        endereco: "Rua Fictícia, 1 - Londrina - PR",
+        telefone,
+        site: null,
+      },
+    });
+
+  test("a categoria do mapa sozinha não confirma a atividade (atacado/distribuição)", () => {
+    const a = ficha(
+      "Casa Tau Fictícia",
+      "Distribuidor de material elétrico",
+      "(43) 3000-1002",
+    );
+    assert.ok("aceito" in a);
+    if ("aceito" in a) {
+      assert.equal(a.aceito.situacao, "provavel");
+      assert.equal(a.aceito.tipoOrigem, "conteudo");
+      assert.ok(a.aceito.divergencias.some((d) => /categoria do mapa/.test(d)));
+    }
+    const b = ficha(
+      "Distribuidora Elétrica Sigma Fictícia",
+      "Distribuidor de material elétrico",
+      "(43) 3000-1001",
+    );
+    assert.ok("aceito" in b && b.aceito.situacao === "confirmado");
+  });
+
+  test("um confirmado não encerra a cidade enquanto falta uma fonte pertinente", () => {
+    const londrina = i.localizacoes[0]!;
+    const f = ficha(
+      "Distribuidora Elétrica Sigma Fictícia",
+      "Distribuidor de material elétrico",
+      "(43) 3000-1001",
+    );
+    assert.ok("aceito" in f);
+    if (!("aceito" in f)) return;
+    const so = avaliarQualidade([f.aceito], [londrina], {
+      "Londrina (PR)": ["mapa"],
+      Londrina: ["mapa"],
+    });
+    assert.equal(so[0]!.situacao, "parcial");
+    assert.deepEqual(so[0]!.faltaFonte, ["web"]);
+    const acao = proximaAcao({
+      i,
+      lugares: [londrina],
+      avaliacao: so,
+      aceitos: [f.aceito],
+      feitas: [
+        {
+          consulta: estrategiasPara(i, londrina)[0]!.consulta,
+          mecanismo: "google_maps",
+        },
+      ],
+      verificados: new Set(),
+      restantes: 3,
+      rodadasSemNovos: 0,
+    });
+    assert.ok(acao.acao === "pesquisar" && !acao.estrategia.mecanismo);
+    const ambos = avaliarQualidade([f.aceito], [londrina], {
+      [so[0]!.localizacao]: ["mapa", "web"],
+    });
+    assert.equal(ambos[0]!.situacao, "atendida");
+    const tres = avaliarQualidade(
+      Array.from({ length: META_CONFIRMADOS }, () => f.aceito),
+      [londrina],
+      { [so[0]!.localizacao]: ["mapa"] },
+    );
+    assert.equal(tres[0]!.situacao, "atendida");
+  });
+
+  test("regional: o mapa vem primeiro; a mesma frase na web não é consulta equivalente", () => {
+    const e = estrategiasPara(i, i.localizacoes[0]!);
+    assert.equal(e[0]!.mecanismo, "google_maps");
+    assert.equal(e[1]!.mecanismo, undefined);
+    assert.notEqual(
+      chaveConsulta(e[0]!.consulta, "google_maps"),
+      chaveConsulta(e[1]!.consulta),
+    );
+    const nacional = estrategiasPara(
+      interpretarPedido("distribuidores de material elétrico")!,
+      null,
+    );
+    assert.ok(nacional.every((x) => !x.mecanismo));
+  });
+
+  test("site lido de empresa do mapa: telefone e endereço do mapa completam, como trecho do buscador", () => {
+    const f = ficha(
+      "Distribuidora Elétrica Sigma Fictícia",
+      "Distribuidor",
+      "(43) 3000-1001",
+    );
+    assert.ok("aceito" in f);
+    if (!("aceito" in f)) return;
+    const x = structuredClone(f.aceito);
+    x.contatos.telefones = [];
+    x.enderecos = [];
+    x.naoEncontrado = ["telefone comercial", "endereço", "CNPJ"];
+    complementarComMapa(
+      x,
+      {
+        telefone: "(43) 3000-1001",
+        endereco: "Rua Fictícia, 1 - Londrina - PR",
+      },
+      "https://sigma.test/",
+    );
+    assert.equal(x.contatos.telefones[0]!.condicao, "trecho_do_buscador");
+    assert.equal(x.enderecos?.length, 1);
+    assert.deepEqual(x.naoEncontrado, ["CNPJ"]);
   });
 });

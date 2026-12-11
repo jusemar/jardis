@@ -93,6 +93,8 @@ export function escolherNome(p: {
   url: string;
   /** Localidades pedidas: nunca viram nome de empresa. */
   locais?: string[];
+  /** Produto pedido: as palavras dele são descritivas, não nome (“Atacado de Motopeças”). */
+  produto?: string;
 }): string {
   return semLocalidade(semReticencias(escolherNomeBruto(p)), p.locais ?? []);
 }
@@ -102,8 +104,19 @@ function escolherNomeBruto(p: {
   texto?: string;
   url: string;
   locais?: string[];
+  produto?: string;
 }): string {
   const d = dominio(p.url);
+  const doProduto = new Set(
+    normalizar(p.produto ?? "")
+      .split(/[\s-]+/)
+      .filter((w) => w.length > 2),
+  );
+  if (doProduto.size > 1) doProduto.add([...doProduto].join(""));
+  const descritiva = (w: string) =>
+    DESCRITIVAS.has(w) ||
+    doProduto.has(w) ||
+    doProduto.has(w.replace(/s$/, ""));
   const tokensDominio = normalizar(`${d} ${p.url}`.replace(/[-_./]/g, " "))
     .split(" ")
     .filter((x) => x.length >= 2);
@@ -122,9 +135,7 @@ function escolherNomeBruto(p: {
   for (const parte of partes) {
     const n = normalizar(parte);
     const palavras = n.split(" ").filter(Boolean);
-    const proprias = palavras.filter(
-      (w) => !DESCRITIVAS.has(w) && w.length > 1,
-    );
+    const proprias = palavras.filter((w) => !descritiva(w) && w.length > 1);
     let pontos = 0;
     if (!proprias.length) pontos -= 5;
     if (inicio && n.length >= 3 && inicio.includes(n)) pontos += 3;
@@ -180,8 +191,9 @@ export function nomeDeFicha(
   tituloRes: string,
   url: string,
   locais: string[] = [],
+  produto?: string,
 ): string | null {
-  const t = escolherNome({ titulo: tituloRes, url, locais });
+  const t = escolherNome({ titulo: tituloRes, url, locais, produto });
   if (t && t !== dominio(url))
     return t.length >= 3 && t.length <= 80 ? t : null;
   // Waze/mapas sem título útil: o nome costuma vir no caminho ("…/delta-distribuidora-de-…").
@@ -197,7 +209,7 @@ const SINAIS: [TipoFornecedor, RegExp][] = [
   ["distribuidor", /\bdistribuid(?:or|ora|ores|oras)\b|\bdistribuicao\b/g],
   [
     "atacadista",
-    /\batacad(?:o|ista|istas)\b|\bvendas? (?:exclusivas? )?(?:para|a) (?:lojistas|revendedores|empresas|cnpj)\b|\bcadastro de lojistas?\b|\bsomente para cnpj\b|\bb2b\b/g,
+    /\batacad(?:o|ista|istas)\b|\bvendas? (?:exclusivas? )?(?:para|a) (?:lojistas|revendedores|revendas|empresas|cnpj)\b|\batend(?:emos|imento a|e) (?:lojistas|revendedores|revendas)\b|\bpara revenda\b|\bseja (?:um )?revendedor\b|\bcadastro de (?:lojistas?|revendedor(?:es)?|clientes? (?:empresariais|pessoa juridica|cnpj))\b|\bsomente para cnpj\b|\bpedido minimo\b|\bb2b\b/g,
   ],
   [
     "fabricante",

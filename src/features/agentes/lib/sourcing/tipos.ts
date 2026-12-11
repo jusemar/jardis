@@ -46,6 +46,12 @@ export type FornecedorEncontrado = {
   tipoEvidencias?: Informacao[];
   /** Todos os contatos encontrados têm DDD de outro estado (ressalva; nada é descartado). */
   contatoAVerificar?: boolean;
+  /**
+   * Sinais INDEPENDENTES da atividade (ficha 1.3.0): nome, categoria do mapa, resumo do buscador, texto da
+   * página. Nome e categoria são sinais, não provas: a confirmação por terceiros exige dois sinais
+   * compatíveis e nenhum contrário; sinais contrários mantêm a empresa “a verificar”, com a ressalva.
+   */
+  sinaisTipo?: { compativeis: string[]; incompativeis: string[] };
   /** Como a confirmação foi obtida: site próprio lido ou fonte de terceiros com o tipo no próprio nome. */
   confirmacao?: "site_proprio" | "fonte_terceiros";
   compatibilidade?: Compatibilidade;

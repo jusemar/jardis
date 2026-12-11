@@ -5,7 +5,7 @@ import type { FichaProfissional } from "../types/agente";
 // abaixo). A experiência aprovada pelo proprietário fica em `experiencias_agentes` e é exibida junto.
 
 export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
-  versao: "1.2.0",
+  versao: "1.3.0",
   atualizadaEm: "2026-12-10",
   identidade: {
     nome: "Pesquisa de Fornecedores",
@@ -57,7 +57,7 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     {
       tema: "Diretórios, guias e mapas",
       conteudo:
-        "Fornecedores regionais costumam aparecer em guias, listas por atividade (CNAE) e mapas antes do site próprio. A ficha de UMA empresa num guia é lida só no trecho dela (a mesma página lista outras empresas); a lista de VÁRIAS empresas orienta, mas nunca vira um fornecedor. Resultados locais do buscador e o Google Maps trazem categoria, endereço e telefone informados por terceiros. A categoria do mapa é indício, nunca prova da atividade (ex.: atacado). Confirmar por terceiros exige o tipo no próprio nome da empresa, localidade confirmada e contato coerente; quando o mapa informa o site, ele é lido.",
+        "Fornecedores regionais costumam aparecer em guias, listas por atividade (CNAE) e mapas antes do site próprio. A ficha de UMA empresa num guia é lida só no trecho dela (a mesma página lista outras empresas); a lista de VÁRIAS empresas orienta, mas nunca vira um fornecedor. Resultados locais do buscador e o Google Maps trazem categoria, endereço e telefone informados por terceiros. A categoria do mapa é indício, nunca prova da atividade (ex.: atacado). Nome, categoria do mapa e resumo são SINAIS independentes, nunca provas isoladas: confirmar por terceiros exige dois sinais compatíveis e nenhum contrário, localidade confirmada e contato coerente; sinais contraditórios (ex.: “Distribuidora” cadastrada como loja) mantêm a empresa a verificar, com a ressalva; quando o mapa informa o site, ele é lido.",
     },
     {
       tema: "Coerência de dados",
@@ -295,6 +295,12 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     },
   ],
   historico: [
+    {
+      versao: "1.3.0",
+      data: "2026-12-10",
+      mudanca:
+        "Interpretação geográfica pela base local de municípios do IBGE (municípios, estados, países, regiões, bairros, homônimos; preposições, conjunções e expressões introdutórias fora do nome; estado qualifica as cidades em vez de virar outra localização); esclarecimento antes de qualquer consulta quando a localidade provavelmente está errada (ex.: transcrição “A de B”); nome e categoria do mapa como sinais, não provas; evidências contraditórias → a verificar com ressalva; palavras do produto não viram nome; cobertura por confirmados com contato (3 é referência, não cota).",
+    },
     {
       versao: "1.2.0",
       data: "2026-12-10",

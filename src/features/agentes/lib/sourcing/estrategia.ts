@@ -1,8 +1,9 @@
 // Avaliação do próprio trabalho e reformulação da estratégia (fichas 1.1.0 e 1.2.0, 2026-12-10). Puro.
 // 1.2.0: empresas REGIONAIS são procuradas primeiro no mapa (Google Maps pela central, mesma franquia);
 // a pesquisa normal do Google complementa e verifica. Uma localização só é “atendida” com relevância
-// E abrangência: META_CONFIRMADOS confirmados, ou ao menos um confirmado depois de pesquisada em todas
-// as fontes pertinentes (mapa e web) — um único achado não encerra a pesquisa.
+// E abrangência: META_CONFIRMADOS confirmados com contato (referência, não cota), ou ao menos um depois
+// de pesquisadas todas as fontes pertinentes (mapa e web) e sem candidato compatível ainda a verificar
+// (1.3.0) — um único achado não encerra a pesquisa; o orçamento continua sendo o limite.
 // Ciclo profissional LIMITADO: compreender → planejar → executar → AVALIAR → REFORMULAR → verificar →
 // entregar. A avaliação decide, por localização, se a pesquisa já tem qualidade suficiente; se não tiver
 // e ainda houver orçamento, escolhe a próxima ação: verificar um candidato promissor ou tentar outra
@@ -24,7 +25,8 @@ export type FontePesquisa = "mapa" | "web";
 export const META_CONFIRMADOS = 3;
 
 /** Localização regional (cidade/estado): o mapa é pertinente. País inteiro: só a web. */
-export const regional = (l: Localizacao | null) => !!l && l.nome !== "Brasil";
+export const regional = (l: Localizacao | null) =>
+  !!l && l.nome !== "Brasil" && !(l.ampla && !l.uf);
 
 export type AvaliacaoLocal = {
   localizacao: string;
@@ -69,7 +71,15 @@ export function avaliarQualidade(
       ? pertinentes.filter((x) => !(fontes[rotulo(l)] ?? []).includes(x))
       : [];
     const daqui = aceitos.filter((f) => daLocalizacao(f, l));
-    const confirmados = daqui.filter((f) => f.situacao === "confirmado").length;
+    const confirmadosLista = daqui.filter((f) => f.situacao === "confirmado");
+    const confirmados = confirmadosLista.length;
+    // Relevância comercial: confirmado com contato comercial publicado (telefone, WhatsApp ou e-mail).
+    const comContato = confirmadosLista.filter(
+      (f) =>
+        f.contatos.telefones.length ||
+        f.contatos.emails.length ||
+        (f.whatsapp?.length ?? 0) > 0,
+    ).length;
     const compativeis = daqui.filter(
       (f) =>
         f.situacao === "provavel" &&
@@ -78,8 +88,11 @@ export function avaliarQualidade(
     ).length;
     return {
       localizacao: rotulo(l),
+      // META_CONFIRMADOS é referência operacional, não cota: a localização também é suficiente com um
+      // confirmado útil depois de todas as fontes pertinentes, sem candidato compatível pendente.
       situacao:
-        confirmados >= META_CONFIRMADOS || (confirmados && !faltaFonte.length)
+        comContato >= META_CONFIRMADOS ||
+        (comContato && !faltaFonte.length && !compativeis)
           ? "atendida"
           : confirmados || compativeis
             ? "parcial"

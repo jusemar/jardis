@@ -154,9 +154,110 @@ export function aplicarCoerencia(f: FornecedorEncontrado, i: Interpretacao) {
  * quando o próprio NOME da empresa declara o tipo (ex.: "… Distribuidora de …"), a localidade está
  * confirmada por endereço/cidade, o produto aparece e há contato coerente com a região.
  */
+type FonteSinal = { origem: string; texto: string };
+
+/**
+ * Sinais da atividade, um por FONTE independente (nome, categoria do mapa, resumo, página). Uma fonte
+ * pode trazer sinais dos dois lados (“atacado e varejo”). O nome é retirado dos demais textos para a
+ * mesma palavra não contar duas vezes.
+ */
+export function sinaisDoTipo(
+  i: Interpretacao,
+  nome: string,
+  fontes: FonteSinal[],
+): {
+  compativeis: string[];
+  incompativeis: string[];
+  /** Tipo compatível mais sustentado (quantidade de fontes) e quantas ocorrências o apoiam. */
+  melhor: { tipo: TipoFornecedor; ocorrencias: number } | null;
+} {
+  const compativeis: string[] = [];
+  const incompativeis: string[] = [];
+  const apoio = new Map<TipoFornecedor, number>();
+  const nucleo = normalizar(nome);
+  for (const f of fontes) {
+    let texto = normalizar(f.texto);
+    if (f.origem !== "nome" && nucleo.length >= 4)
+      texto = texto.split(nucleo).join(" ");
+    if (!texto.trim()) continue;
+    const t = classificarTipo({ identidade: "", conteudo: texto });
+    const tipos = new Map(
+      (Object.entries(t.pontos) as [TipoFornecedor, number][]).filter(
+        ([, n]) => n > 0,
+      ),
+    );
+    // Categoria do mapa “Loja de …” sem outro sinal: indica varejo (sinal, não prova).
+    if (
+      f.origem === "categoria do mapa" &&
+      /^\s*loja\b/.test(texto) &&
+      !tipos.size
+    )
+      tipos.set("varejista", 1);
+    const lados = new Set<string>();
+    for (const [tipo, n] of tipos) {
+      const c = compatibilidade(i.tipo, tipo);
+      if (c === "compativel" || c === "parcial") {
+        apoio.set(tipo, (apoio.get(tipo) ?? 0) + n);
+        if (!lados.has("c"))
+          compativeis.push(`${f.origem} (${ROTULO_TIPO[tipo]})`);
+        lados.add("c");
+      } else if (c === "incompativel") {
+        if (!lados.has("i"))
+          incompativeis.push(`${f.origem} (${ROTULO_TIPO[tipo]})`);
+        lados.add("i");
+      }
+    }
+  }
+  const melhor = [...apoio].sort((a, b) => b[1] - a[1])[0];
+  return {
+    compativeis,
+    incompativeis,
+    melhor: melhor ? { tipo: melhor[0], ocorrencias: melhor[1] } : null,
+  };
+}
+
+/**
+ * Aplica os sinais ao tipo decidido. Contraditórios → tipo compatível COM ressalva e pendência (nunca
+ * confirmado, nunca descartado só pelo nome/categoria); só compatíveis → tipo compatível quando o
+ * classificador ficou indeterminado. Um tipo incompatível decidido pelo conteúdo só é revertido com
+ * apoio real (nome/categoria compatível ou duas ocorrências).
+ */
+function aplicarSinais(
+  f: FornecedorEncontrado,
+  t: TipoClassificado,
+  s: ReturnType<typeof sinaisDoTipo>,
+  i: Interpretacao,
+): TipoClassificado {
+  f.sinaisTipo = { compativeis: s.compativeis, incompativeis: s.incompativeis };
+  if (!s.melhor || t.origem === "correcao") return t;
+  const forte =
+    s.melhor.ocorrencias >= 2 ||
+    s.compativeis.some((x) => /^(nome|categoria do mapa)/.test(x));
+  const atual =
+    t.tipo === "indeterminado" ? null : compatibilidade(i.tipo, t.tipo);
+  const novo = (): TipoClassificado => ({
+    tipo: s.melhor!.tipo,
+    origem: "conteudo",
+    evidencias: t.evidencias,
+    pontos: t.pontos,
+  });
+  if (s.compativeis.length && s.incompativeis.length) {
+    f.divergencias.push(
+      `Evidências contraditórias sobre a atividade: ${s.compativeis.join(", ")} × ${s.incompativeis.join(", ")} — pode atuar no atacado e no varejo; confirme.`,
+    );
+    if (atual === "incompativel" && !forte) return t;
+    return atual === "compativel" || atual === "parcial" ? t : novo();
+  }
+  if (!atual && s.compativeis.length) return novo();
+  return t;
+}
+
 function confirmavelPorTerceiros(f: FornecedorEncontrado, t: TipoClassificado) {
+  const sinais = f.sinaisTipo;
   return (
-    t.origem === "identidade" &&
+    (sinais
+      ? sinais.compativeis.length >= 2 && !sinais.incompativeis.length
+      : t.origem === "identidade") &&
     f.compatibilidade === "compativel" &&
     f.localSituacao === "confirmada" &&
     f.vendeOProduto === "sim" &&
@@ -209,6 +310,17 @@ function decidir(
     pendencias.push("sem site próprio lido (evidência só do buscador)");
   if (f.contatoAVerificar)
     pendencias.push("contato a verificar (DDD de outro estado)");
+  if (f.sinaisTipo?.compativeis.length && f.sinaisTipo.incompativeis.length)
+    pendencias.push("evidências contraditórias sobre a atividade");
+  else if (
+    !terceiros &&
+    !podeConfirmar &&
+    f.sinaisTipo?.compativeis.length === 1 &&
+    t.tipo !== "indeterminado"
+  )
+    pendencias.push(
+      `atividade indicada por um único sinal (${f.sinaisTipo.compativeis[0]})`,
+    );
   if (t.tipo === "indeterminado")
     pendencias.push("tipo de fornecedor não confirmado");
   if (compat === "parcial")
@@ -358,6 +470,18 @@ export function avaliarPagina(p: {
   };
   aplicarCoerencia(f, i);
   preencherNaoEncontrado(f, i);
+  t = aplicarSinais(
+    f,
+    t,
+    sinaisDoTipo(i, p.nome, [
+      { origem: "nome", texto: p.nome },
+      { origem: "resumo do buscador", texto: `${p.titulo} ${p.resumo}` },
+      { origem: p.diretorio ? "ficha do guia" : "página", texto },
+    ]),
+    i,
+  );
+  f.tipo = t.tipo;
+  f.tipoOrigem = t.origem;
   return decidir(i, f, t, correcao, !p.diretorio);
 }
 
@@ -499,6 +623,23 @@ export function avaliarFicha(p: {
       f.localEvidencia = l.evidencia;
     }
   }
+  t = aplicarSinais(
+    f,
+    t,
+    sinaisDoTipo(i, p.nome, [
+      { origem: "nome", texto: p.nome },
+      { origem: "categoria do mapa", texto: categoriaLocal },
+      {
+        origem: "resumo do buscador",
+        texto: `${p.titulo} ${p.resumo}`
+          .split(categoriaLocal || "\u0000")
+          .join(" "),
+      },
+    ]),
+    i,
+  );
+  f.tipo = t.tipo;
+  f.tipoOrigem = t.origem;
   if (categoriaLocal && t.origem === "conteudo" && t.tipo !== "indeterminado")
     f.divergencias.push(
       `Tipo indicado só pela categoria do mapa (“${categoriaLocal}”): classificação de terceiro, não comprova a atividade.`,

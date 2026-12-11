@@ -1,4 +1,4 @@
-// Formação profissional do agente 01 — Pesquisa de Fornecedores (ficha 1.0.0, 2026-12-10).
+// Formação profissional do agente 01 — Pesquisa de Fornecedores (fichas 1.0.0 e 1.1.0, 2026-12-10).
 // Avaliação PROFISSIONAL com fontes SIMULADAS (dados fictícios, domínios .test), memória profissional
 // (proposta → aprovação, RLS), limite de consultas configurável e reconhecimento natural.
 // SEMPRE no jardis_testes. Nenhuma consulta real; nenhum crédito da SerpApi.
@@ -13,6 +13,7 @@ import {
   experienciasAgentes,
   tarefas,
 } from "@/db/schema";
+import { FICHA_PESQUISA_FORNECEDORES } from "@/features/agentes/definicoes/ficha-pesquisa-fornecedores";
 import type { ResultadoPesquisa } from "@/features/agentes/definicoes/pesquisa-fornecedores";
 import { executarProximaTarefa } from "@/features/agentes/lib/executor";
 import {
@@ -83,7 +84,7 @@ describe("avaliação profissional (fontes simuladas, cinco segmentos)", () => {
   for (const c of CENARIOS)
     test(`${c.segmento}: ${c.casos.join("; ")}`, async () => {
       const x = await executarCenario(c);
-      const m = medir(c, x.resultado);
+      const m = medir(c, x.resultado, x.eventos);
       assert.deepEqual(m.falhas, [], `${c.id}: ${m.falhas.join(" ")}`);
       if (m.relevancia !== null) assert.equal(m.relevancia, 1, "relevância");
       if (m.precisaoDescarte !== null)
@@ -218,7 +219,7 @@ describe("memória profissional: proposta, aprovação e aplicação (RLS)", () 
       app.db,
     );
     assert.equal(e.estado, "proposta");
-    assert.equal(e.versaoFicha, "1.0.0");
+    assert.equal(e.versaoFicha, FICHA_PESQUISA_FORNECEDORES.versao);
 
     const entrada = {
       produto: "motopeças",

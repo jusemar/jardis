@@ -26,7 +26,7 @@ async function main() {
   );
   for (const c of CENARIOS) {
     const x = await executarCenario(c);
-    const m = medir(c, x.resultado);
+    const m = medir(c, x.resultado, x.eventos);
     falhasTotal += m.falhas.length;
     const d = x.resultado.dados;
     console.log(

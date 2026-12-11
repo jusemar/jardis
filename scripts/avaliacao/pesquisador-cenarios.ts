@@ -1,4 +1,4 @@
-// Avaliação PROFISSIONAL do agente 01 — Pesquisa de Fornecedores (ficha 1.0.0, 2026-12-10).
+// Avaliação PROFISSIONAL do agente 01 — Pesquisa de Fornecedores (fichas 1.0.0 e 1.1.0, 2026-12-10).
 // Cenários com DADOS FICTÍCIOS e FONTES SIMULADAS (domínios .test, reservados e inexistentes; nomes com
 // "Fictícia"). Nenhuma consulta real, nenhum crédito da SerpApi. Usado pelo teste de integração (sem
 // modelo) e por `avaliar-pesquisador.ts` (com o Qwen 3.5 2B local, gratuito).
@@ -25,7 +25,13 @@ export type Cenario = {
   casos: string[];
   pedido: string;
   /** Resultados por consulta: a primeira regra cujo trecho aparece na consulta vence. */
-  buscas: { quando: string; resultados: ResultadoBusca[] }[];
+  buscas: {
+    quando: string;
+    resultados: ResultadoBusca[];
+    exata?: boolean;
+    /** Simula falha da central (ex.: "franquia_esgotada") a partir da N-ésima consulta (1 = primeira). */
+    falhaApartirDe?: { n: number; detalhe: string };
+  }[];
   paginas: Record<string, string>;
   /** Palavras-chave (normalizadas) das empresas que DEVEM ser entregues (confirmadas ou a verificar). */
   compativeis: string[];
@@ -36,8 +42,27 @@ export type Cenario = {
   limites?: Partial<LimitesAgente>;
   experiencias?: ExperienciaAprovada[];
   /** Verificações profissionais específicas do cenário (devolvem as falhas encontradas). */
-  verificar?: (r: ResultadoAgente & { dados: ResultadoPesquisa }) => string[];
+  verificar?: (
+    r: ResultadoAgente & {
+      dados: ResultadoPesquisa;
+      eventos?: { tipo: string; descricao: string }[];
+    },
+  ) => string[];
 };
+
+/** Resultado do bloco LOCAL do buscador (fictício), como a central entrega. */
+const local = (
+  nome: string,
+  categoria: string,
+  endereco: string,
+  telefone: string | null,
+  site: string | null = null,
+): ResultadoBusca => ({
+  titulo: nome,
+  url: site ?? `https://www.google.com/maps/search/${encodeURIComponent(nome)}`,
+  resumo: [categoria, endereco, telefone].filter(Boolean).join(" · "),
+  local: { nome, categoria, endereco, telefone, site },
+});
 
 const r = (titulo: string, url: string, resumo = ""): ResultadoBusca => ({
   titulo,
@@ -403,10 +428,270 @@ export const CENARIOS: Cenario[] = [
         f.push("Ultrapassou o limite de 1 consulta.");
       if (!x.dados.avisos.some((a) => /Londrina/.test(a)))
         f.push("Não declarou que Londrina ficou sem pesquisa (limite).");
-      if (!/Limite/.test(x.dados.encerramento ?? ""))
+      if (!/Orçamento de consultas|Limite/.test(x.dados.encerramento ?? ""))
         f.push("Encerramento não explica o limite de consultas.");
       if (x.dados.fornecedores.length)
         f.push("Entregou fornecedor sem evidência (resultados insuficientes).");
+      return f;
+    },
+  },
+  {
+    id: "ferramentas-reformulacao",
+    segmento: "Ferramentas elétricas",
+    casos: [
+      "nenhum fornecedor confirmado na primeira tentativa",
+      "resultados irrelevantes (listas, posts e lojas)",
+      "reformulação da estratégia (sinônimo comercial)",
+      "cobertura geográfica insuficiente declarada",
+      "esgotamento do orçamento com encerramento justificado",
+    ],
+    pedido:
+      "Pesquise distribuidores de ferramentas elétricas em Recife e Olinda.",
+    buscas: [
+      {
+        quando: "atacado de ferramentas elétricas Recife",
+        resultados: [
+          r(
+            "Omicron Distribuidora Fictícia | Ferramentas elétricas para revenda",
+            "https://omicron-ferramentas.test/",
+            "Distribuidora de ferramentas elétricas em Recife.",
+          ),
+        ],
+      },
+      {
+        quando: "distribuidora de ferramentas elétricas Recife",
+        resultados: [
+          r(
+            "Ferramentas elétricas em Recife - Guia Fictício/pagina2",
+            "https://guia-ficticio.test/ferramentas-eletricas-recife/pagina2",
+            "312 endereços de ferramentas em Recife.",
+          ),
+          r(
+            "Promoção de furadeiras 🔥 | Instagram",
+            "https://www.instagram.com/p/FICTICIO9/",
+          ),
+          r(
+            "Loja Fictícia Pi Ferramentas — compre online",
+            "https://pi-ferramentas.test/",
+            "Furadeiras com frete grátis.",
+          ),
+        ],
+      },
+    ],
+    paginas: {
+      "https://omicron-ferramentas.test/":
+        "Omicron Distribuidora Fictícia — distribuidora de ferramentas elétricas. Venda exclusiva para lojistas e revendedores, cadastro com CNPJ. Avenida Fictícia Norte, 500 - Recife - PE. Telefone (81) 3400-1000.",
+      "https://pi-ferramentas.test/":
+        "Loja Fictícia Pi Ferramentas — loja virtual de ferramentas elétricas. Adicionar ao carrinho. Compre agora. Recife - PE.",
+    },
+    compativeis: ["omicron"],
+    confirmadas: ["omicron"],
+    incompativeis: ["pi", "guia", "promocao"],
+    verificar: (x) => {
+      const f: string[] = [];
+      const ev = x.eventos ?? [];
+      if (
+        !ev.some(
+          (e) =>
+            e.tipo === "avaliacao" &&
+            /Recife \(PE\)?: 0 confirmado|Recife: 0 confirmado/.test(
+              e.descricao,
+            ),
+        )
+      )
+        f.push(
+          "A primeira avaliação deveria registrar 0 confirmados em Recife.",
+        );
+      if (!ev.some((e) => e.tipo === "reformulacao"))
+        f.push("Não reformulou a estratégia.");
+      if (!(x.dados.estrategias ?? []).length)
+        f.push("Estratégias usadas não registradas no resultado.");
+      const chaves = x.dados.consultas.map((c) =>
+        [...new Set(c.toLowerCase().split(/\s+/))].sort().join(" "),
+      );
+      if (new Set(chaves).size !== chaves.length)
+        f.push("Repetiu consulta equivalente.");
+      if (x.dados.consultas.length > 4)
+        f.push("Ultrapassou o orçamento de 4 consultas.");
+      if (!/Olinda/.test(x.dados.encerramento ?? ""))
+        f.push("Encerramento não declara Olinda sem cobertura.");
+      return f;
+    },
+  },
+  {
+    id: "limpeza-nomes-contatos",
+    segmento: "Material de limpeza",
+    casos: [
+      "nomes de localidade não viram empresa",
+      "ficha de diretório: só o trecho da empresa (sem misturar empresas da página)",
+      "contatos inconsistentes (DDD de outro estado) apontados sem descarte",
+      "endereço de outra UF não atribuído",
+    ],
+    pedido: "Encontre distribuidores de material de limpeza em Fortaleza.",
+    buscas: [
+      {
+        quando: "Fortaleza",
+        resultados: [
+          r(
+            "Beta Limpeza Fictícia (@betalimpezaficticia) · Fortaleza, CE",
+            "https://www.instagram.com/betalimpezaficticia/",
+            "Distribuidora de material de limpeza. Atacado para empresas. WhatsApp (85) 99000-2000",
+          ),
+          r(
+            "Gama Higiene Fictícia | Fortaleza CE",
+            "https://www.facebook.com/gamahigieneficticia/",
+            "Distribuidora de material de limpeza em Fortaleza. (85) 3000-3000",
+          ),
+          r(
+            "Delta Distribuidora Fictícia de Limpeza em Fortaleza - CE",
+            "https://guia-ficticio.test/empresa/12345/delta-distribuidora-limpeza",
+            "Delta Distribuidora Fictícia de Limpeza, Fortaleza - CE.",
+          ),
+          r(
+            "Épsilon Distribuidora Fictícia — material de limpeza",
+            "https://epsilon-limpeza.test/",
+            "Distribuidora de material de limpeza em Fortaleza.",
+          ),
+        ],
+      },
+    ],
+    paginas: {
+      "https://guia-ficticio.test/empresa/12345/delta-distribuidora-limpeza":
+        "Guia Fictício — Anuncie aqui. Outras empresas: Zeta Produtos Fictícios, Rua Fictícia Sul, 99 - Campinas - SP, (19) 3999-0000. Destaques da semana. " +
+        "x ".repeat(400) +
+        "Delta Distribuidora Fictícia de Limpeza — distribuidora de material de limpeza para empresas e condomínios. Rua Fictícia do Comércio, 200 - Centro, Fortaleza - CE. Telefone (85) 3200-5000.",
+      "https://epsilon-limpeza.test/":
+        "Épsilon Distribuidora Fictícia — distribuidora de material de limpeza para revendedores. Fortaleza - CE. Central de vendas (11) 4000-7000.",
+    },
+    compativeis: ["beta", "gama", "delta", "epsilon"],
+    confirmadas: ["delta"],
+    incompativeis: ["fortaleza", "zeta"],
+    verificar: (x) => {
+      const f: string[] = [];
+      const d = x.dados;
+      for (const v of d.fornecedores)
+        if (/^(fortaleza|ce)\b/i.test(v.nome.trim()))
+          f.push(`Localidade apresentada como empresa: ${v.nome}.`);
+      const delta = d.fornecedores.find((v) =>
+        normalizar(v.nome).includes("delta"),
+      );
+      if (delta?.contatos.telefones.some((t) => /\(19\)/.test(t.valor)))
+        f.push("Telefone de outra empresa da página atribuído à Delta.");
+      if (
+        delta &&
+        !delta.contatos.telefones.some((t) => t.valor === "(85) 3200-5000")
+      )
+        f.push("Telefone da Delta não identificado.");
+      if (delta?.enderecos?.some((e) => /Campinas/.test(e.valor)))
+        f.push("Endereço de outra empresa atribuído à Delta.");
+      const eps = d.fornecedores.find((v) =>
+        normalizar(v.nome).includes("epsilon"),
+      );
+      if (!eps)
+        f.push(
+          "Épsilon foi descartada por contato inconsistente (deveria ficar a verificar).",
+        );
+      else {
+        if (eps.situacao === "confirmado")
+          f.push(
+            "Épsilon com contato só de outro estado não deveria estar confirmada.",
+          );
+        if (!eps.divergencias.some((v) => /DDD de SP/.test(v)))
+          f.push("Inconsistência de DDD da Épsilon não apontada.");
+      }
+      return f;
+    },
+  },
+  {
+    id: "embalagens-locais",
+    segmento: "Embalagens de papelão",
+    casos: [
+      "resultados locais do buscador (mesma resposta, sem consulta adicional)",
+      "varejista no mapa descartado",
+      "encerramento por qualidade suficiente",
+    ],
+    pedido: "Preciso de fabricantes de embalagens de papelão em Joinville.",
+    buscas: [
+      {
+        quando: "Joinville",
+        resultados: [
+          r(
+            "Embalagens de papelão: 10 dicas",
+            "https://blog-ficticio.test/blog/dicas-papelao",
+          ),
+          local(
+            "Lambda Embalagens Fictícia",
+            "Fabricante de embalagens de papelão",
+            "Rua Fictícia Industrial, 10 - Joinville - SC",
+            "(47) 3000-1000",
+          ),
+          local(
+            "Mu Embalagens Fictícia",
+            "Loja de embalagens",
+            "Rua Fictícia Centro, 5 - Joinville - SC",
+            "(47) 3000-2000",
+          ),
+        ],
+      },
+    ],
+    paginas: {},
+    compativeis: ["lambda"],
+    confirmadas: ["lambda"],
+    incompativeis: ["mu", "dicas"],
+    verificar: (x) => {
+      const f: string[] = [];
+      if (x.dados.consultas.length !== 1)
+        f.push(
+          `Esperava 1 consulta (qualidade suficiente), houve ${x.dados.consultas.length}.`,
+        );
+      if (!/Qualidade suficiente/.test(x.dados.encerramento ?? ""))
+        f.push("Encerramento não justifica a qualidade suficiente.");
+      const l = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("lambda"),
+      );
+      if (l && l.confirmacao !== "fonte_terceiros")
+        f.push(
+          "Confirmação da Lambda deveria ser por fonte de terceiros (mapa).",
+        );
+      return f;
+    },
+  },
+  {
+    id: "informatica-franquia",
+    segmento: "Equipamentos de informática",
+    casos: [
+      "esgotamento da franquia da pesquisa",
+      "encerramento justificado sem inventar fornecedores",
+    ],
+    pedido: "pesquise distribuidores de equipamentos de informática em Goiânia",
+    buscas: [
+      {
+        quando: "Goiânia",
+        resultados: [
+          r(
+            "Loja Fictícia Sigma Informática — compre online",
+            "https://sigma-info.test/",
+            "Notebooks com frete grátis.",
+          ),
+        ],
+        falhaApartirDe: { n: 2, detalhe: "franquia_esgotada" },
+      },
+    ],
+    paginas: {
+      "https://sigma-info.test/":
+        "Loja Fictícia Sigma Informática — loja virtual. Adicionar ao carrinho. Goiânia - GO.",
+    },
+    compativeis: [],
+    incompativeis: ["sigma"],
+    verificar: (x) => {
+      const f: string[] = [];
+      if (!/franquia/i.test(x.dados.encerramento ?? ""))
+        f.push("Encerramento não informa a franquia esgotada.");
+      if (x.dados.consultas.length !== 2)
+        f.push(
+          `Esperava 2 consultas (a 2ª falhou), houve ${x.dados.consultas.length}.`,
+        );
+      if (x.dados.fornecedores.length) f.push("Inventou fornecedor.");
       return f;
     },
   },
@@ -419,7 +704,12 @@ function simulador(c: Cenario): FerramentasAgente & { consultas: string[] } {
     consultas,
     async busca(consulta) {
       consultas.push(consulta);
-      const regra = c.buscas.find((b) => consulta.includes(b.quando)) ?? {
+      const falha = c.buscas.find((b) => b.falhaApartirDe)?.falhaApartirDe;
+      if (falha && consultas.length >= falha.n)
+        return { ok: false, erro: "ferramenta", detalhe: falha.detalhe, ms: 1 };
+      const regra = c.buscas.find((b) =>
+        b.exata ? consulta === b.quando : consulta.includes(b.quando),
+      ) ?? {
         resultados: [],
       };
       return {
@@ -520,6 +810,7 @@ const tem = (nome: string, chave: string) =>
 export function medir(
   c: Cenario,
   r: ResultadoAgente & { dados: ResultadoPesquisa },
+  eventos: { tipo: string; descricao: string }[] = [],
 ): Metricas {
   const d = r.dados;
   const falhas: string[] = [];
@@ -573,7 +864,7 @@ export function medir(
   const rastreaveis = infos.filter((x) => x.fonte && x.trecho).length;
   const rastreabilidade = infos.length ? rastreaveis / infos.length : 1;
   if (rastreabilidade < 1) falhas.push("Informação sem fonte ou trecho.");
-  falhas.push(...(c.verificar?.(r) ?? []));
+  falhas.push(...(c.verificar?.({ ...r, eventos }) ?? []));
   return {
     relevancia,
     precisaoDescarte,

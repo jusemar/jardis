@@ -1,8 +1,9 @@
-// Formação profissional do agente 01 — Pesquisa de Fornecedores (ficha 1.0.0): competências puras.
+// Formação profissional do agente 01 — Pesquisa de Fornecedores (fichas 1.0.0 e 1.1.0): competências puras.
 // Dados fictícios; nenhuma rede, nenhum banco.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { mencionaProduto } from "@/features/agentes/lib/extracao-pagina";
 import {
   categorizarFonte,
   classificarTipo,
@@ -17,6 +18,20 @@ import {
 } from "@/features/agentes/lib/sourcing/classificacao";
 import { resumoDaPesquisa } from "@/features/agentes/lib/sourcing/entrega";
 import {
+  avaliarQualidade,
+  chaveConsulta,
+  estrategiasPara,
+  proximaAcao,
+} from "@/features/agentes/lib/sourcing/estrategia";
+import {
+  blocoDaEmpresa,
+  ehLocalidade,
+  formaDeDiretorio,
+  semLocalidade,
+  telefoneDeOutroEstado,
+  ufDoEndereco,
+} from "@/features/agentes/lib/sourcing/identidade";
+import {
   compatibilidade,
   descreverPedido,
   interpretarPedido,
@@ -26,6 +41,7 @@ import {
   consolidar,
 } from "@/features/agentes/lib/sourcing/qualificacao";
 import type { ResultadoPesquisa } from "@/features/agentes/lib/sourcing/tipos";
+import { lugaresLocais } from "@/features/pesquisa/lib/serpapi";
 
 describe("interpretação natural do pedido (sem regras por segmento)", () => {
   test("a frase da validação reprovada: tipo, produto e cidades; empresa fora do produto", () => {
@@ -485,5 +501,271 @@ describe("qualificação, duplicidades e entrega", () => {
       /\| Delta Distribuidora Fictícia \| distribuidor \| Contagem - MG \| \(31\) 3333-2000 \| \(31\) 98888-2000 \|/,
     );
     assert.match(texto, /Consultas: 1 de 4 permitidas \(serpapi\/google\)/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// Ficha 1.1.0 (2026-12-10): falhas comprovadas na tarefa real d4fbc351, reproduzidas com dados fictícios.
+
+describe("identidade empresarial e coerência (ficha 1.1.0)", () => {
+  test("localidade nunca vira nome de empresa", () => {
+    const locais = ["Fortaleza"];
+    assert.equal(ehLocalidade("Fortaleza, CE", locais), true);
+    assert.equal(ehLocalidade("Fortaleza CE", locais), true);
+    assert.equal(ehLocalidade("Curitiba/PR"), true);
+    assert.equal(ehLocalidade("Beta Limpeza Fictícia", locais), false);
+    assert.equal(
+      escolherNome({
+        titulo: "Gama Higiene Fictícia | Fortaleza CE",
+        url: "https://www.facebook.com/gamahigieneficticia/",
+        locais,
+      }),
+      "Gama Higiene Fictícia",
+    );
+    assert.equal(
+      nomeDeFicha(
+        "Beta Limpeza Fictícia (@beta) · Fortaleza, CE",
+        "https://www.instagram.com/beta/",
+        locais,
+      ),
+      "Beta Limpeza Fictícia",
+    );
+    assert.equal(
+      semLocalidade("Delta Limpeza Fictícia em Fortaleza - CE", locais),
+      "Delta Limpeza Fictícia",
+    );
+    assert.equal(
+      semLocalidade("Distribuidora de Fortaleza Fictícia", locais),
+      "Distribuidora de Fortaleza Fictícia",
+    );
+    assert.equal(
+      escolherNome({
+        titulo: "OMEGA DISTRIBUIDORA FICTÍCIA DE LIMPEZA ...",
+        url: "https://mapa-ficticio.test/p/123",
+      }),
+      "OMEGA DISTRIBUIDORA FICTÍCIA DE LIMPEZA",
+    );
+  });
+  test("diretório: ficha de uma empresa × lista de várias", () => {
+    assert.equal(
+      formaDeDiretorio(
+        "https://guia-ficticio.test/empresa/12345/delta",
+        "Delta Fictícia em Recife - PE",
+      ),
+      "ficha",
+    );
+    assert.equal(
+      formaDeDiretorio(
+        "https://guia-ficticio.test/ferramentas-recife/pagina2",
+        "Ferramentas em Recife - Guia/pagina2",
+      ),
+      "lista",
+    );
+    assert.equal(
+      formaDeDiretorio(
+        "https://cnpj-ficticio.test/empresas/pe/recife/4744",
+        "Comércio de ferramentas",
+        "178 empresas ativas",
+      ),
+      "lista",
+    );
+    assert.equal(
+      formaDeDiretorio(
+        "https://fabricante-ficticio.test/onde-comprar/page/2/",
+        "Arquivo de Pernambuco - Revendas",
+      ),
+      "lista",
+    );
+    assert.equal(
+      formaDeDiretorio("https://alfa-distribuidora.test/", "Alfa"),
+      null,
+    );
+    assert.equal(
+      categorizarFonte(
+        "https://guia-ficticio.test/empresa/12345/delta",
+        "Delta Fictícia em Recife - PE",
+      ),
+      "ficha_diretorio",
+    );
+  });
+  test("bloco da empresa não mistura dados de outras empresas da página", () => {
+    const texto = `Outras: Zeta Fictícia (19) 3999-0000. ${"x ".repeat(300)}Delta Fictícia — Rua A, 10 - Recife - PE. (81) 3200-5000`;
+    const bloco = blocoDaEmpresa(texto, "Delta Fictícia");
+    assert.ok(bloco.includes("(81) 3200-5000"));
+    assert.ok(!bloco.includes("(19) 3999-0000"));
+  });
+  test("DDD de outro estado é apontado; 0800 não; endereço de outra UF", () => {
+    assert.equal(telefoneDeOutroEstado("(11) 4000-7000", "CE"), "SP");
+    assert.equal(telefoneDeOutroEstado("(85) 3200-5000", "CE"), null);
+    assert.equal(telefoneDeOutroEstado("0800 123 4567", "CE"), null);
+    assert.equal(telefoneDeOutroEstado("(31) 3333-0000", null), null);
+    assert.equal(
+      ufDoEndereco(
+        "Rua Fictícia, 10, Vila Fictícia, Redenção-PA, CEP 68552-670",
+      ),
+      "PA",
+    );
+    assert.equal(
+      ufDoEndereco("Rua Fictícia, 200 - Centro, Fortaleza - CE"),
+      "CE",
+    );
+  });
+  test("produto em forma composta e localidade “Cidade (UF)”", () => {
+    assert.equal(
+      mencionaProduto("MG MOTO PECAS FICTÍCIA em Contagem", "motopeças"),
+      true,
+    );
+    assert.equal(mencionaProduto("Auto-peças e acessórios", "autopeças"), true);
+    assert.equal(
+      mencionaProduto("Bicicletas e acessórios", "motopeças"),
+      false,
+    );
+    const i = interpretarPedido(
+      "pesquise distribuidores de motopeças em Belo Horizonte (MG) e Contagem",
+    )!;
+    assert.deepEqual(
+      i.localizacoes.map((l) => [l.nome, l.uf]),
+      [
+        ["Belo Horizonte", "MG"],
+        ["Contagem", null],
+      ],
+    );
+  });
+});
+
+describe("avaliação e reformulação limitadas (ficha 1.1.0)", () => {
+  const i = interpretarPedido(
+    "Pesquise distribuidores de ferramentas elétricas em Recife e Olinda",
+  )!;
+  const [recife, olinda] = i.localizacoes;
+  const base = {
+    i,
+    lugares: [recife!, olinda!],
+    aceitos: [] as never[],
+    feitas: [
+      "distribuidora de ferramentas elétricas Recife",
+      "distribuidora de ferramentas elétricas Olinda",
+    ],
+    verificados: new Set<string>(),
+    restantes: 2,
+    rodadasSemNovos: 0,
+  };
+  test("sem resultado: nova formulação, nunca uma consulta equivalente", () => {
+    const a = proximaAcao({
+      ...base,
+      avaliacao: avaliarQualidade([], [recife!, olinda!]),
+    });
+    assert.equal(a.acao, "pesquisar");
+    if (a.acao === "pesquisar") {
+      assert.ok(
+        !base.feitas
+          .map(chaveConsulta)
+          .includes(chaveConsulta(a.estrategia.consulta)),
+      );
+      assert.equal(a.estrategia.tipo, "sinonimo");
+    }
+    assert.equal(
+      chaveConsulta("distribuidora de ferramentas em Recife"),
+      chaveConsulta("Recife distribuidora ferramentas"),
+    );
+  });
+  test("reformula primeiro onde menos se tentou", () => {
+    const a = proximaAcao({
+      ...base,
+      avaliacao: avaliarQualidade([], [recife!, olinda!]),
+      tentativas: { Recife: 2, Olinda: 1 },
+    });
+    assert.ok(a.acao === "pesquisar" && /Olinda/.test(a.estrategia.consulta));
+  });
+  test("encerra com motivo: orçamento, sem novos, estratégias esgotadas, qualidade suficiente", () => {
+    const av = avaliarQualidade([], [recife!, olinda!]);
+    const o = proximaAcao({ ...base, avaliacao: av, restantes: 0 });
+    assert.ok(
+      o.acao === "encerrar" &&
+        /Orçamento de consultas/.test(o.motivo) &&
+        /Olinda/.test(o.motivo),
+    );
+    const s = proximaAcao({ ...base, avaliacao: av, rodadasSemNovos: 2 });
+    assert.ok(
+      s.acao === "encerrar" && /não trouxeram candidatos novos/.test(s.motivo),
+    );
+    const todas = [recife!, olinda!].flatMap((l) =>
+      estrategiasPara(i, l).map((e) => e.consulta),
+    );
+    const e = proximaAcao({
+      ...base,
+      avaliacao: av,
+      feitas: todas,
+      restantes: 9,
+    });
+    assert.ok(e.acao === "encerrar" && /esgotadas/.test(e.motivo));
+    const ok = proximaAcao({
+      ...base,
+      avaliacao: av.map((x) => ({
+        ...x,
+        situacao: "atendida" as const,
+        confirmados: 1,
+      })),
+    });
+    assert.ok(ok.acao === "encerrar" && /Qualidade suficiente/.test(ok.motivo));
+  });
+  test("parcial: verifica o candidato promissor pelo nome e cidade", () => {
+    const f = {
+      nome: "Omicron Distribuidora Fictícia",
+      situacao: "provavel",
+      tipo: "distribuidor",
+      compatibilidade: "compativel",
+      cidade: "Recife - PE",
+      semSiteProprio: true,
+      tipoFonte: "ficha_diretorio",
+    } as never;
+    const av = avaliarQualidade([f], [recife!]);
+    assert.equal(av[0]!.situacao, "parcial");
+    const a = proximaAcao({
+      ...base,
+      lugares: [recife!],
+      aceitos: [f],
+      avaliacao: av,
+    });
+    assert.ok(a.acao === "pesquisar" && a.estrategia.tipo === "verificacao");
+    if (a.acao === "pesquisar")
+      assert.equal(
+        a.estrategia.consulta,
+        '"Omicron Distribuidora Fictícia" Recife PE',
+      );
+  });
+});
+
+describe("resultados locais da SerpApi (mesma resposta, sem consulta adicional)", () => {
+  test("bloco local_results.places normalizado; sem site → endereço público do mapa", () => {
+    const r = lugaresLocais(
+      {
+        places: [
+          {
+            title: "Lambda Embalagens Fictícia",
+            type: "Fabricante de embalagens",
+            address: "Rua Fictícia, 10 - Joinville - SC",
+            phone: "(47) 3000-1000",
+            place_id: "123456",
+          },
+          {
+            title: "Mu Fictícia",
+            links: {
+              website: "https://mu-ficticia.test/",
+              phone: "(47) 3000-2000",
+            },
+          },
+          { type: "sem título" },
+        ],
+      },
+      "google",
+      9,
+    );
+    assert.equal(r.length, 2);
+    assert.equal(r[0]!.url, "https://maps.google.com/?cid=123456");
+    assert.equal(r[0]!.local?.categoria, "Fabricante de embalagens");
+    assert.equal(r[0]!.posicao, 9);
+    assert.equal(r[1]!.url, "https://mu-ficticia.test/");
+    assert.equal(r[1]!.local?.telefone, "(47) 3000-2000");
   });
 });

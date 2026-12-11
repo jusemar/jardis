@@ -21,6 +21,7 @@ import {
 } from "@/db/schema";
 import { analisar } from "@/features/agentes/definicoes/analise-comercial";
 import {
+  agentePesquisaFornecedores,
   extrairProdutoDaMensagem,
   type ResultadoPesquisa,
   unirResultados,
@@ -701,7 +702,7 @@ describe("tarefas persistentes e executor (ferramentas SIMULADAS)", () => {
           motor: "simulador",
           injecao: [],
           ms: 1,
-          resultados: Array.from({ length: 9 }, (_, i) => ({
+          resultados: Array.from({ length: 20 }, (_, i) => ({
             titulo: `Loja ${i}`,
             url: `https://loja${i}.test/`,
             resumo: "",
@@ -724,10 +725,17 @@ describe("tarefas persistentes e executor (ferramentas SIMULADAS)", () => {
     const fontes = (
       f.resultado as { fontes: Array<{ situacao: string; detalhe?: string }> }
     ).fontes;
-    assert.equal(fontes.filter((x) => x.situacao === "lida").length, 6);
+    // Nunca mais páginas que o limite do agente (também nas rodadas de reformulação); as excedentes
+    // ficam registradas como não lidas.
+    const limite = agentePesquisaFornecedores.limites.maxPaginas;
+    const lidas = fontes.filter((x) => x.situacao === "lida").length;
+    assert.ok(
+      lidas <= limite && lidas > 0,
+      `${lidas} lidas (limite ${limite})`,
+    );
     assert.equal(
       fontes.filter((x) => x.detalhe === "limite de páginas da tarefa").length,
-      3,
+      20 - lidas,
     );
   });
 

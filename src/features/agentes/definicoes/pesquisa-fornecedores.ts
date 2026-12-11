@@ -167,6 +167,28 @@ Não invente: na dúvida, use incerto ou indeterminado.`;
 
 const MAX_TEXTO_MODELO = 1800;
 
+/** Marca do pedido sugerido num esclarecimento (lida de volta quando o usuário responde “sim”). */
+export const MARCA_PEDIDO_SUGERIDO = "Pedido sugerido: ";
+
+/** O pedido original com SÓ o trecho de lugar trocado pela sugestão (o resto é preservado). */
+export function pedidoCorrigido(
+  texto: string,
+  e: { trechoOriginal: string; sugestao: string },
+) {
+  const i = normalizar(texto).indexOf(normalizar(e.trechoOriginal));
+  const base =
+    i >= 0 && normalizar(texto).length === texto.length
+      ? `${texto.slice(0, i)}${e.sugestao}${texto.slice(i + e.trechoOriginal.length)}`
+      : texto.replace(
+          new RegExp(
+            e.trechoOriginal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+            "i",
+          ),
+          e.sugestao,
+        );
+  return base.replace(/[“”]/g, "").trim();
+}
+
 /** “serpapi/google_maps, em cache” → “Google Maps (cache)”. Simuladores mantêm o próprio nome. */
 export function rotuloMotor(motor: string): string {
   const cache = /em cache/.test(motor);
@@ -273,6 +295,12 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
       return {
         falta:
           "Qual produto, serviço ou segmento devo pesquisar? Se quiser, diga também o tipo de fornecedor e a cidade.",
+      };
+    // Localização provavelmente errada (transcrição/grafia): pergunta ANTES de pesquisar — nenhuma
+    // consulta é feita e nada é consumido. O pedido sugerido vai na resposta (confirmação com “sim”).
+    if (i.esclarecimento)
+      return {
+        falta: `${i.esclarecimento.pergunta} Responda “sim” para eu pesquisar assim, ou diga as localidades corretas. ${MARCA_PEDIDO_SUGERIDO}“${pedidoCorrigido(texto, i.esclarecimento)}”.`,
       };
     const entrada: EntradaPesquisa = {
       produto: i.produto,
@@ -470,7 +498,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     ) => {
       const nome = c.local?.nome
         ? limparNome(c.local.nome, locaisPedidos)
-        : nomeDeFicha(c.titulo, c.url, locaisPedidos);
+        : nomeDeFicha(c.titulo, c.url, locaisPedidos, i.produto);
       if (!nome) return;
       const a = avaliarFicha({
         i,
@@ -602,6 +630,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           texto: diretorio ? undefined : p.texto,
           url: c.url,
           locais: locaisPedidos,
+          produto: i.produto,
         });
         let nomeOrigem: FornecedorEncontrado["nomeOrigem"] =
           nome === dominio(c.url) ? "dominio" : "titulo";

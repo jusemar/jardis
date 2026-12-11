@@ -212,6 +212,9 @@ export async function prepararConhecimento(
     texto,
     conversaId: turno.conversaId,
     conversaContextoId: turno.escopo.contextoId,
+    respostaAnterior: turno.historicoMensagens.findLast(
+      (m) => m.papel === "assistente",
+    )?.conteudo,
   }).catch((erro) => {
     console.error("[agentes] orquestrador", (erro as Error).message);
     return {

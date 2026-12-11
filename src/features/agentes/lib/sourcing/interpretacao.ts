@@ -4,6 +4,13 @@
 // premissas adotadas quando algo não foi dito. Sem regras por segmento (nada específico de motopeças).
 import { normalizar } from "@/features/conhecimento/lib/texto";
 
+import {
+  classificarTrecho,
+  interpretarLugares,
+  type ResultadoLugares,
+  UFS,
+} from "./geografia";
+
 export const TIPOS_FORNECEDOR = [
   "fabricante",
   "distribuidor",
@@ -49,51 +56,15 @@ export type Interpretacao = {
   informacoesExtras: string[];
   /** Premissas profissionais adotadas para o que não foi dito. */
   premissas: string[];
-};
-
-const UFS =
-  "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(
-    " ",
-  );
-const NOME_UF: Record<string, string> = {
-  acre: "AC",
-  alagoas: "AL",
-  amapa: "AP",
-  amazonas: "AM",
-  bahia: "BA",
-  ceara: "CE",
-  "distrito federal": "DF",
-  "espirito santo": "ES",
-  goias: "GO",
-  maranhao: "MA",
-  "mato grosso": "MT",
-  "mato grosso do sul": "MS",
-  "minas gerais": "MG",
-  para: "PA",
-  paraiba: "PB",
-  parana: "PR",
-  pernambuco: "PE",
-  piaui: "PI",
-  "rio grande do norte": "RN",
-  "rio grande do sul": "RS",
-  rondonia: "RO",
-  roraima: "RR",
-  "santa catarina": "SC",
-  sergipe: "SE",
-  tocantins: "TO",
-};
-/** Abreviações usuais de capitais (conhecimento geral, não de um segmento). */
-const APELIDOS_CIDADE: Record<string, { nome: string; uf: string }> = {
-  bh: { nome: "Belo Horizonte", uf: "MG" },
-  beaga: { nome: "Belo Horizonte", uf: "MG" },
-  poa: { nome: "Porto Alegre", uf: "RS" },
-  sampa: { nome: "São Paulo", uf: "SP" },
-  bsb: { nome: "Brasília", uf: "DF" },
-  floripa: { nome: "Florianópolis", uf: "SC" },
-  cwb: { nome: "Curitiba", uf: "PR" },
-  rj: { nome: "Rio de Janeiro", uf: "RJ" },
-  rio: { nome: "Rio de Janeiro", uf: "RJ" },
-  ssa: { nome: "Salvador", uf: "BA" },
+  /**
+   * Localização provavelmente errada (ex.: transcrição “Belo Horizonte de Contagem”): perguntar ANTES de
+   * pesquisar. O trecho original fica preservado para diagnóstico.
+   */
+  esclarecimento?: {
+    pergunta: string;
+    trechoOriginal: string;
+    sugestao: string;
+  };
 };
 
 // Famílias de palavras que indicam o TIPO pedido (normalizadas). Ordem = prioridade quando há várias.
@@ -142,82 +113,46 @@ const EXTRAS: [RegExp, string][] = [
   [/\be-?mail\w*/, "e-mail"],
 ];
 
-// Palavras que, depois de "em/no/na", NÃO são lugar (ex.: "em geral", "em promoção", "no atacado").
-const NAO_LUGAR =
-  /^(geral|promocao|oferta|ofertas|estoque|grande|grandes|pequena|pequenas|quantidade|atacado|varejo|especial|destaque|alta|falta|uso|bom|boa|conta|dia|tempo|casa|seguida|breve|qualquer|todo|toda|cada|meio|torno|frente|vez|caso|vista|cor|cores|tamanho|tamanhos|modelo|modelos|formato|versao|material|embalagem|caixa|caixas|unidade|unidades|lote|lotes|interior)\b/;
-
 const EMPRESA_NO_PEDIDO =
   /\s*,?\s+(?:para|pra|da|do|na|no)\s+(?:a\s+|o\s+)?(?:empresa\s+|companhia\s+)?(?:nooo|netviu|vincis|jaaa)\b[^,;]*/gi;
 
-function titulo(s: string) {
-  return s
-    .split(/\s+/)
-    .map((p, i) =>
-      i > 0 && /^(de|da|do|das|dos|e)$/i.test(p)
-        ? p.toLowerCase()
-        : p.charAt(0).toUpperCase() + p.slice(1),
-    )
-    .join(" ");
-}
-
 /** Uma localização citada ("BH", "Contagem", "Contagem - MG", "Minas Gerais", "Brasil"). */
 export function lerLocalizacao(bruto: string): Localizacao | null {
-  const s = bruto
-    .replace(/^(?:a|o|as|os)\s+/i, "")
-    .replace(/[.!?]+$/, "")
-    .trim();
-  if (!s || /\d/.test(s) || s.length > 48) return null;
-  const n = normalizar(s);
-  if (NAO_LUGAR.test(n) || /\b(que|com|sem|para|pra|e|ou)\b/.test(n))
-    return null;
-  if (/^(brasil|todo o brasil|todo brasil|territorio nacional)$/.test(n))
-    return { nome: "Brasil", uf: null, ampla: true };
-  const apelido = APELIDOS_CIDADE[n];
-  if (apelido) return { ...apelido, ampla: false };
-  if (UFS.includes(s.toUpperCase()) && s.length === 2)
-    return { nome: s.toUpperCase(), uf: s.toUpperCase(), ampla: true };
-  const estado = n.replace(/^(estado d[eo] |regiao d[eo] )/, "");
-  if (NOME_UF[estado] && estado !== "para")
-    return {
-      nome: titulo(s.replace(/^(estado|regi[aã]o)\s+d[eo]\s+/i, "")),
-      uf: NOME_UF[estado]!,
-      ampla: true,
-    };
-  const comUf = /^(.+?)\s*(?:-|\/|,)\s*([A-Za-z]{2})$/.exec(s);
-  if (comUf && UFS.includes(comUf[2]!.toUpperCase()))
-    return {
-      nome: titulo(comUf[1]!.trim()),
-      uf: comUf[2]!.toUpperCase(),
-      ampla: false,
-    };
-  // Cidade: até 5 palavras, letras apenas.
-  if (!/^[\p{L}' ]+$/u.test(s) || s.split(/\s+/).length > 5) return null;
-  return { nome: titulo(s), uf: null, ampla: false };
+  return classificarTrecho(bruto)?.lugar ?? null;
 }
 
-/** Separa a parte de LUGAR do fim do trecho ("motopeças em BH e Contagem" → ["BH", "Contagem"]). */
-function separarLugares(trecho: string): {
+type LugaresSeparados = {
   resto: string;
   lugares: Localizacao[];
-  brutos: string[];
-} {
-  // Último " em|no|na|nas|nos " seguido de algo que pareça lugar (ou lista de lugares).
+  premissas: string[];
+  esclarecimento?: ResultadoLugares["esclarecimento"];
+};
+
+/**
+ * Separa a parte de LUGAR do fim do trecho ("motopeças nas cidades de BH e Contagem, em MG"). Testa cada
+ * preposição da esquerda para a direita e fica com a primeira em que TODOS os trechos são lugares
+ * conhecidos (IBGE, estado, país, região) — ou que pede esclarecimento; sem nenhuma assim, usa a última
+ * preposição (lugar desconhecido pesquisado como escrito, ex.: exterior).
+ */
+function separarLugares(trecho: string): LugaresSeparados {
   const re =
-    /\s+(?:em|no|na|nos|nas|de toda|por todo|por toda)\s+([^,;]+(?:\s*(?:,|\be\b|\bou\b)\s*[^,;]+)*)$/i;
-  const m = re.exec(trecho);
-  if (!m) return { resto: trecho, lugares: [], brutos: [] };
-  const brutos = m[1]!
-    .split(/\s*,\s*|\s+e\s+|\s+ou\s+/i)
-    .map((x) => x.trim())
-    .filter(Boolean);
-  const lugares = brutos.map(lerLocalizacao);
-  if (!lugares.length || lugares.some((l) => !l))
-    return { resto: trecho, lugares: [], brutos: [] };
-  return {
-    resto: trecho.slice(0, m.index).trim(),
-    lugares: lugares as Localizacao[],
-    brutos,
-  };
+    /\s+(?:em|no|na|nos|nas|de toda|por todo|por toda)\s+(?=[^,;]+(?:\s*(?:[,;]|\be\b|\bou\b)\s*[^,;]+)*$)/gi;
+  const posicoes = [...trecho.matchAll(re)];
+  let reserva: LugaresSeparados | null = null;
+  for (const m of posicoes) {
+    const r = interpretarLugares(trecho.slice(m.index! + m[0].length));
+    if (!r) continue;
+    const separado = {
+      resto: trecho.slice(0, m.index).trim(),
+      lugares: r.lugares,
+      premissas: r.premissas,
+      ...(r.esclarecimento ? { esclarecimento: r.esclarecimento } : {}),
+    };
+    const desconhecido = r.premissas.some((x) => /não consta na base/.test(x));
+    if (!desconhecido) return separado;
+    reserva = separado;
+  }
+  return reserva ?? { resto: trecho, lugares: [], premissas: [] };
 }
 
 /** Restrições explícitas: "que entregam em…", "com pronta entrega", "sem marketplaces", "importados". */
@@ -281,7 +216,7 @@ export function interpretarPedido(texto: string): Interpretacao | null {
   let l = separarLugares(resto);
   let r: { resto: string; restricoes: string[] };
   let base: string;
-  if (l.lugares.length) {
+  if (l.lugares.length || l.esclarecimento) {
     r = separarRestricoes(l.resto);
     base = r.resto;
   } else {
@@ -305,15 +240,11 @@ export function interpretarPedido(texto: string): Interpretacao | null {
     premissas.push(
       "Tipo de fornecedor não especificado: considerei fabricantes, distribuidores, atacadistas e importadores (fornecimento para empresas); lojas de varejo aparecem à parte.",
     );
-  if (!l.lugares.length)
+  if (!l.lugares.length && !l.esclarecimento)
     premissas.push(
       "Localização não informada: pesquisa no Brasil, sem filtro de cidade.",
     );
-  l.brutos.forEach((b, i) => {
-    const lg = l.lugares[i]!;
-    if (APELIDOS_CIDADE[normalizar(b)])
-      premissas.push(`“${b}” entendido como ${lg.nome} (${lg.uf}).`);
-  });
+  premissas.push(...l.premissas);
   const nn = normalizar(texto);
   const analise = PEDIDO_DE_ANALISE.test(nn);
   const informacoesExtras = EXTRAS.filter(([re]) => re.test(nn)).map(
@@ -328,6 +259,7 @@ export function interpretarPedido(texto: string): Interpretacao | null {
     produto,
     tipo: tipoFinal,
     localizacoes: l.lugares,
+    ...(l.esclarecimento ? { esclarecimento: l.esclarecimento } : {}),
     restricoes,
     analise,
     informacoesExtras,

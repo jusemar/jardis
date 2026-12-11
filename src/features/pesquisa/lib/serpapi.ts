@@ -1,6 +1,9 @@
 // Adaptador SerpApi (Google e Bing) e Account API. PURO (fetch injetável): validado com simuladores.
 // Documentação oficial consultada em 2026-12-10: https://serpapi.com/search-api,
 // https://serpapi.com/bing-search-api, https://serpapi.com/account-api, https://serpapi.com/pricing.
+// Resultados locais (2026-12-10, https://serpapi.com/local-pack): o bloco `local_results` (com `places`)
+// é acrescentado ao JSON da MESMA pesquisa do Google; aproveitá-lo não faz nova requisição. As APIs
+// Google Maps e Google Local são outras requisições (1 pesquisa cada) e NÃO são usadas.
 //   - Só pesquisas bem-sucedidas contam na franquia; em cache (1 h), com erro ou falhas não contam.
 //   - Account API e Locations API não consomem pesquisas.
 //   - HTTP 429 serve tanto para o limite por hora quanto para a franquia esgotada (só a mensagem distingue).
@@ -27,14 +30,81 @@ const esquemaOrganico = z.object({
   snippet: z.string().optional(),
   date: z.string().optional(),
 });
+const esquemaLugar = z
+  .object({
+    position: z.number().optional(),
+    title: z.string().optional(),
+    type: z.string().optional(),
+    address: z.string().optional(),
+    phone: z.string().optional(),
+    place_id: z.string().optional(),
+    links: z
+      .object({ website: z.string().optional(), phone: z.string().optional() })
+      .partial()
+      .optional(),
+  })
+  .passthrough();
 const esquemaBusca = z.object({
   search_metadata: z
     .object({ id: z.string().optional(), status: z.string().optional() })
     .partial()
     .optional(),
   organic_results: z.array(esquemaOrganico).optional(),
+  // Documentado como objeto com `places`; aceita também a lista direta (Google Local).
+  local_results: z
+    .union([
+      z.object({ places: z.array(esquemaLugar).optional() }).passthrough(),
+      z.array(esquemaLugar),
+    ])
+    .optional(),
   error: z.string().optional(),
 });
+
+/** Até 5 empresas do bloco local, normalizadas (só http(s); sem links internos da SerpApi). */
+export function lugaresLocais(
+  local: z.infer<typeof esquemaBusca>["local_results"],
+  mecanismo: PedidoPesquisa["mecanismo"],
+  posicaoInicial: number,
+): ResultadoPesquisa[] {
+  const lista = Array.isArray(local) ? local : (local?.places ?? []);
+  const r: ResultadoPesquisa[] = [];
+  for (const l of lista) {
+    if (!l.title) continue;
+    const site =
+      l.links?.website && /^https?:\/\//.test(l.links.website)
+        ? l.links.website
+        : null;
+    // Sem site: endereço público do lugar no Google Maps (o identificador da pesquisa normal é o CID).
+    const url =
+      site ??
+      (l.place_id && /^\d+$/.test(l.place_id)
+        ? `https://maps.google.com/?cid=${l.place_id}`
+        : `https://www.google.com/maps/search/${encodeURIComponent(`${l.title} ${l.address ?? ""}`.trim())}`);
+    const telefone = l.phone ?? l.links?.phone ?? null;
+    r.push({
+      posicao: posicaoInicial + r.length,
+      titulo: l.title.slice(0, 200),
+      url,
+      descricao: [l.type, l.address, telefone]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 500),
+      data: null,
+      dominio: dominioDe(url),
+      provedor: "serpapi",
+      mecanismo,
+      local: {
+        nome: l.title.slice(0, 200),
+        categoria: l.type ?? null,
+        endereco: l.address ?? null,
+        telefone,
+        site,
+      },
+    });
+    if (r.length >= 5) break;
+  }
+  return r;
+}
 
 /** Parâmetros da pesquisa: português do Brasil e localização Brasil; local opcional (cidade/estado). */
 export function parametrosSerpApi(
@@ -130,6 +200,14 @@ export async function pesquisarSerpApi(
       provedor: "serpapi",
       mecanismo: p.mecanismo,
     }));
+  // Resultados locais da MESMA resposta (sem consumo adicional), depois dos orgânicos.
+  resultados.push(
+    ...lugaresLocais(
+      dados.data.local_results,
+      p.mecanismo,
+      resultados.length + 1,
+    ),
+  );
   return {
     ok: true,
     resultados,

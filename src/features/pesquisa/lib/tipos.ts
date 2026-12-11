@@ -15,6 +15,17 @@ export type ResultadoPesquisa = {
   dominio: string;
   provedor: IdProvedorPesquisa;
   mecanismo: MecanismoPesquisa;
+  /**
+   * Empresa do bloco de resultados LOCAIS do Google (`local_results`), que vem na MESMA resposta da
+   * pesquisa orgânica (sem consumo adicional). Dados informados pelo buscador: indício, não fato.
+   */
+  local?: {
+    nome: string;
+    categoria: string | null;
+    endereco: string | null;
+    telefone: string | null;
+    site: string | null;
+  };
 };
 
 export type ErroPesquisa =

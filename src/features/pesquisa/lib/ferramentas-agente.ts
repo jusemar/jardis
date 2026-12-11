@@ -58,6 +58,7 @@ export function ferramentasDaCentral(
           titulo: x.titulo,
           url: x.url,
           resumo: x.descricao,
+          ...(x.local ? { local: x.local } : {}),
         })),
         injecao: r.injecao,
         ms: r.ms,

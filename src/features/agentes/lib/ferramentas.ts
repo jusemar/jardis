@@ -13,7 +13,19 @@ import { z } from "zod";
 //   ambas           → InjectionScanner no conteúdo recebido.
 // Uma ferramenta por vez, com tempo máximo; conteúdo externo volta como DADO não confiável.
 
-export type ResultadoBusca = { titulo: string; url: string; resumo: string };
+export type ResultadoBusca = {
+  titulo: string;
+  url: string;
+  resumo: string;
+  /** Empresa do bloco de resultados locais do buscador (mesma resposta; indício, não fato). */
+  local?: {
+    nome: string;
+    categoria: string | null;
+    endereco: string | null;
+    telefone: string | null;
+    site: string | null;
+  };
+};
 
 export type RespostaBusca =
   | {

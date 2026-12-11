@@ -285,7 +285,10 @@ describe("orquestrador: pedido de trabalho × conversa (critérios gerais, sem r
     const r = extrairProdutoDaMensagem(
       "busque fornecedores de pastilha de freio em Curitiba",
     );
-    assert.deepEqual(r, { produto: "pastilha de freio", regiao: "Curitiba" });
+    assert.deepEqual(r, {
+      produto: "pastilha de freio",
+      regiao: "Curitiba (PR)",
+    });
   });
   test("empresa citada prevalece sobre o domínio", () => {
     const d = decidir(

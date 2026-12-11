@@ -6,7 +6,7 @@
 //   não foram feitas; leituras de página falham simuladamente (os textos não foram preservados).
 // - Mostra o que o agente atual faria com as MESMAS evidências — não é prova de qualidade em pesquisa real.
 import { config } from "dotenv";
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lte } from "drizzle-orm";
 
 config({ path: ".env.local", quiet: true });
 if (!process.argv.includes("--com-modelo"))
@@ -17,7 +17,7 @@ async function main() {
   if (!id || !/^[0-9a-f-]{36}$/.test(id))
     throw new Error("Informe o id da tarefa.");
   const { criarBanco } = await import("@/db/connection");
-  const { cachePesquisas, tarefaEventos, tarefas } =
+  const { cachePesquisas, mensagens, tarefaEventos, tarefas } =
     await import("@/db/schema");
   const { executarCenario } = await import("./pesquisador-cenarios");
   const banco = criarBanco(process.env.DATABASE_URL_MIGRACOES!);
@@ -37,7 +37,62 @@ async function main() {
           .from(cachePesquisas)
           .where(inArray(cachePesquisas.consulta, consultas))
       : [];
-    const pedido = (t.objetivo ?? "").replace(/^Pesquisar\s+/i, "pesquise ");
+    // Pedido ORIGINAL (texto digitado ou fala transcrita) da conversa de origem, quando disponível;
+    // senão, reconstituído do objetivo gravado.
+    const origem = (t.parametros as { origem?: { conversaId?: string } })
+      .origem;
+    const [original] = origem?.conversaId
+      ? await banco.db
+          .select()
+          .from(mensagens)
+          .where(
+            and(
+              eq(mensagens.conversaId, origem.conversaId),
+              eq(mensagens.papel, "usuario"),
+              lte(mensagens.criadoEm, t.criadaEm),
+            ),
+          )
+          .orderBy(desc(mensagens.criadoEm))
+          .limit(1)
+      : [];
+    const pedido =
+      original?.conteudo ??
+      (t.objetivo ?? "").replace(/^Pesquisar\s+/i, "pesquise ");
+    console.log(
+      `Origem do pedido: ${original ? `mensagem ${original.origem === "voz" ? "transcrita da voz" : "digitada"} (preservada)` : "objetivo da tarefa"}`,
+    );
+    const { agentePesquisaFornecedores } =
+      await import("@/features/agentes/definicoes/pesquisa-fornecedores");
+    const preparo = agentePesquisaFornecedores.prepararEntrada!(pedido);
+    if ("falta" in preparo) {
+      console.log(
+        `Pedido: ${pedido}\nResultado: ESCLARECIMENTO antes de qualquer consulta (nada seria consumido):\n  ${preparo.falta}`,
+      );
+      return;
+    }
+    // Quando a nova interpretação muda a frase das consultas (ex.: “Cidades de Belo Horizonte” →
+    // “Belo Horizonte MG”), os resultados preservados de cada consulta original são reaproveitados para a
+    // MESMA cidade (aproximação declarada: nenhuma consulta nova sai do computador).
+    const { normalizar } = await import("@/features/conhecimento/lib/texto");
+    const porCidade = preparo.entrada.localizacoes.flatMap((l) =>
+      cache
+        .filter((c) => normalizar(c.consulta).includes(normalizar(l.nome)))
+        .slice(0, 1)
+        .map((c) => ({
+          quando: l.nome,
+          resultados: (
+            c.resultados as { titulo: string; url: string; descricao: string }[]
+          ).map((r) => ({
+            titulo: r.titulo,
+            url: r.url,
+            resumo: r.descricao ?? "",
+          })),
+        })),
+    );
+    if (porCidade.length)
+      console.log(
+        `Resultados preservados reaproveitados por cidade: ${porCidade.map((b) => b.quando).join(", ")}`,
+      );
     const buscas = cache.map((c) => ({
       quando: c.consulta,
       exata: true,
@@ -58,7 +113,7 @@ async function main() {
       segmento: "reprodução",
       casos: [],
       pedido,
-      buscas,
+      buscas: [...buscas, ...porCidade],
       paginas: {},
       compativeis: [],
       incompativeis: [],

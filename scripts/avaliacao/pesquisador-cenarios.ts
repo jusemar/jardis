@@ -192,9 +192,10 @@ export const CENARIOS: Cenario[] = [
         f.push("A entrega não traz a tabela de fornecedores.");
       if (d.consultas.some((c) => /nooo|empresa/i.test(c)))
         f.push("Nome da empresa vazou para as consultas.");
-      if (d.consultas.length !== 2)
+      // 1.3.0: com candidato compatível a verificar, usa o orçamento restante (nunca além de 4).
+      if (d.consultas.length < 2 || d.consultas.length > 4)
         f.push(
-          `Esperava 2 consultas (uma por cidade), houve ${d.consultas.length}.`,
+          `Esperava de 2 a 4 consultas (uma por cidade + verificação), houve ${d.consultas.length}.`,
         );
       return f;
     },
@@ -816,6 +817,89 @@ export const CENARIOS: Cenario[] = [
         f.push(
           "Rho: o site próprio informado pelo mapa deveria ter sido lido.",
         );
+      return f;
+    },
+  },
+  {
+    id: "autopecas-sinais",
+    segmento: "Autopeças",
+    casos: [
+      "cidades com estado no fim (“nas cidades de X e Y, em Minas Gerais”) = duas localidades",
+      "distribuidor sem a palavra no nome confirmado pelo site (atende lojistas, atacado)",
+      "distribuidora cadastrada como loja no mapa: contraditório → a verificar, não descartada",
+      "loja sem nenhum sinal de atacado descartada com o motivo",
+      "categoria do mapa sozinha: um único sinal → a verificar",
+    ],
+    pedido:
+      "Preciso de distribuidores de autopeças nas cidades de Uberlândia e Uberaba, em Minas Gerais.",
+    buscas: [
+      {
+        quando: "Uberlândia",
+        mecanismo: "google_maps",
+        resultados: [
+          local(
+            "Casa Kappa Peças Fictícia",
+            "Loja de autopeças",
+            "Av. Fictícia, 1 - Uberlândia - MG",
+            "(34) 3000-1000",
+            "https://kappa-pecas.test/",
+          ),
+          local(
+            "Distribuidora Lambda Autopeças Fictícia",
+            "Loja de autopeças",
+            "Av. Fictícia, 2 - Uberlândia - MG",
+            "(34) 3000-2000",
+          ),
+          local(
+            "Mu Autopeças Fictícia",
+            "Loja de autopeças",
+            "Av. Fictícia, 3 - Uberlândia - MG",
+            "(34) 3000-3000",
+          ),
+          local(
+            "Nu Peças Fictícia",
+            "Distribuidor de autopeças",
+            "Av. Fictícia, 4 - Uberlândia - MG",
+            "(34) 3000-4000",
+          ),
+        ],
+      },
+    ],
+    paginas: {
+      "https://kappa-pecas.test/":
+        "Casa Kappa Peças Fictícia — atuamos na distribuição de autopeças e atendemos lojistas e revendedores de todo o Triângulo Mineiro. Venda no atacado com pedido mínimo e cadastro de clientes CNPJ. Av. Fictícia, 1 - Uberlândia - MG. Telefone (34) 3000-1000.",
+    },
+    compativeis: ["kappa", "lambda", "nu"],
+    confirmadas: ["kappa"],
+    incompativeis: ["mu autopecas"],
+    verificar: (x) => {
+      const f: string[] = [];
+      const l = x.dados.interpretacao?.localizacoes ?? [];
+      if (
+        l.length !== 2 ||
+        l.some((v) => v.uf !== "MG") ||
+        !l.some((v) => v.nome === "Uberaba")
+      )
+        f.push(`Localizações erradas: ${JSON.stringify(l)}.`);
+      const lambda = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("lambda"),
+      );
+      if (!lambda)
+        f.push("Lambda (distribuidora cadastrada como loja) descartada.");
+      else if (
+        lambda.situacao === "confirmado" ||
+        !lambda.divergencias.some((d) => /contraditórias/.test(d))
+      )
+        f.push(
+          "Lambda deveria ficar a verificar, com a ressalva de evidências contraditórias.",
+        );
+      const nu = x.dados.fornecedores.find((v) =>
+        normalizar(v.nome).includes("nu pecas"),
+      );
+      if (nu?.situacao === "confirmado")
+        f.push("Nu confirmada só pela categoria do mapa.");
+      if (x.dados.consultas.length > 4)
+        f.push(`Mais de 4 consultas: ${x.dados.consultas.length}.`);
       return f;
     },
   },

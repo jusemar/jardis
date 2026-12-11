@@ -152,7 +152,7 @@ describe("interpretação natural do pedido (sem regras por segmento)", () => {
           "Pesquise distribuidores de motopeças em BH e Contagem",
         )!,
       ),
-      "distribuidores de motopeças em Belo Horizonte (MG) e Contagem",
+      "distribuidores de motopeças em Belo Horizonte (MG) e Contagem (MG)",
     );
   });
 });
@@ -361,7 +361,7 @@ describe("fontes, localização, contatos e nomes", () => {
     );
     assert.equal(
       consultaPara(i, i.localizacoes[1]!, true),
-      "atacado de motopeças Contagem",
+      "atacado de motopeças Contagem MG",
     );
   });
 });
@@ -633,7 +633,7 @@ describe("identidade empresarial e coerência (ficha 1.1.0)", () => {
       i.localizacoes.map((l) => [l.nome, l.uf]),
       [
         ["Belo Horizonte", "MG"],
-        ["Contagem", null],
+        ["Contagem", "MG"],
       ],
     );
   });
@@ -650,14 +650,14 @@ describe("avaliação e reformulação limitadas (ficha 1.1.0)", () => {
     aceitos: [] as never[],
     // Plano da ficha 1.2.0: mapa e web já feitos nas duas cidades.
     feitas: [
-      "distribuidora de ferramentas elétricas Recife",
-      "distribuidora de ferramentas elétricas Olinda",
+      "distribuidora de ferramentas elétricas Recife PE",
+      "distribuidora de ferramentas elétricas Olinda PE",
       {
-        consulta: "distribuidora de ferramentas elétricas Recife",
+        consulta: "distribuidora de ferramentas elétricas Recife PE",
         mecanismo: "google_maps" as const,
       },
       {
-        consulta: "distribuidora de ferramentas elétricas Olinda",
+        consulta: "distribuidora de ferramentas elétricas Olinda PE",
         mecanismo: "google_maps" as const,
       },
     ],
@@ -694,7 +694,7 @@ describe("avaliação e reformulação limitadas (ficha 1.1.0)", () => {
     const a = proximaAcao({
       ...base,
       avaliacao: avaliarQualidade([], [recife!, olinda!]),
-      tentativas: { Recife: 2, Olinda: 1 },
+      tentativas: { "Recife (PE)": 2, "Olinda (PE)": 1 },
     });
     assert.ok(a.acao === "pesquisar" && /Olinda/.test(a.estrategia.consulta));
   });
@@ -951,5 +951,128 @@ describe("categoria do mapa, abrangência e mecanismos (ficha 1.2.0)", () => {
     assert.equal(x.contatos.telefones[0]!.condicao, "trecho_do_buscador");
     assert.equal(x.enderecos?.length, 1);
     assert.deepEqual(x.naoEncontrado, ["CNPJ"]);
+  });
+});
+
+describe("interpretação geográfica (IBGE local, ficha 1.3.0)", () => {
+  const lugares = (t: string) =>
+    (interpretarPedido(t)?.localizacoes ?? []).map(
+      (l) => `${l.nome}|${l.uf ?? "-"}${l.ampla ? "|ampla" : ""}`,
+    );
+  test("formulações naturais da mesma localização = as mesmas duas cidades com o estado", () => {
+    for (const f of [
+      "distribuidores de motopeças em BH e Contagem.",
+      "distribuidores de motopeças em Belo Horizonte e Contagem.",
+      "distribuidores de motopeças nas cidades de Belo Horizonte e Contagem.",
+      "distribuidores de motopeças em Belo Horizonte e Contagem, Minas Gerais.",
+      "distribuidores de motopeças nas cidades de Belo Horizonte e Contagem, em Minas Gerais.",
+      "distribuidores de motopeças em Belo Horizonte (MG) e Contagem (MG).",
+    ])
+      assert.deepEqual(lugares(f), ["Belo Horizonte|MG", "Contagem|MG"], f);
+  });
+  test("nomes compostos, estados diferentes, estado, país, região e exterior", () => {
+    assert.deepEqual(
+      lugares(
+        "fornecedores de café em São José dos Campos e Ribeirão das Neves",
+      ),
+      ["São José dos Campos|SP", "Ribeirão das Neves|MG"],
+    );
+    assert.deepEqual(lugares("fornecedores de café em Campinas e Curitiba"), [
+      "Campinas|SP",
+      "Curitiba|PR",
+    ]);
+    assert.deepEqual(lugares("atacadistas de tecidos em Minas Gerais"), [
+      "Minas Gerais|MG|ampla",
+    ]);
+    assert.deepEqual(lugares("importadores de vinho no Brasil"), [
+      "Brasil|-|ampla",
+    ]);
+    assert.deepEqual(
+      lugares("fabricantes de embalagens na região metropolitana de Curitiba"),
+      ["Região Metropolitana de Curitiba|PR|ampla"],
+    );
+    assert.deepEqual(
+      lugares("fornecedores de couro em Buenos Aires, Argentina"),
+      ["Buenos Aires, Argentina|-"],
+    );
+    assert.deepEqual(lugares("distribuidores de peças em aço inox em Recife"), [
+      "Recife|PE",
+    ]);
+  });
+  test("homônimos: o estado citado ou o das outras cidades decide; sem contexto, premissa declarada", () => {
+    assert.deepEqual(
+      lugares("distribuidores de bebidas em Santa Maria, no Rio Grande do Sul"),
+      ["Santa Maria|RS"],
+    );
+    const i = interpretarPedido("distribuidores de bebidas em Santa Maria")!;
+    assert.equal(i.localizacoes[0]!.uf, null);
+    assert.ok(i.premissas.some((p) => /existe em 2 estados/.test(p)));
+  });
+  test("erros de transcrição/grafia pedem esclarecimento (nenhum lugar é pesquisado)", () => {
+    const a = interpretarPedido(
+      "pesquise distribuidores de motopeças em Belo Horizonte de Contagem",
+    )!;
+    assert.equal(a.localizacoes.length, 0);
+    assert.equal(a.esclarecimento?.sugestao, "Belo Horizonte e Contagem");
+    const b = interpretarPedido("distribuidores de papel em Contajem")!;
+    assert.match(b.esclarecimento?.pergunta ?? "", /Contagem \(MG\)/);
+    // Nome real com “de” não é erro: Rio de Janeiro, Ribeirão das Neves.
+    assert.equal(
+      interpretarPedido("distribuidores de papel no Rio de Janeiro")!
+        .esclarecimento,
+      undefined,
+    );
+  });
+});
+
+describe("sinais independentes da atividade (ficha 1.3.0)", () => {
+  const i = interpretarPedido("distribuidores de autopeças em Uberlândia")!;
+  const ficha = (nome: string, categoria: string, resumo = "") =>
+    avaliarFicha({
+      i,
+      url: "https://maps.google.com/?cid=9",
+      titulo: nome,
+      resumo: `${categoria} · Av. Fictícia, 1 - Uberlândia - MG · (34) 3000-0000 ${resumo}`,
+      nome,
+      categoria: "local_empresa",
+      experiencias: [],
+      local: {
+        categoria,
+        endereco: "Av. Fictícia, 1 - Uberlândia - MG",
+        telefone: "(34) 3000-0000",
+        site: null,
+      },
+    });
+  test("distribuidora cadastrada como loja: contraditório → a verificar, não descartada", () => {
+    const a = ficha("Distribuidora Fictícia Lambda", "Loja de autopeças");
+    assert.ok("aceito" in a);
+    if ("aceito" in a) {
+      assert.equal(a.aceito.situacao, "provavel");
+      assert.ok(
+        a.aceito.pendencias?.includes(
+          "evidências contraditórias sobre a atividade",
+        ),
+      );
+    }
+  });
+  test("loja sem nenhum sinal de atacado: descartada com o motivo", () => {
+    const a = ficha("Mu Fictícia", "Loja de autopeças");
+    assert.ok("descartado" in a);
+  });
+  test("nome sem a palavra, mas atacado no resumo + categoria compatível: confirmável por terceiros", () => {
+    const a = ficha(
+      "Kappa Peças Fictícia",
+      "Distribuidor de autopeças",
+      "Venda no atacado para lojistas.",
+    );
+    assert.ok("aceito" in a);
+    if ("aceito" in a) {
+      assert.equal(a.aceito.situacao, "confirmado");
+      assert.equal(a.aceito.confirmacao, "fonte_terceiros");
+    }
+  });
+  test("um único sinal (só o nome ou só a categoria) não confirma", () => {
+    const a = ficha("Distribuidora Fictícia Nu", "Autopeças");
+    assert.ok("aceito" in a && a.aceito.situacao === "provavel");
   });
 });

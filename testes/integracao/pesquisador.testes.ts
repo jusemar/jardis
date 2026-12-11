@@ -23,6 +23,7 @@ import {
 } from "@/features/agentes/lib/experiencias";
 import type { FerramentasAgente } from "@/features/agentes/lib/ferramentas";
 import { decidir, reconhecerAgente } from "@/features/agentes/lib/orquestrador";
+import { pedidoConfirmado } from "@/features/agentes/lib/pedido-conversa";
 import { criarTarefa } from "@/features/agentes/lib/tarefas";
 import type { ContextoAutorizado } from "@/features/autenticacao/queries/obter-acesso";
 
@@ -122,6 +123,51 @@ describe("reconhecimento natural no orquestrador", () => {
         assert.ok(d.entendimento?.startsWith("Entendi:"), f);
     }
   });
+  test("localização provavelmente errada (transcrição): pergunta antes de pesquisar; “sim” confirma", () => {
+    const d = decidir(
+      "Jardis, pesquise distribuidores de motopeças em Belo Horizonte de Contagem.",
+      "proprietario",
+      ctxs,
+    );
+    assert.equal(d.tipo, "pergunta", "nenhuma tarefa e nenhuma consulta");
+    if (d.tipo !== "pergunta") return;
+    assert.match(d.texto, /Você quis dizer Belo Horizonte e Contagem\?/);
+    assert.equal(pedidoConfirmado("Contagem fica perto", d.texto), null);
+    const pedido = pedidoConfirmado("Sim, pode pesquisar.", d.texto);
+    assert.ok(pedido && /Belo Horizonte e Contagem/.test(pedido), pedido ?? "");
+    const t = decidir(pedido!, "proprietario", ctxs);
+    assert.equal(t.tipo, "tarefa");
+    if (t.tipo === "tarefa")
+      assert.deepEqual(
+        (
+          t.entrada as { localizacoes: { nome: string; uf: string }[] }
+        ).localizacoes.map((l) => `${l.nome}/${l.uf}`),
+        ["Belo Horizonte/MG", "Contagem/MG"],
+      );
+  });
+
+  test("formulações naturais da mesma localização: as mesmas duas cidades, com o estado", () => {
+    for (const f of [
+      "Pesquise distribuidores de motopeças em BH e Contagem.",
+      "Pesquise distribuidores de motopeças em Belo Horizonte e Contagem.",
+      "Pesquise distribuidores de motopeças nas cidades de Belo Horizonte e Contagem.",
+      "Pesquise distribuidores de motopeças em Belo Horizonte e Contagem, Minas Gerais.",
+      "Pesquise distribuidores de motopeças nas cidades de Belo Horizonte e Contagem, em Minas Gerais.",
+      "Pesquise distribuidores de motopeças em Belo Horizonte (MG) e Contagem (MG).",
+    ]) {
+      const d = decidir(f, "proprietario", ctxs);
+      assert.equal(d.tipo, "tarefa", f);
+      if (d.tipo === "tarefa")
+        assert.deepEqual(
+          (
+            d.entrada as { localizacoes: { nome: string; uf: string }[] }
+          ).localizacoes.map((l) => `${l.nome}/${l.uf}`),
+          ["Belo Horizonte/MG", "Contagem/MG"],
+          f,
+        );
+    }
+  });
+
   test("perguntas sobre registros não viram pesquisa", () => {
     for (const f of [
       "Quem vende colchões que já temos registrados?",

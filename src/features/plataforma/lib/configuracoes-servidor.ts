@@ -175,7 +175,7 @@ export async function obterCredencial(
 /** Estado oficial de um provedor (ex.: saldo da SerpApi), gravado por função restrita. */
 export async function gravarEstadoProvedor(
   usuarioId: string,
-  chave: "estado:serpapi",
+  chave: "estado:serpapi" | "estado:vercel",
   valor: object,
   db?: BancoJardis,
 ) {
@@ -191,7 +191,7 @@ export async function gravarEstadoProvedor(
 
 export async function lerEstadoProvedor(
   usuarioId: string,
-  chave: "estado:serpapi",
+  chave: "estado:serpapi" | "estado:vercel",
   db?: BancoJardis,
 ): Promise<{ valor: unknown; atualizadoEm: Date } | null> {
   const [linha] = await comEscopo(

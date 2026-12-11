@@ -31,7 +31,30 @@ import {
 // com o motivo registrado. Falha do local NUNCA vira chamada paga.
 // O provedor nunca altera permissões, identidade nem memória: só gera o texto do turno.
 
-export type IdProvedorIA = "ollama" | "openai" | "gemini" | "anthropic";
+export type IdProvedorIA =
+  "ollama" | "openai" | "vercel" | "gemini" | "anthropic";
+
+/**
+ * Endereço de cada provedor com API compatível (Chat Completions e Responses). O Vercel AI Gateway é
+ * UM provedor com muitos modelos ("criador/modelo"): o mesmo cliente atende OpenAI, Meta, Moonshot etc.
+ */
+export const URL_PROVEDOR = {
+  openai: "https://api.openai.com",
+  vercel: "https://ai-gateway.vercel.sh",
+} as const;
+export type ProvedorRemoto = keyof typeof URL_PROVEDOR;
+
+/**
+ * Roteamento no Vercel AI Gateway: só o provedor do PRÓPRIO criador do modelo ("openai/…" → openai),
+ * sem `models` (a troca automática de modelo só acontece com essa lista, que o Jardis nunca envia).
+ * Assim o preço registrado, a política de dados do criador e a ferramenta nativa continuam valendo.
+ */
+export function extrasGateway(modelo: string) {
+  const criador = modelo.split("/")[0];
+  return criador && modelo.includes("/")
+    ? { providerOptions: { gateway: { only: [criador] } } }
+    : {};
+}
 
 type ItemCatalogo = {
   id: IdProvedorIA;
@@ -52,6 +75,12 @@ export const CATALOGO_IA: readonly ItemCatalogo[] = [
   {
     id: "openai",
     nome: "OpenAI (API)",
+    local: false,
+    implementado: true,
+  },
+  {
+    id: "vercel",
+    nome: "Vercel AI Gateway (vários modelos)",
     local: false,
     implementado: true,
   },
@@ -98,11 +127,23 @@ export function modeloLocal() {
   return process.env.JARDIS_MODELO_MOTOR ?? "qwen3.5:2b";
 }
 
-function precoDe(cfg: ConfigIA, provedor: string, modelo: string) {
-  return (
-    cfg.precos.find((p) => p.provedor === provedor && p.modelo === modelo) ??
-    null
+/**
+ * Preço registrado e VÁLIDO (com fonte). Promoção/crédito vencido deixa de valer → sem preço → bloqueio.
+ * Preço zero nunca libera chamada: a reserva exige valor positivo (o Jardis não confirma gratuidade).
+ */
+export function precoDe(
+  cfg: ConfigIA,
+  provedor: string,
+  modelo: string,
+  hoje = new Date().toISOString().slice(0, 10),
+) {
+  const p = cfg.precos.find(
+    (x) => x.provedor === provedor && x.modelo === modelo,
   );
+  if (!p) return null;
+  if (p.validoAte && p.validoAte < hoje) return null;
+  if (p.entradaPorMilhaoUSD <= 0 && p.saidaPorMilhaoUSD <= 0) return null;
+  return p;
 }
 
 /** O que falta para um provedor externo poder responder (null = nada falta). */
@@ -117,7 +158,7 @@ function faltaParaExterno(
   const modelo = cfg.modelos[id];
   if (!modelo) return "modelo não configurado";
   if (!precoDe(cfg, id, modelo))
-    return "preço do modelo sem fonte registrada (sem preço não há estimativa nem reserva)";
+    return "preço do modelo sem fonte registrada, zerado ou vencido (sem preço válido não há estimativa nem reserva)";
   if (!cfg.autorizados[id]) return "não autorizado pelo proprietário";
   return null;
 }
@@ -269,6 +310,8 @@ export async function escolherMotorConversa(
   if (!reserva?.id)
     return local(`orçamento: ${reserva?.motivo ?? "reserva recusada"}`);
 
+  const url = URL_PROVEDOR[id as ProvedorRemoto];
+  if (!url) return local("provedor sem endereço implementado");
   const motor = criarMotorCompativelOpenAI({
     id,
     nome: item.nome,
@@ -277,7 +320,7 @@ export async function escolherMotorConversa(
     local: false,
     pago: true,
     capacidades: ["conversar", "fluxo"],
-    urlBase: () => "https://api.openai.com",
+    urlBase: () => url,
     // A credencial é decifrada só aqui, no servidor, e vai apenas no cabeçalho do pedido.
     cabecalhos: () => ({ Authorization: `Bearer ${chave}` }),
     caminhoSaude: "/v1/models",

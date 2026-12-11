@@ -74,6 +74,9 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
 - [ ] Etapa 12.1 (formação do agente 01, 2026-12-10): repetir a pesquisa de distribuidores de motopeças em BH e Contagem com a SerpApi,
   conferir a tabela na conversa, os descartados, a ausência da Análise Comercial, a ficha e uma correção aprovada
   (`FORMACAO-DE-AGENTES.md`). Pendentes: correções em linguagem natural pela conversa e um agente de qualificação aprofundada (não autorizados).
+- [ ] Etapa 12.1 (aperfeiçoamento, ficha 1.1.0): repetir a pesquisa real e conferir avaliação/reformulação, nomes, contatos
+  apontados e o motivo do encerramento (`FORMACAO-DE-AGENTES.md` §10). Decidir se autoriza a SerpApi Google Maps (1 pesquisa por
+  requisição) para fornecedores regionais.
 
 ## Próximas fases em detalhe (dependem de autorização)
 

@@ -202,3 +202,7 @@ experiência aprovada pelo proprietário. **Mudanças de comportamento em relaç
 o pedido menciona comparação, preços, cotação, análise ou negociação; o limite de consultas por tarefa vem de Configurações →
 Provedores e consumo (`consultasPorTarefa`, padrão 4); perguntas como “Quem vende colchões no atacado?” viram tarefa.
 Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md).
+
+**Ficha 1.1.0 (2026-12-10):** a 4ª e a 5ª etapas passaram a ser “Avaliar e reformular a estratégia” e “Verificar e consolidar a
+entrega” (eventos `avaliacao` e `reformulacao`). Limites do agente: 12 páginas e 12 chamadas ao modelo; consultas continuam
+limitadas pela configuração. Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md) §10.

@@ -465,3 +465,7 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | Avaliação profissional (`scripts/avaliacao/`) | ✅ 5 segmentos, 0 falhas | Com e sem o Qwen 3.5 2B; nenhuma consulta real |
 | Qualidade em pesquisa real | 🌐 depende de serviço externo | Aguarda a validação manual com a SerpApi |
 | Correções em linguagem natural pela conversa | 🔵 planejado | Hoje pela página da tarefa |
+| Avaliação e reformulação limitadas (ficha 1.1.0) | ✅ testado com fontes simuladas e com a reprodução da tarefa real | `lib/sourcing/estrategia.ts` |
+| Identificação empresarial e coerência de contatos | ✅ testado | `lib/sourcing/identidade.ts` |
+| Resultados locais do Google (mesma resposta da SerpApi) | ✅ testado com simuladores · 🌐 depende do Google devolver o bloco | Sem consumo adicional |
+| SerpApi Google Maps / Google Local | 🔵 avaliado, não habilitado | 1 pesquisa por requisição; exige autorização |

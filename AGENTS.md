@@ -269,7 +269,9 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     critérios gerais (tipo, produto, localizações, restrições, premissas declaradas), nunca por segmento. Colaboração só quando
     pedida (Análise Comercial só com pedido de comparação/preço/cotação). Entrega com a lista na resposta principal. Experiência do
     agente (`experiencias_agentes`) só vale **aprovada pelo proprietário**; o agente nunca altera ficha, instruções, permissões ou
-    competências. Avaliação profissional com fontes simuladas (`scripts/avaliacao/`), sem créditos reais. Detalhes: `docs/FORMACAO-DE-AGENTES.md`.
+    competências. Avaliação profissional com fontes simuladas (`scripts/avaliacao/`), sem créditos reais. Antes de concluir, o agente
+    **avalia o próprio trabalho** e reformula só dentro do orçamento, sem consultas equivalentes e com encerramento justificado; nova
+    modalidade de pesquisa paga (ex.: Google Maps da SerpApi) só com autorização. Detalhes: `docs/FORMACAO-DE-AGENTES.md` (§10).
 
 ## 4. Stack obrigatória da plataforma própria (web)
 
@@ -328,6 +330,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 12.1 (residuais) | Correções residuais após o Codex: o modelo não contradiz os registros (listagem pura pelo código; negação global dos tipos recuperados descartada), empresa ativa só em mensagem empresarial, limite do 2B em ciência comprovado; avaliação do isolamento de builds sem alterar configurações (`docs/MEMORIA-E-APRENDIZADO.md` §27) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 | 12.1 (pesquisa e provedores) | Causa da 1ª pesquisa real (DuckDuckGo sem resposta, comprovado pelos eventos); central de pesquisa (SerpApi gratuita + DuckDuckGo, franquia pela Account API, reservas, cache, telemetria); provedores de IA pela política (OpenAI só simulada; Gemini/Claude só contrato); controles financeiros e cofre; Configurações → Provedores e consumo e → Voz; dica de vocabulário na transcrição; afirmação falsa de memória descartada; isolamento de builds; regra 46 (`docs/PESQUISA-E-PROVEDORES.md`) | Implementada e testada; **aguarda a validação manual** (junto da 12.1) |
 | 12.1 (formação do agente 01) | Diagnóstico da tarefa reprovada e04d7b12 (pelos registros, sem consultas novas); Pesquisa de Fornecedores como Especialista em Sourcing: ficha 1.0.0, interpretação natural, tipo de fornecedor e cidade com evidência, leitura priorizada, duplicidades, cobertura e complemento, entrega em tabela, Análise só quando pedida, limite de consultas por tarefa, experiência aprovada (migração 0009), ficha no Admin, avaliação profissional em 5 segmentos; regra 47 (`docs/FORMACAO-DE-AGENTES.md`) | Implementada e testada com fontes simuladas; **aguarda a validação manual** (com pesquisa real autorizada) |
+| 12.1 (aperfeiçoamento do agente 01) | 2ª validação reprovada (tarefa d4fbc351): causas comprovadas pelos registros e pelo cache (listas de diretório lidas como uma empresa, localidade como nome, forma composta do produto, distribuidora perdida na falha de leitura, encerramento prematuro); ciclo avaliar → reformular → verificar limitado; identificação empresarial e coerência de contatos; resultados locais da mesma resposta do Google; ficha 1.1.0; reprodução offline da tarefa real | Implementado e testado com fontes simuladas e com os registros preservados; **aguarda a validação real do proprietário** |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

@@ -174,6 +174,11 @@ O acesso exige `motores:configurar` (hoje, só o proprietário), conferido no se
 > (`pesquisa.consultasPorTarefa`). O executor usa o menor valor entre ele e o limite do agente; localizações sem consulta são
 > avisadas na entrega (`FORMACAO-DE-AGENTES.md`).
 
+> **Resultados locais (2026-12-10):** o adaptador SerpApi lê também o bloco `local_results` (até 5 empresas) que vem na MESMA
+> resposta da pesquisa Google — sem requisição adicional. Os resultados ganham o campo opcional `local` (nome, categoria,
+> endereço, telefone, site); o contrato continua retrocompatível. As APIs Google Maps e Google Local (1 pesquisa cada) **não**
+> são usadas sem autorização (`FORMACAO-DE-AGENTES.md` §10.3).
+
 ## 8. Voz
 
 **O que o painel oferece:**

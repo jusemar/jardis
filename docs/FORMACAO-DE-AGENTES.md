@@ -171,3 +171,103 @@ variados, páginas sem texto, bloqueios) só será conhecida na validação com 
 - Qualificação aprofundada (agente próprio): não criado, por determinação.
 - Validação real com a SerpApi: depende do proprietário.
 - A interpretação deixa expressões como “na cor preta” dentro do produto (não inventa localização).
+
+## 10. Aperfeiçoamento após a 2ª validação reprovada — ficha 1.1.0 (2026-12-10)
+
+### 10.1 Diagnóstico da tarefa `d4fbc351-8c0b-4d8d-8fa8-178ba3f1e701`
+
+Fonte: só os registros (tarefa, eventos, `consumo_servicos` e o cache da central). Nenhuma consulta nova.
+
+**O que funcionou:**
+- interpretação: tipo distribuidor, produto motopeças, Belo Horizonte (MG) e Contagem;
+- sem Análise Comercial;
+- a Nooo não apareceu nas consultas, e nada do conhecimento interno foi enviado.
+
+**Consumo:**
+- 2 consultas SerpApi/Google, ambas pagas pela franquia (`doCache = 0`): “distribuidora de motopeças Belo Horizonte MG” (8 resultados) e “distribuidora de motopeças Contagem” (7);
+- o cache **não influenciou** esta execução. Ele expira em 24 h: a mesma consulta repetida nesse prazo viria do cache, sem custo e com os mesmos resultados.
+
+**O que o Google devolveu:**
+- **Nenhum site próprio de distribuidora.** Vieram:
+  - guias de empresas (fichas e listas);
+  - listas por CNAE de varejo;
+  - perfis e posts do Instagram e do Facebook;
+  - um mapa (maptons) com a “Nacional Distribuidora de Motopeças Contagem”.
+- Os resultados locais (`local_results`) não eram lidos pela central. Não dá para saber se vieram, porque a resposta bruta não foi guardada.
+
+**Causas comprovadas:**
+
+| # | Falha | Classificação |
+|---|---|---|
+| 1 | Listas de várias empresas (`guia.contagem.br/…/pagina2`, “223 endereços”) e fichas de guia foram tratadas como site próprio de **uma** empresa. Telefones e endereços de empresas diferentes foram misturados: “MG MOTO PECAS” ficou com um telefone (11) e um endereço no PA | extração/categorização (código) |
+| 2 | Nomes de localidade apresentados como empresa (“Belo Horizonte MG”, “Belo Horizonte, MG”): na escolha do nome pelo título, a parte “cidade UF” vencia | identificação (código) |
+| 3 | “Moto peças” / “MOTO PECAS” não era reconhecido como “motopeças”, o que gerou a pendência “oferta não confirmada” | extração (código) |
+| 4 | A única distribuidora clara (Nacional, no mapa) foi **perdida**: a leitura falhou e o resumo do buscador, com nome, endereço e telefone, foi descartado | estratégia (código) |
+| 5 | “Cobertura atendida” contou prováveis **sem tipo comprovado** e encerrou com 2 de 4 consultas, sem reformular | avaliação/encerramento (código) |
+| 6 | Na consolidação, duas fichas do mesmo guia foram unidas pelo domínio | consolidação (código) |
+| 7 | O 2B classificou 4 páginas de guia como “varejista”. Ancorado numa palavra da página inteira, deu “distribuidor” a uma ficha (a palavra vinha de outra parte da página) | modelo (limitação) + ancoragem ampla (código) |
+
+A maior parte das falhas é do código e da estratégia, não do modelo.
+
+### 10.2 Correções (gerais, sem regra por segmento ou cidade)
+
+- **Ciclo profissional limitado:** compreender → planejar → executar → **avaliar** → **reformular** → verificar → entregar (`lib/sourcing/estrategia.ts`).
+  - **Avaliação por localização:** “atendida” = ao menos 1 confirmado; “parcial” = só compatíveis a verificar; “sem resultado”.
+  - **Reformulação:** outra formulação do tipo, sinônimos comerciais e sinais B2B (“para lojistas”, “para revenda”), e fontes locais (“telefone endereço”). Começa pela localização menos tentada.
+  - **Verificação:** pesquisa o candidato promissor pelo nome e pela cidade.
+  - **Limites:** nunca uma consulta equivalente (mesmas palavras relevantes), no máximo 6 rodadas, e dentro do orçamento da tarefa.
+  - **Encerramento sempre justificado:** qualidade suficiente, orçamento esgotado, duas rodadas sem novos, estratégias esgotadas ou franquia indisponível.
+- **Identificação** (`lib/sourcing/identidade.ts`):
+  - localidade × nome;
+  - ficha × lista de diretório;
+  - leitura só do **trecho da empresa** numa ficha de guia;
+  - DDD de outro estado e endereço em outra UF são **apontados** (o contato não é descartado);
+  - domínios de guias e mapas não unem empresas;
+  - títulos truncados (“…”);
+  - “Cidade (UF)” no pedido.
+- **Falha de leitura** não apaga o candidato: o resumo do buscador é avaliado (`site_nao_lido`).
+- **Confirmação por terceiros** (guia/mapa), só quando:
+  - o tipo está no próprio nome da empresa (ou na categoria do mapa);
+  - a localidade está confirmada;
+  - o produto aparece;
+  - há contato coerente com a região.
+
+  A entrega rotula esses casos (“confirmado por guia/mapa”).
+- **Produto:** formas compostas e com hífen (“moto peças” = “motopeças” = “moto-peças”).
+- **Limites do agente:** 12 páginas e 12 chamadas ao modelo. As consultas continuam limitadas pela configuração (padrão 4).
+- **Entrega:** mostra reformulações, motivo do encerramento e confirmação por terceiros. Os eventos novos (`avaliacao`, `reformulacao`) aparecem na página da tarefa.
+
+### 10.3 Pesquisa empresarial local pela SerpApi
+
+Documentação consultada em 2026-12-10: `serpapi.com/local-pack`, `/google-maps-api`, `/google-local-api` e `/pricing`.
+
+| Modalidade | Custo | Decisão |
+|---|---|---|
+| `local_results` dentro da resposta da pesquisa Google já feita | Documentado como parte do mesmo JSON: nenhuma requisição adicional | **Aproveitado** pela central (até 5 empresas: nome, categoria, endereço, telefone, site) |
+| Google Maps API (`engine=google_maps`) | Requisição própria; cada resposta bem-sucedida conta 1 pesquisa da mesma franquia (250/mês no plano gratuito); paginação provavelmente também (não documentado) | **Não habilitada.** Pode ser a melhor fonte para empresas regionais, mas depende de autorização e de um orçamento por tarefa |
+| Google Local API (`engine=google_local`) | Requisição própria (1 pesquisa) | **Não habilitada** (mesmo motivo) |
+
+A página de preços não informa se o plano gratuito cobre todas as APIs. Pesquisas em cache (1 h, parâmetros idênticos) não contam.
+
+### 10.4 Avaliação
+
+- **Cenários fictícios:** 9 cenários (`scripts/avaliacao/pesquisador-cenarios.ts`), 0 falhas profissionais, sem modelo e com o Qwen 3.5 2B.
+  - Do 2B: 23 propostas; tipo igual à decisão final em 18, diferente em 4, indeterminado em 1.
+  - Casos novos:
+    - nenhum confirmado na 1ª tentativa, depois reformulação;
+    - resultados irrelevantes;
+    - cobertura geográfica insuficiente;
+    - nomes de localidade;
+    - ficha de diretório com dados de outra empresa;
+    - DDD de outro estado;
+    - resultados locais;
+    - franquia esgotada;
+    - encerramentos justificados.
+- **Reprodução offline da tarefa real** (`scripts/avaliacao/reproduzir-tarefa-real.ts`): usa os resultados preservados no cache. As reformulações recebem “sem resultados”, porque não foram feitas, e as páginas não são lidas, porque os textos não foram preservados. Com as mesmas evidências:
+  - os nomes saem corretos;
+  - a Nacional Distribuidora é mantida (a verificar, com telefone 31) em vez de perdida;
+  - o WhatsApp com DDD de outro estado é apontado;
+  - as empresas do mesmo guia não se misturam;
+  - as 4 consultas são usadas (2 reformulações/verificações), com o motivo do encerramento.
+
+  **Não é prova de qualidade em pesquisa real.**

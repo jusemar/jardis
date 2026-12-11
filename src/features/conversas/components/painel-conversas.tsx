@@ -5,8 +5,10 @@
 // sintetizado (os seguintes são preparados durante a reprodução).
 // Voz: microfone com detecção automática de fala → Whisper local → fluxo → Kokoro local.
 import { useQueryClient } from "@tanstack/react-query";
+import { PanelLeftClose, PanelLeftOpen, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { SeletorFimDaFala } from "@/features/preferencias/components/seletor-fim-da-fala";
 import {
   formatarSegundos,
@@ -15,6 +17,7 @@ import {
 } from "@/features/preferencias/lib/fim-da-fala";
 import { transcreverAudio } from "@/features/voz/actions/transcrever-audio";
 import type { EventoFluxo } from "@/features/voz/lib/fala-progressiva";
+import { cn } from "@/lib/utils";
 
 import { aquecerMotor } from "../actions/conversa.actions";
 import { chavesConversas } from "../constants/chaves-query";
@@ -310,6 +313,14 @@ export function PainelConversas({
   }, []);
 
   const ocupado = processando || estado === "processando";
+  // Histórico de conversas RECOLHIDO por padrão (decisão do proprietário, 2026-12-10). Abrir/recolher só
+  // muda a visibilidade: não apaga conversas, não interrompe resposta, voz ou tarefas e não muda o contexto.
+  const [historicoAberto, setHistoricoAberto] = useState(false);
+  const novaConversa = () => {
+    interromperTudo();
+    setConversaId(null);
+    definirEstado("disponivel");
+  };
   const lista = (
     <ListaConversas
       contexto={contexto}
@@ -319,11 +330,7 @@ export function PainelConversas({
         setConversaId(id);
         definirEstado("disponivel");
       }}
-      aoNova={() => {
-        interromperTudo();
-        setConversaId(null);
-        definirEstado("disponivel");
-      }}
+      aoNova={novaConversa}
     />
   );
 
@@ -360,20 +367,66 @@ export function PainelConversas({
         </label>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-60 shrink-0 border-r p-3 lg:flex lg:flex-col">
-          {lista}
+        {/* Desktop: coluna que desliza (permanece montada: a lista e a conversa ativa são preservadas). */}
+        <aside
+          id="historico-conversas"
+          aria-label="Histórico de conversas"
+          inert={!historicoAberto}
+          className={cn(
+            "hidden shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col",
+            historicoAberto ? "w-60 border-r opacity-100" : "w-0 opacity-0",
+          )}
+        >
+          <div className="flex min-h-0 w-60 flex-1 flex-col p-3">{lista}</div>
         </aside>
         <section
           className="flex min-w-0 flex-1 flex-col"
           aria-label="Conversa atual"
         >
-          <details className="border-b px-3 py-2 lg:hidden">
-            <summary className="text-muted-foreground cursor-pointer text-sm">
-              Histórico de conversas
-            </summary>
-            <div className="mt-2 max-h-60 overflow-y-auto">{lista}</div>
-          </details>
-          <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+          {/* Telas menores: o mesmo histórico, abaixo da barra, quando aberto. */}
+          {historicoAberto && (
+            <div
+              id="historico-conversas-movel"
+              className="max-h-60 overflow-y-auto border-b px-3 py-2 lg:hidden"
+            >
+              {lista}
+            </div>
+          )}
+          <div className="flex items-center gap-2 border-b px-4 py-2">
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-expanded={historicoAberto}
+                aria-controls="historico-conversas historico-conversas-movel"
+                aria-label={
+                  historicoAberto
+                    ? "Recolher histórico de conversas"
+                    : "Mostrar histórico de conversas"
+                }
+                title={
+                  historicoAberto
+                    ? "Recolher histórico de conversas"
+                    : "Mostrar histórico de conversas"
+                }
+                onClick={() => setHistoricoAberto((v) => !v)}
+              >
+                {historicoAberto ? <PanelLeftClose /> : <PanelLeftOpen />}
+              </Button>
+              {!historicoAberto && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Nova conversa"
+                  title="Nova conversa"
+                  onClick={novaConversa}
+                >
+                  <SquarePen />
+                </Button>
+              )}
+            </div>
             <IndicadorEstado
               estado={gravador.gravando ? "escutando" : estado}
               detalhe={

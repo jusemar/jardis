@@ -9,7 +9,10 @@ import {
 import { iniciarTurnoDeConversa } from "@/features/motores/lib/fila-modelo";
 import { interromperExecucao } from "@/features/motores/lib/limites";
 import { limparResposta } from "@/features/motores/lib/motor-openjarvis";
-import type { UsoTokens } from "@/features/motores/types/motor";
+import type {
+  DetalheErroProvedor,
+  UsoTokens,
+} from "@/features/motores/types/motor";
 import {
   concluirUsoIA,
   type EscolhaMotor,
@@ -53,6 +56,7 @@ export async function POST(request: Request) {
     // preço com fonte, dados permitidos e reserva de orçamento (provedores-ia.ts).
     let escolha: EscolhaMotor | null = null;
     let uso: UsoTokens | undefined;
+    let erroProvedor: DetalheErroProvedor | undefined;
     let tGeracao = 0;
     const t0 = Date.now();
     const fila = falar
@@ -143,6 +147,14 @@ export async function POST(request: Request) {
             };
       } catch (erro) {
         const e = respostaDeErro(erro);
+        erroProvedor = e.detalhe;
+        if (e.detalhe)
+          console.error(
+            "[conversas] provedor",
+            escolha?.provedor,
+            escolha?.motor.modelo,
+            JSON.stringify(e.detalhe),
+          );
         const parcial = limparResposta(texto);
         // Interrompida: guarda o que já tinha sido dito (fiel ao que o usuário viu/ouviu).
         resultado = {
@@ -153,6 +165,7 @@ export async function POST(request: Request) {
             ...metadadosMotor(escolha),
             modo: "fluxo",
             erro: e.codigo,
+            ...(e.detalhe && { erroProvedor: e.detalhe }),
             primeiroTokenMs,
             ...extras,
           },
@@ -164,7 +177,10 @@ export async function POST(request: Request) {
           ok: resultado.estado === "concluida",
           latenciaMs: Date.now() - tGeracao,
           uso,
-          detalhe: { estadoTurno: resultado.estado },
+          detalhe: {
+            estadoTurno: resultado.estado,
+            ...(erroProvedor && { erroProvedor }),
+          },
         }).catch((erro) =>
           console.error("[conversas] consumo", (erro as Error).message),
         );

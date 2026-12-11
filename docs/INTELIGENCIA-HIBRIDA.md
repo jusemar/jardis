@@ -378,3 +378,17 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
   <modelo solicitado> (<motivo>)" (`substituicao` em `MensagemConversa`, campo opcional e retrocompatível). Resposta só do
   código aparece como "Jardis (código)". O cartão do provedor diz "Selecionado e liberado" (não "Em uso"): só a telemetria
   e o rodapé de cada mensagem comprovam execução.
+
+## 16. Primeira falha real do Gateway (2026-12-11)
+
+- **Registros:** duas tentativas do proprietário (conversas diferentes, 23:09:54 e 23:10:16 UTC), cada uma com uma chamada ao
+  Gateway (`openai/gpt-6-luna`, Chat Completions em fluxo, `temperature: 0.5`), resposta de erro em 0,5–0,7 s, sem tokens e
+  sem custo estimado; reserva conservadora de US$ 0,000596 cada (segue contando nos limites locais).
+- **Causa não determinável pelos registros:** o cliente descartava o corpo de erro e gravava só `indisponivel`; o código HTTP e a
+  mensagem do Gateway se perderam. Hipóteses abertas (não comprovadas): parâmetro não aceito pelo Luna em Chat Completions
+  (`temperature`), modelo fora da franquia gratuita, ou recusa de crédito/orçamento (402).
+- **Correção:** `ErroMotor.detalhe` (HTTP, `type`, `code` e mensagem do provedor, mascarada e com no máximo 300 caracteres; nunca
+  cabeçalhos) nos clientes Chat Completions e Responses; gravado em `mensagens.metadados.erroProvedor`, no `detalhe` da
+  telemetria de consumo e no log do servidor. A próxima tentativa revelará a causa exata.
+- **Sem alternativa local na conversa:** a conversa só cai no Qwen quando o provedor é bloqueado ANTES do envio; falha durante
+  a chamada termina em erro (comportamento existente; os agentes, ao contrário, seguem com o Qwen).

@@ -273,5 +273,7 @@ export function respostaDeErro(erro: unknown) {
     estado: (codigo === "interrompido" ? "interrompida" : "erro") as
       "interrompida" | "erro",
     conteudo: TEXTO_ERRO[codigo],
+    /** HTTP e erro original do provedor (mascarado), para diagnóstico; nunca vai ao texto da resposta. */
+    detalhe: erro instanceof ErroMotor ? erro.detalhe : undefined,
   };
 }

@@ -136,7 +136,10 @@ export function criarModeloDoAgente(
         ok: false,
         latenciaMs: Date.now() - t0,
         custoUSD: null,
-        detalhe: { erro: (erro as Error).message },
+        detalhe: {
+          erro: (erro as Error).message,
+          erroProvedor: (erro as { detalhe?: unknown }).detalhe ?? null,
+        },
       }).catch(() => undefined);
       return alternativa(p, `falha: ${(erro as Error).message}`);
     }

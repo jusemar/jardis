@@ -160,7 +160,11 @@ export function ferramentasComWebSearch(
           latenciaMs: Date.now() - t0,
           custoUSD: null,
           mecanismo: "openai_web_search",
-          detalhe: { erro: (erro as Error).message, consulta },
+          detalhe: {
+            erro: (erro as Error).message,
+            erroProvedor: (erro as { detalhe?: unknown }).detalhe ?? null,
+            consulta,
+          },
         }).catch(() => undefined);
         return naCentral(`falha: ${(erro as Error).message}`);
       }

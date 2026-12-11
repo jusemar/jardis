@@ -69,13 +69,61 @@ export type CodigoErroMotor =
   /** Provedor configurado, mas sem credencial no servidor. */
   | "sem_credencial";
 
+/** Erro devolvido pelo provedor (HTTP e corpo de erro), mascarado e curto: sem cabeçalhos nem credenciais. */
+export type DetalheErroProvedor = {
+  status: number;
+  tipo?: string;
+  codigo?: string;
+  mensagem?: string;
+};
+
 export class ErroMotor extends Error {
   constructor(
     public codigo: CodigoErroMotor,
     mensagem: string,
+    public detalhe?: DetalheErroProvedor,
   ) {
     super(mensagem);
   }
+}
+
+/**
+ * Lê o corpo de erro de uma resposta HTTP sem sucesso ({error:{message,type,code}} da OpenAI/Gateway ou texto),
+ * com segredos e identificadores pessoais mascarados e no máximo 300 caracteres. Causa (2026-12-11): o cliente
+ * descartava o corpo e gravava só "indisponível", o que impediu diagnosticar a 1ª falha real do Gateway.
+ */
+export async function detalheDoErro(
+  r: Response,
+  mascarar: (t: string) => { texto: string },
+): Promise<DetalheErroProvedor> {
+  const bruto = (await r.text().catch(() => "")).slice(0, 4000);
+  let tipo: string | undefined;
+  let codigo: string | undefined;
+  let mensagem = bruto;
+  try {
+    const j = JSON.parse(bruto) as {
+      error?: { message?: unknown; type?: unknown; code?: unknown } | string;
+      message?: unknown;
+    };
+    const e = typeof j.error === "object" && j.error ? j.error : undefined;
+    mensagem = String(
+      e?.message ?? (typeof j.error === "string" ? j.error : j.message) ?? "",
+    );
+    if (e?.type != null) tipo = String(e.type).slice(0, 80);
+    if (e?.code != null) codigo = String(e.code).slice(0, 80);
+  } catch {
+    // corpo não-JSON: fica o texto
+  }
+  const limpo = mascarar(mensagem.replace(/\s+/g, " ").trim()).texto.slice(
+    0,
+    300,
+  );
+  return {
+    status: r.status,
+    ...(tipo && { tipo }),
+    ...(codigo && { codigo }),
+    ...(limpo && { mensagem: limpo }),
+  };
 }
 
 export interface MotorInteligencia {

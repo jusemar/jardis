@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 
 import { mapearMensagem } from "@/features/conversas/lib/mapear";
 import { MODELOS_VERIFICADOS } from "@/features/motores/constants/modelos-verificados";
+import { criarMotorCompativelOpenAI } from "@/features/motores/lib/cliente-compativel-openai";
 import {
   chamarResponses,
   corpoResponses,
@@ -482,5 +483,51 @@ describe("modelo que respondeu × solicitado (2026-12-11)", () => {
     } as never);
     assert.equal(m.modelo, "openai/gpt-6-luna");
     assert.equal(m.substituicao, undefined);
+  });
+});
+
+describe("erro original do provedor preservado (2026-12-11)", () => {
+  test("HTTP, tipo, código e mensagem ficam no ErroMotor, com segredo mascarado", async () => {
+    const chave = "sk-" + "f".repeat(30); // chave FICTÍCIA no corpo do simulador
+    const motor = criarMotorCompativelOpenAI({
+      id: "sim",
+      nome: "Simulador",
+      provedor: "vercel",
+      modelo: "openai/modelo-ficticio",
+      local: false,
+      pago: true,
+      capacidades: ["conversar", "fluxo"],
+      urlBase: () => "https://simulador.invalid",
+      buscar: (async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: `Parâmetro não aceito pelo modelo (${chave})`,
+              type: "invalid_request_error",
+              code: "unsupported_value",
+            },
+          }),
+          { status: 400 },
+        )) as typeof fetch,
+    });
+    await assert.rejects(
+      async () => {
+        for await (const _ of motor.conversarEmFluxo({
+          mensagens: [{ papel: "usuario", conteudo: "oi" }],
+          sinal: new AbortController().signal,
+        }))
+          void _;
+      },
+      (e: unknown) => {
+        assert.ok(e instanceof ErroMotor);
+        assert.equal(e.codigo, "indisponivel");
+        assert.equal(e.detalhe?.status, 400);
+        assert.equal(e.detalhe?.tipo, "invalid_request_error");
+        assert.equal(e.detalhe?.codigo, "unsupported_value");
+        assert.match(e.detalhe?.mensagem ?? "", /não aceito/);
+        assert.ok(!(e.detalhe?.mensagem ?? "").includes(chave));
+        return true;
+      },
+    );
   });
 });

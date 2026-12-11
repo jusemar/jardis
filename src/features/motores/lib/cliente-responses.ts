@@ -5,7 +5,8 @@
 // chamador (autorização, credencial, preço e reserva de orçamento).
 import { z } from "zod";
 
-import { ErroMotor, type UsoTokens } from "../types/motor";
+import { detalheDoErro, ErroMotor, type UsoTokens } from "../types/motor";
+import { mascarar } from "./envio-minimo";
 
 export type WebSearchOpcoes = {
   /** low | medium | high: abrangência × custo (não garante número de fontes). */
@@ -266,6 +267,7 @@ export async function chamarResponses(
             ? "limite_atingido"
             : "indisponivel",
       `Provedor respondeu HTTP ${r.status}.`,
+      await detalheDoErro(r, mascarar),
     );
   return lerResposta(
     await r.json().catch(() => null),

@@ -7,6 +7,7 @@ import { z, type ZodType } from "zod";
 
 import {
   type CapacidadeMotor,
+  detalheDoErro,
   ErroMotor,
   type MotorInteligencia,
   type PedidoConversa,
@@ -14,6 +15,7 @@ import {
   type RespostaConversa,
   type UsoTokens,
 } from "../types/motor";
+import { mascarar } from "./envio-minimo";
 
 export type ConfigCompativelOpenAI = {
   id: string;
@@ -156,6 +158,7 @@ export function criarMotorCompativelOpenAI(
         throw new ErroMotor(
           r.status === 429 ? "limite_atingido" : "indisponivel",
           `Motor respondeu HTTP ${r.status}.`,
+          await detalheDoErro(r, mascarar),
         );
       return r;
     } catch (erro) {

@@ -12,6 +12,7 @@ import type { AgenteIA } from "@/features/plataforma/constants/configuracoes";
 
 // Inteligência do agente (só o proprietário altera): modelo e ferramenta de pesquisa INDEPENDENTES.
 // Trocar o modelo não muda a identidade, a ficha, o conhecimento ou as permissões do agente.
+// onSubmit (não `action`): a `action` do React 19 redefiniria os <select> após salvar.
 // Escolher um modelo pago não autoriza gasto: as pendências reais aparecem abaixo do formulário.
 
 const SELECT = "border-input bg-background h-9 rounded-md border px-2 text-sm";
@@ -34,7 +35,9 @@ export function FormInteligenciaAgente({
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
-      action={(d) =>
+      onSubmit={(e) => {
+        e.preventDefault();
+        const d = new FormData(e.currentTarget);
         iniciar(async () => {
           const n = Number(String(d.get("limite") ?? "0").replace(",", "."));
           const r = await salvarAgenteIAAcao(slug, {
@@ -50,8 +53,8 @@ export function FormInteligenciaAgente({
           });
           setAviso(r.ok ? (r.mensagem ?? "Salvo.") : r.erro);
           if (r.ok) router.refresh();
-        })
-      }
+        });
+      }}
     >
       <div className="space-y-1">
         <Label htmlFor="ia-provedor">Provedor do modelo</Label>

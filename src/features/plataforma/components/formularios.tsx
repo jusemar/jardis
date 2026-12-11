@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { type FormEvent, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,18 @@ import type {
 
 const CLASSE_SELECT =
   "border-input bg-background h-9 rounded-md border px-2 text-sm";
+
+/**
+ * Formulários de CONFIGURAÇÃO usam onSubmit (não `action`): no React 19 a `action` de formulário
+ * redefine os campos não controlados após o envio, e o <select> voltava à 1ª opção (ex.: "Ollama"),
+ * embora o valor salvo fosse outro — e um novo envio gravaria o valor errado.
+ */
+function aoEnviar(fn: (d: FormData) => void) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    fn(new FormData(e.currentTarget));
+  };
+}
 
 function useAcao() {
   const [pendente, iniciar] = useTransition();
@@ -148,7 +160,7 @@ export function FormOrcamento({ valor }: { valor: Orcamento }) {
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
-      action={(d) =>
+      onSubmit={aoEnviar((d) =>
         executar(() =>
           salvarConfiguracaoAcao("orcamento", {
             servicosPagos: d.get("servicosPagos") === "on",
@@ -159,8 +171,8 @@ export function FormOrcamento({ valor }: { valor: Orcamento }) {
             ),
             limitePorTarefaUSD: numeroOuZero(d.get("limitePorTarefaUSD")),
           }),
-        )
-      }
+        ),
+      )}
     >
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
         <input
@@ -212,7 +224,7 @@ export function FormPesquisa({ valor }: { valor: ConfigPesquisa }) {
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
-      action={(d) => {
+      onSubmit={aoEnviar((d) => {
         const limite = String(d.get("limiteMensalAutorizado") ?? "").trim();
         executar(() =>
           salvarConfiguracaoAcao("pesquisa", {
@@ -235,7 +247,7 @@ export function FormPesquisa({ valor }: { valor: ConfigPesquisa }) {
             ),
           }),
         );
-      }}
+      })}
     >
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -335,7 +347,7 @@ export function FormIA({
   return (
     <form
       className="space-y-3"
-      action={(d) =>
+      onSubmit={aoEnviar((d) =>
         executar(() =>
           salvarConfiguracaoAcao("ia", {
             ...valor,
@@ -353,8 +365,8 @@ export function FormIA({
               Object.keys(ROTULO_DADOS) as (keyof typeof ROTULO_DADOS)[]
             ).filter((k) => d.get(`dados-${k}`) === "on"),
           }),
-        )
-      }
+        ),
+      )}
     >
       <div className="space-y-1">
         <Label htmlFor="provedorPadrao">Provedor das conversas</Label>

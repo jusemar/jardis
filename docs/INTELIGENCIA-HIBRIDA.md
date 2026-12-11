@@ -342,3 +342,23 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
 | `testes/unidade/inteligencia-hibrida.testes.ts` (novo) | 23/23: corpo da Responses API (store=false, web_search, BR, json_schema, `only`, sem `models`), leitura (citações, fontes, buscas cobradas, raciocínio), custo sem dupla contagem, erros HTTP 401/402/429/5xx, ancoragem, saldo e geração do Gateway, retrocompatibilidade das configurações, catálogo |
 | `testes/integracao/inteligencia-hibrida.testes.ts` (novo) | 9/9: cadeia de bloqueios, preço vencido ou zerado, teto por tarefa atômico e do agente, modelo pelo Gateway com reserva e conciliação, envio mínimo e credencial fora do corpo, alternativa local com um aviso só, HTTP 402 sem segunda chamada, web search ancorada com consumo, bloqueio indo para a central, EgressGuard |
 | Regressão | Unidade 218/218 · integração 160/160 (1 asserção atualizada: o padrão do orçamento ganhou `limitePorTarefaUSD: 0`) · avaliação do pesquisador sem modelo: 0 falhas profissionais nos 12 cenários |
+
+## 14. Liberação do Gateway (2026-12-11)
+
+- **Causa do "volta para Ollama":** o valor era gravado corretamente (`provedorPadrao: "vercel"`), mas os formulários de
+  configuração usavam `<form action>`; no React 19 essa forma redefine os campos não controlados após o envio e o `<select>`
+  voltava à 1ª opção (Ollama). Um novo envio gravaria Ollama. Correção: `onSubmit` nos formulários de configuração
+  (provedores, pesquisa, limites e inteligência do agente). O estado "Configurado, não liberado" tinha outra causa: **nenhum
+  preço registrado** para `openai/gpt-6-luna` (sem preço válido não há estimativa nem reserva).
+- **Configuração local aplicada (auditada):** conversas pelo Gateway com `openai/gpt-6-luna`; Gateway autorizado; OpenAI direta
+  não autorizada; dados `publico` e `geral`; preço 0,10 / 0,01 / 0,50 por 1M e Web Search US$ 10/1.000 (fonte
+  developers.openai.com/api/docs/pricing, 2026-12-11; o Gateway não cobra acréscimo sobre tokens), modalidade
+  `franquia_renovavel`; limites 0,25 por solicitação, 0,25 por tarefa, 0,50 por dia, 1,00 por mês; Pesquisa de Fornecedores
+  com Luna pelo Gateway, OpenAI Web Search pelo Gateway (contexto `low`), alternativa Qwen local, teto do agente 0,25.
+- **Herança:** os agentes não herdam o provedor das conversas; cada um tem a própria configuração (`agentes`) e, sem ela,
+  usa o Qwen local. Hoje só a Pesquisa de Fornecedores usa modelo; a Análise Comercial é só código. Extrator de conhecimento,
+  intenção e voz continuam locais.
+- **Limitações:** acima de 272K tokens de entrada o Luna custa 2× (entrada/cache) e 1,5× (saída); o esquema de preço não tem
+  faixas, mas os pedidos do Jardis ficam muito abaixo disso (conversa com contexto seletivo; agente com página mascarada e
+  saída de 600 tokens). Não está confirmado se o crédito gratuito do Gateway cobre o Luna e a Web Search; sem saldo, o Gateway
+  recusa (402) e o Jardis volta ao Qwen local e à central de pesquisa.

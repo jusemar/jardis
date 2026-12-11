@@ -271,3 +271,60 @@ A página de preços não informa se o plano gratuito cobre todas as APIs. Pesqu
   - as 4 consultas são usadas (2 reformulações/verificações), com o motivo do encerramento.
 
   **Não é prova de qualidade em pesquisa real.**
+
+## 11. Google Maps pela SerpApi — ficha 1.2.0 (2026-12-10)
+
+**Autorização:** o proprietário autorizou o Google Maps pela SerpApi **exclusivamente dentro da franquia gratuita**. Nenhuma cobrança foi habilitada e nenhum crédito real foi consumido na implementação.
+
+**Fontes:** `serpapi.com/google-maps-api` e `/maps-local-results`, consultadas em 2026-12-10.
+
+### 11.1 Integração à central de pesquisa
+
+- **Requisição:** `engine=google_maps`, `type=search`, `hl=pt-br`, `google_domain=google.com.br`. A cidade vai no próprio `q`: a documentação diz que `location` exige zoom (`z`/`m`) e não combina com `ll`.
+- **Resposta:** `local_results` (lista de empresas) ou `place_results` (um único lugar).
+- **Dados aproveitados:** nome, categoria, endereço, telefone, site e o CID do Maps (`data_cid`, que vira o link público).
+- **Franquia e consumo:**
+  - a reserva atômica é por provedor (`serpapi`), então o Maps usa a **mesma franquia** e as mesmas proteções (saldo oficial, limite por hora, teto autorizado);
+  - cada consulta é uma linha em `consumo_servicos`, com `mecanismo = google_maps`;
+  - a paginação (`start` = 20, 40…) é **outra requisição e outra reserva**, registrada com `detalhe.pagina`. O agente não pagina, porque o limite de 4 consultas é compartilhado.
+- **Cache:** a chave inclui o mecanismo e a página. A mesma frase no mapa e na web são pesquisas diferentes.
+- **Falhas:** sem SerpApi, sem franquia ou com falha, a central usa o **DuckDuckGo automaticamente** com a mesma frase. O agente então registra essa consulta como pesquisa na web e não a repete.
+- **Painel:** Configurações → Provedores e consumo mostra a SerpApi “por mecanismo” (Google, Google Maps, Bing), com sucessos, falhas e cache.
+
+### 11.2 Estratégia do agente
+
+- **Ordem das fontes:**
+  - **Fornecedores regionais** (cidade ou estado): o plano começa pelo mapa em cada localização. Depois vem a pesquisa normal do Google, para complementar (sites próprios e guias) e verificar (nome + cidade).
+  - **País inteiro:** só a pesquisa normal.
+- **Orçamento:** o limite da tarefa (padrão 4) é **compartilhado** entre os mecanismos. Não foi aumentado.
+- **Quando uma localização está suficientemente pesquisada** (relevância e abrangência):
+  - com **3 confirmados**; ou
+  - com ao menos **1 confirmado depois de pesquisadas todas as fontes pertinentes** (mapa e web).
+
+  Um único achado no mapa não encerra a cidade.
+- **Categoria do mapa:**
+  - é **indício de conteúdo, não identidade**: sozinha, não comprova a atividade (por exemplo, “Atacadista de…”) e não permite a confirmação por terceiros;
+  - a empresa fica “a verificar”, com a ressalva “Tipo indicado só pela categoria do mapa…”;
+  - a confirmação por terceiros continua exigindo o tipo no próprio nome, a localidade confirmada, o produto e um contato coerente.
+- **Empresa do mapa com site:** o **site próprio é lido**, sem consumir pesquisa (confirmação por site próprio). O telefone e o endereço do mapa completam o que a página não publicou, marcados como trecho do buscador.
+- **Separação das empresas:** cada empresa do mapa é um candidato próprio, chaveado pelo nome. DDD de outro estado continua apontado.
+- **Mecanismo nas evidências:**
+  - por consulta (`dados.buscas`, página da tarefa e entrega);
+  - por fornecedor (“Encontrado em”, selo na página da tarefa);
+  - por reformulação.
+
+### 11.3 Testes
+
+- **Unidade (187):** parâmetros e respostas do Maps, categoria × identidade, abrangência, equivalência por mecanismo, complemento do mapa.
+- **Integração (147):**
+  - Maps pela mesma franquia: cada consulta e página contadas, dados estruturados, mesma frase na web ≠ cache do mapa;
+  - Maps sem SerpApi cai no DuckDuckGo;
+  - novo cenário `eletricos-mapa`: mapa primeiro, web para complementar, 4 consultas, categoria “atacadista” não confirma, varejista descartado, DDD apontado, site lido, mecanismo nas evidências.
+- **Avaliação:** 10 cenários fictícios, 0 falhas sem o modelo.
+- **Reprodução offline da tarefa d4fbc351:** como não há dados do mapa preservados, cai na pesquisa normal. Não comprova a qualidade do Maps real.
+
+### 11.4 Limitações
+
+- A qualidade real do Maps para cada segmento só será conhecida na validação do proprietário.
+- A cobertura das APIs no plano gratuito e o custo da paginação não constam da documentação. A conta do proprietário (Account API) mostrará o consumo.
+- A categoria “Loja de…” no mapa ainda leva ao descarte por varejo, com a evidência mostrada. Uma distribuidora cadastrada como “loja” no Google pode ser descartada.

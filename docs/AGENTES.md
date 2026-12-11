@@ -206,3 +206,8 @@ Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md).
 **Ficha 1.1.0 (2026-12-10):** a 4ª e a 5ª etapas passaram a ser “Avaliar e reformular a estratégia” e “Verificar e consolidar a
 entrega” (eventos `avaliacao` e `reformulacao`). Limites do agente: 12 páginas e 12 chamadas ao modelo; consultas continuam
 limitadas pela configuração. Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md) §10.
+
+**Ficha 1.2.0 (2026-12-10):** fornecedores regionais são procurados primeiro no Google Maps (SerpApi, mesma franquia e mesmo
+limite de consultas da tarefa), com a pesquisa normal do Google para complementar e verificar. `FerramentasAgente.busca` aceita
+`opcoes.mecanismo = "google_maps"` (retrocompatível: ferramentas sem mapa fazem a pesquisa normal; o mecanismo efetivo vem em
+`motor`). Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md) §11.

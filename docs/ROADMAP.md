@@ -75,8 +75,8 @@ Funcionalidades secundárias (gestão de equipes, convites, planos comerciais, a
   conferir a tabela na conversa, os descartados, a ausência da Análise Comercial, a ficha e uma correção aprovada
   (`FORMACAO-DE-AGENTES.md`). Pendentes: correções em linguagem natural pela conversa e um agente de qualificação aprofundada (não autorizados).
 - [ ] Etapa 12.1 (aperfeiçoamento, ficha 1.1.0): repetir a pesquisa real e conferir avaliação/reformulação, nomes, contatos
-  apontados e o motivo do encerramento (`FORMACAO-DE-AGENTES.md` §10). Decidir se autoriza a SerpApi Google Maps (1 pesquisa por
-  requisição) para fornecedores regionais.
+  apontados e o motivo do encerramento (`FORMACAO-DE-AGENTES.md` §10). Google Maps autorizado e implementado (ficha 1.2.0,
+  §11): validar na pesquisa real o mapa primeiro, o complemento pelo Google e o consumo por mecanismo no painel.
 
 ## Próximas fases em detalhe (dependem de autorização)
 

@@ -468,4 +468,5 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | Avaliação e reformulação limitadas (ficha 1.1.0) | ✅ testado com fontes simuladas e com a reprodução da tarefa real | `lib/sourcing/estrategia.ts` |
 | Identificação empresarial e coerência de contatos | ✅ testado | `lib/sourcing/identidade.ts` |
 | Resultados locais do Google (mesma resposta da SerpApi) | ✅ testado com simuladores · 🌐 depende do Google devolver o bloco | Sem consumo adicional |
-| SerpApi Google Maps / Google Local | 🔵 avaliado, não habilitado | 1 pesquisa por requisição; exige autorização |
+| SerpApi Google Maps | ✅ implementado e testado com simuladores · 🌐 depende da franquia gratuita (aguarda validação real) | 1 pesquisa por requisição/página; mesmo limite por tarefa (ficha 1.2.0) |
+| SerpApi Google Local | 🔵 avaliado, não habilitado | 1 pesquisa por requisição |

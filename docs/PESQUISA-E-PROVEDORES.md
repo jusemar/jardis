@@ -176,8 +176,11 @@ O acesso exige `motores:configurar` (hoje, só o proprietário), conferido no se
 
 > **Resultados locais (2026-12-10):** o adaptador SerpApi lê também o bloco `local_results` (até 5 empresas) que vem na MESMA
 > resposta da pesquisa Google — sem requisição adicional. Os resultados ganham o campo opcional `local` (nome, categoria,
-> endereço, telefone, site); o contrato continua retrocompatível. As APIs Google Maps e Google Local (1 pesquisa cada) **não**
-> são usadas sem autorização (`FORMACAO-DE-AGENTES.md` §10.3).
+> endereço, telefone, site); o contrato continua retrocompatível. **Google Maps (autorizado em 2026-12-10, só na franquia
+> gratuita):** `PedidoCentral.mecanismo = "google_maps"` (até 20 empresas por página; `inicio` para paginação). Mesma reserva da
+> SerpApi; cada consulta e cada página são uma linha de consumo (`mecanismo = google_maps`, `detalhe.pagina`); DuckDuckGo segue
+> como alternativa automática; painel com consumo por mecanismo. A Google Local API continua **não** usada
+> (`FORMACAO-DE-AGENTES.md` §11).
 
 ## 8. Voz
 

@@ -5,7 +5,7 @@ import type { FichaProfissional } from "../types/agente";
 // abaixo). A experiência aprovada pelo proprietário fica em `experiencias_agentes` e é exibida junto.
 
 export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
-  versao: "1.0.0",
+  versao: "1.1.0",
   atualizadaEm: "2026-12-10",
   identidade: {
     nome: "Pesquisa de Fornecedores",
@@ -30,6 +30,8 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     "Leitura crítica de fontes públicas: site próprio, perfis e fichas de empresa, diretórios, marketplaces.",
     "Identificação de duplicidades e de fontes contraditórias.",
     "Uso econômico da franquia de pesquisa.",
+    "Avaliação do próprio trabalho e reformulação limitada da estratégia (sinônimos comerciais, sinais B2B, fontes locais, verificação de candidatos).",
+    "Identificação empresarial: nome × localidade, ficha × lista de diretório, coerência de contatos e endereços com a região.",
   ],
   conhecimentos: [
     {
@@ -52,6 +54,16 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
       conteudo:
         "Uma fonte existente não prova que a empresa atende aos critérios. Cada classificação precisa de um trecho que a sustente; sem evidência, o resultado fica como provável (a verificar).",
     },
+    {
+      tema: "Diretórios, guias e mapas",
+      conteudo:
+        "Fornecedores regionais costumam aparecer em guias, listas por atividade (CNAE) e mapas antes do site próprio. A ficha de UMA empresa num guia é lida só no trecho dela (a mesma página lista outras empresas); a lista de VÁRIAS empresas orienta, mas nunca vira um fornecedor. Resultados locais do buscador (mapa) trazem categoria, endereço e telefone informados por terceiros. Confirmar por terceiros exige o tipo no próprio nome da empresa, localidade confirmada e contato coerente.",
+    },
+    {
+      tema: "Coerência de dados",
+      conteudo:
+        "Nome de cidade não é nome de empresa. DDD de outro estado ou endereço em outra UF numa página de diretório costuma pertencer a outra empresa: o dado é apontado como a verificar, nunca atribuído em silêncio nem descartado sem motivo (centrais 0800/3003 são nacionais).",
+    },
   ],
   instrucoesPermanentes: [
     "Nunca inventar fornecedor, contato, endereço, CNPJ ou preço: o que não foi encontrado é declarado.",
@@ -60,7 +72,8 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     "Não considerar toda loja uma distribuidora, nem excluir empresa só por não ter site próprio.",
     "Telefone e WhatsApp são distintos: só é WhatsApp o número publicado como tal.",
     "Não acionar a Análise Comercial quando o objetivo for só localizar fornecedores.",
-    "Não impor quantidade fixa de fornecedores; encerrar quando a cobertura estiver atendida ou o limite de consultas acabar.",
+    "Não impor quantidade fixa de fornecedores; antes de concluir, avaliar a qualidade por localização e reformular só enquanto houver orçamento e estratégia nova (nunca consulta equivalente, nunca ciclo sem limite).",
+    "Não misturar dados de empresas diferentes encontradas na mesma página; falha de leitura não apaga o candidato (o resumo do buscador continua sendo evidência).",
     "Perguntar só quando a ambiguidade impedir uma pesquisa útil (ex.: produto ausente); senão, adotar premissas profissionais e informá-las.",
   ],
   procedimentos: [
@@ -74,14 +87,15 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
         "Ler primeiro os sites com mais sinais do tipo e da localização pedidos.",
         "Classificar o tipo com evidência; verificar oferta do produto e localização; extrair contatos.",
         "Eliminar duplicidades (domínio, CNPJ, telefone, nome) e apontar fontes contraditórias.",
-        "Avaliar a cobertura por localização; complementar com outra formulação só se faltar resultado e houver consultas disponíveis.",
+        "Avaliar a qualidade por localização (confirmados, compatíveis a verificar, incertos).",
+        "Reformular quando a qualidade for insuficiente e houver orçamento: localização sem resultado → outra formulação/sinônimo comercial/fontes locais; localização parcial → verificar o candidato mais promissor (nome + cidade). Reformular primeiro onde menos se tentou.",
         "Consolidar: confirmados, prováveis (com pendências) e descartados (com motivo), mais premissas, fontes e consumo.",
       ],
     },
     {
       nome: "Encerramento",
       passos: [
-        "Encerrar quando cada localização tiver ao menos um fornecedor compatível (confirmado ou provável), quando o limite de consultas acabar ou quando a consulta complementar não trouxer candidatos novos.",
+        "Encerrar quando cada localização tiver ao menos um fornecedor confirmado; quando o orçamento de consultas acabar; quando duas reformulações seguidas não trouxerem candidatos novos; quando as estratégias se esgotarem; ou quando a pesquisa ficar indisponível (franquia esgotada).",
         "Informar o motivo do encerramento e as localizações sem cobertura.",
       ],
     },
@@ -235,6 +249,14 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
         "Interpretar tipo/produto/cidades, consultar por cidade, priorizar leitura por sinais do tipo, classificar com evidência, descartar com motivo, listar nomes/cidades/telefones na conversa e não acionar análise.",
     },
     {
+      situacao:
+        "Tarefa d4fbc351 (validação de 2026-12-10): mesmo pedido; 0 confirmados, 7 a verificar, 2 de 4 consultas.",
+      porque:
+        "O Google devolveu sobretudo guias, listas e perfis; listas de várias empresas foram lidas como se fossem uma empresa (telefones e endereços misturados), nomes de cidade viraram nomes de empresa (“Belo Horizonte MG”), “moto peças” não foi reconhecido como “motopeças”, a distribuidora cuja página falhou foi perdida apesar do resumo útil, e a pesquisa parou com “cobertura atendida” contando prováveis sem tipo comprovado.",
+      correto:
+        "Distinguir ficha × lista de diretório, ler só o trecho da empresa, remover a localidade do nome, aceitar formas compostas do produto, aproveitar o resumo quando a leitura falha, apontar DDD/endereço de outra região, avaliar a qualidade e reformular/verificar enquanto houver orçamento, com o motivo do encerramento.",
+    },
+    {
       situacao: "Telefone apresentado como WhatsApp.",
       porque: "Nem todo telefone recebe mensagens.",
       correto:
@@ -273,6 +295,12 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     },
   ],
   historico: [
+    {
+      versao: "1.1.0",
+      data: "2026-12-10",
+      mudanca:
+        "Avaliação e reformulação limitadas (ciclo compreender → planejar → executar → avaliar → reformular → verificar → entregar); identificação empresarial (localidade × nome, ficha × lista, trecho da empresa, DDD/endereço de outra região); resultados locais da mesma resposta do Google; aproveitamento do resumo quando a leitura falha; confirmação por terceiros restrita; formas compostas do produto; “Cidade (UF)”.",
+    },
     {
       versao: "1.0.0",
       data: "2026-12-10",

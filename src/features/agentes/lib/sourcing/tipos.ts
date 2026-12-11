@@ -1,4 +1,4 @@
-// Contrato de saída do agente Pesquisa de Fornecedores (ficha 1.0.0). Campos novos são OPCIONAIS:
+// Contrato de saída do agente Pesquisa de Fornecedores (fichas 1.0.0 e 1.1.0). Campos novos são OPCIONAIS:
 // resultados antigos (antes da formação profissional) continuam válidos para a página da tarefa, a
 // Análise Comercial e a incorporação ao conhecimento.
 import type { CategoriaFonte, SituacaoLocal } from "./classificacao";
@@ -21,7 +21,14 @@ export type FornecedorEncontrado = {
   nomeOrigem: "pagina" | "titulo" | "dominio";
   site: string;
   dominio: string;
-  tipoFonte: "site" | "marketplace" | "perfil_social" | "ficha_empresa";
+  tipoFonte:
+    | "site"
+    | "marketplace"
+    | "perfil_social"
+    | "ficha_empresa"
+    | "ficha_diretorio"
+    | "local_empresa"
+    | "site_nao_lido";
   vendeOProduto: "sim" | "nao" | "incerto";
   menciona: boolean;
   contatos: { emails: Informacao[]; telefones: Informacao[] };
@@ -37,6 +44,10 @@ export type FornecedorEncontrado = {
   tipo?: TipoFornecedor | "indeterminado";
   tipoOrigem?: "identidade" | "conteudo" | "modelo" | "correcao" | "nenhuma";
   tipoEvidencias?: Informacao[];
+  /** Todos os contatos encontrados têm DDD de outro estado (ressalva; nada é descartado). */
+  contatoAVerificar?: boolean;
+  /** Como a confirmação foi obtida: site próprio lido ou fonte de terceiros com o tipo no próprio nome. */
+  confirmacao?: "site_proprio" | "fonte_terceiros";
   compatibilidade?: Compatibilidade;
   /** Por que não está confirmado (o que falta verificar). */
   pendencias?: string[];
@@ -76,6 +87,12 @@ export type ConsumoPesquisa = {
   limitePaginas: number;
 };
 
+export type EstrategiaUsada = {
+  consulta: string;
+  motivo: string;
+  novos: number;
+};
+
 export type ResultadoPesquisa = {
   produto: string;
   regiao: string | null;
@@ -98,4 +115,6 @@ export type ResultadoPesquisa = {
   consumo?: ConsumoPesquisa;
   encerramento?: string;
   categorias?: Partial<Record<CategoriaFonte, number>>;
+  /** Reformulações e verificações feitas após a avaliação do próprio trabalho (ficha 1.1.0). */
+  estrategias?: EstrategiaUsada[];
 };

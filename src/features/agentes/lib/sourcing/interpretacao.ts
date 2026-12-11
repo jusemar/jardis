@@ -247,6 +247,10 @@ function separarRestricoes(trecho: string): {
  */
 export function interpretarPedido(texto: string): Interpretacao | null {
   const frase = texto
+    // "Cidade (UF)" → "Cidade - UF" (forma comum de escrever a localidade).
+    .replace(/\s*\(([A-Za-z]{2})\)/g, (m, uf: string) =>
+      UFS.includes(uf.toUpperCase()) ? ` - ${uf.toUpperCase()}` : m,
+    )
     .replace(/^\s*(ol[áa],?\s*|oi,?\s*)?jardis[\s,:;!.-]+/i, "")
     .replace(EMPRESA_NO_PEDIDO, "")
     // Ação seguinte ("… e compare os preços", ", comparando preços") não é produto: só indica análise.

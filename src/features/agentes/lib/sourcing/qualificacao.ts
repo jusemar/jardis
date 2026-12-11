@@ -1,4 +1,4 @@
-// Qualificação básica de candidatos (ficha 1.0.0): decide, com evidência, se cada empresa é um
+// Qualificação básica de candidatos (fichas 1.0.0 e 1.1.0): decide, com evidência, se cada empresa é um
 // fornecedor CONFIRMADO, PROVÁVEL (a verificar) ou DESCARTADO, e une duplicidades. Puro: as leituras
 // e a proposta do modelo chegam prontas; nada aqui acessa rede ou banco.
 import { normalizar } from "@/features/conhecimento/lib/texto";
@@ -27,6 +27,13 @@ import {
   verificarLocal,
   whatsapps,
 } from "./classificacao";
+import {
+  blocoDaEmpresa,
+  formaDeDiretorio,
+  telefoneDeOutroEstado,
+  ufDe,
+  ufDoEndereco,
+} from "./identidade";
 import {
   compatibilidade,
   type Interpretacao,
@@ -94,6 +101,70 @@ function aplicarCorrecao(
   };
 }
 
+/**
+ * Coerência dos contatos e endereços com a localidade da empresa. Nunca descarta contato legítimo:
+ * telefone com DDD de outro estado vai para o fim da lista com ressalva; endereço publicado em outra
+ * UF não é atribuído à empresa (costuma ser de outra empresa listada na mesma página).
+ */
+export function aplicarCoerencia(f: FornecedorEncontrado, i: Interpretacao) {
+  const pedidaUf =
+    i.localizacoes.find((l) =>
+      normalizar(f.cidade ?? "").startsWith(normalizar(l.nome)),
+    )?.uf ?? null;
+  const uf = ufDe(f.cidade) ?? pedidaUf;
+  if (!uf) return;
+  const avaliar = (lista: Informacao[] = [], rotulo: string) => {
+    const boas: Informacao[] = [];
+    const outras: Informacao[] = [];
+    for (const t of lista) {
+      const de = telefoneDeOutroEstado(t.valor, uf);
+      if (de) {
+        outras.push(t);
+        f.divergencias.push(
+          `${rotulo} ${t.valor} tem DDD de ${de}, não de ${uf}: pode ser de outra empresa da página ou de uma filial; confirme.`,
+        );
+      } else boas.push(t);
+    }
+    return { boas, outras, todas: [...boas, ...outras] };
+  };
+  const tel = avaliar(f.contatos.telefones, "Telefone");
+  const zap = avaliar(f.whatsapp, "WhatsApp");
+  f.contatos.telefones = tel.todas;
+  f.whatsapp = zap.todas;
+  if (
+    (tel.outras.length || zap.outras.length) &&
+    !tel.boas.length &&
+    !zap.boas.length
+  )
+    f.contatoAVerificar = true;
+  const enderecosBons: Informacao[] = [];
+  for (const e of f.enderecos ?? []) {
+    const ufEnd = ufDoEndereco(e.valor);
+    if (ufEnd && ufEnd !== uf)
+      f.divergencias.push(
+        `Endereço em ${ufEnd} não atribuído à empresa (${e.valor.slice(0, 80)}): a página lista outras empresas.`,
+      );
+    else enderecosBons.push(e);
+  }
+  f.enderecos = enderecosBons;
+}
+
+/**
+ * Confirmação por fonte de TERCEIROS (ficha de diretório, resultado local, resumo do buscador): só
+ * quando o próprio NOME da empresa declara o tipo (ex.: "… Distribuidora de …"), a localidade está
+ * confirmada por endereço/cidade, o produto aparece e há contato coerente com a região.
+ */
+function confirmavelPorTerceiros(f: FornecedorEncontrado, t: TipoClassificado) {
+  return (
+    t.origem === "identidade" &&
+    f.compatibilidade === "compativel" &&
+    f.localSituacao === "confirmada" &&
+    f.vendeOProduto === "sim" &&
+    !f.contatoAVerificar &&
+    (f.contatos.telefones.length > 0 || (f.whatsapp?.length ?? 0) > 0)
+  );
+}
+
 /** Decisão final a partir do tipo, da oferta e da localização (as mesmas regras para todas as fontes). */
 function decidir(
   i: Interpretacao,
@@ -124,8 +195,20 @@ function decidir(
   if (f.localSituacao === "divergente")
     return desc(`fora da localização pedida (publica: ${f.localEvidencia})`);
   const pendencias: string[] = [];
-  if (f.semSiteProprio)
+  const terceiros = confirmavelPorTerceiros(f, t);
+  if (f.tipoFonte === "site_nao_lido" && !terceiros)
+    pendencias.push("página não pôde ser lida (evidência só do buscador)");
+  else if (
+    (f.tipoFonte === "ficha_diretorio" || f.tipoFonte === "local_empresa") &&
+    !terceiros
+  )
+    pendencias.push(
+      "fonte de terceiros (diretório/guia ou mapa): confirme no site ou por telefone",
+    );
+  else if (f.semSiteProprio && !terceiros)
     pendencias.push("sem site próprio lido (evidência só do buscador)");
+  if (f.contatoAVerificar)
+    pendencias.push("contato a verificar (DDD de outro estado)");
   if (t.tipo === "indeterminado")
     pendencias.push("tipo de fornecedor não confirmado");
   if (compat === "parcial")
@@ -137,7 +220,12 @@ function decidir(
   if (f.localSituacao === "nao_confirmada")
     pendencias.push("localização não confirmada");
   f.pendencias = pendencias;
-  f.situacao = podeConfirmar && !pendencias.length ? "confirmado" : "provavel";
+  f.situacao =
+    (podeConfirmar || terceiros) && !pendencias.length
+      ? "confirmado"
+      : "provavel";
+  if (f.situacao === "confirmado")
+    f.confirmacao = podeConfirmar ? "site_proprio" : "fonte_terceiros";
   return { aceito: f };
 }
 
@@ -169,8 +257,11 @@ export function avaliarPagina(p: {
   nomeOrigem: FornecedorEncontrado["nomeOrigem"];
   modelo: PropostaModelo;
   experiencias: ExperienciaAprovada[];
+  /** Ficha de diretório: só o trecho da empresa é usado (evita misturar empresas da mesma página). */
+  diretorio?: boolean;
 }): Avaliacao {
-  const { i, url, texto } = p;
+  const { i, url } = p;
+  const texto = p.diretorio ? blocoDaEmpresa(p.texto, p.nome) : p.texto;
   const extras = [i.produto, ...i.localizacoes.map((l) => l.nome)];
   const tudo = `${p.titulo} ${p.resumo} ${texto}`;
   const menciona = mencionaProduto(tudo, i.produto);
@@ -261,11 +352,13 @@ export function avaliarPagina(p: {
     localEvidencia: local.evidencia,
     enderecos: v(enderecos(texto)),
     whatsapp: zap,
-    semSiteProprio: false,
+    semSiteProprio: !!p.diretorio,
+    ...(p.diretorio ? { tipoFonte: "ficha_diretorio" as const } : {}),
     ...(correcao ? { correcao: correcao.conteudo } : {}),
   };
+  aplicarCoerencia(f, i);
   preencherNaoEncontrado(f, i);
-  return decidir(i, f, t, correcao, true);
+  return decidir(i, f, t, correcao, !p.diretorio);
 }
 
 /** Perfil em rede social ou ficha de empresa (mapa/guia): só título e resumo do buscador. */
@@ -275,17 +368,44 @@ export function avaliarFicha(p: {
   titulo: string;
   resumo: string;
   nome: string;
-  categoria: "perfil_social" | "ficha_empresa";
+  categoria:
+    | "perfil_social"
+    | "ficha_empresa"
+    | "ficha_diretorio"
+    | "local_empresa"
+    | "site_nao_lido";
   experiencias: ExperienciaAprovada[];
+  /** Dados estruturados do bloco de resultados locais (categoria, endereço, telefone, site). */
+  local?: {
+    categoria: string | null;
+    endereco: string | null;
+    telefone: string | null;
+    site: string | null;
+  };
 }): Avaliacao {
   const { i, url } = p;
   const extras = [i.produto, ...i.localizacoes.map((l) => l.nome)];
   const tudo = `${p.titulo} ${p.resumo} ${url.replace(/[-_/]/g, " ")}`;
   const menciona = mencionaProduto(tudo, i.produto);
+  // A categoria do mapa ("Loja de peças…", "Distribuidora de…") é classificação de terceiro: vale
+  // como identidade da empresa, junto com o nome.
+  const categoriaLocal = p.local?.categoria ?? "";
   let t = classificarTipo({
-    identidade: `${p.nome} ${p.titulo} ${url.replace(/[-_/]/g, " ")}`,
+    identidade: `${p.nome} ${categoriaLocal} ${p.titulo} ${url.replace(/[-_/]/g, " ")}`,
     conteudo: p.resumo,
   });
+  if (t.tipo === "indeterminado" && /^\s*loja\b/i.test(categoriaLocal))
+    t = {
+      tipo: "varejista",
+      origem: "identidade",
+      evidencias: [
+        {
+          valor: categoriaLocal,
+          trecho: `categoria no mapa: ${categoriaLocal}`,
+        },
+      ],
+      pontos: t.pontos,
+    };
   const correcao = correcaoPara(
     p.experiencias,
     { dominio: dominio(url), nome: p.nome },
@@ -308,7 +428,10 @@ export function avaliarFicha(p: {
     site: url,
     dominio: dominio(url),
     tipoFonte: p.categoria,
-    vendeOProduto: menciona ? "sim" : "incerto",
+    vendeOProduto:
+      menciona || mencionaProduto(categoriaLocal, i.produto)
+        ? "sim"
+        : "incerto",
     menciona,
     contatos: {
       emails: b(emails(p.resumo)),
@@ -331,9 +454,51 @@ export function avaliarFicha(p: {
     localEvidencia: local.evidencia,
     enderecos: b(enderecos(p.resumo)),
     whatsapp: zap,
-    semSiteProprio: true,
+    semSiteProprio: p.categoria !== "site_nao_lido" && !p.local?.site,
     ...(correcao ? { correcao: correcao.conteudo } : {}),
   };
+  if (
+    p.local?.telefone &&
+    !f.contatos.telefones.some((x) => x.valor === p.local!.telefone)
+  )
+    f.contatos.telefones.unshift(
+      info(
+        {
+          valor: p.local.telefone,
+          trecho: `resultado local: ${p.local.telefone}`,
+        },
+        url,
+        "trecho_do_buscador",
+      ),
+    );
+  if (p.local?.endereco && !(f.enderecos ?? []).length)
+    f.enderecos = [
+      info(
+        {
+          valor: p.local.endereco,
+          trecho: `resultado local: ${p.local.endereco}`,
+        },
+        url,
+        "trecho_do_buscador",
+      ),
+    ];
+  if (p.local?.site) f.site = p.local.site;
+  if (p.local?.endereco && f.localSituacao !== "confirmada") {
+    const l = verificarLocal({
+      pedidas: i.localizacoes,
+      locaisPublicados: localizacoes(p.local.endereco)
+        .map((x) => x.valor)
+        .filter((x) => !x.startsWith("CEP")),
+      texto: p.local.endereco,
+      url,
+    });
+    if (l.situacao === "confirmada" || l.situacao === "divergente") {
+      f.cidade = l.cidade;
+      f.localSituacao = l.situacao;
+      f.localEvidencia = l.evidencia;
+    }
+  }
+  aplicarCoerencia(f, i);
   preencherNaoEncontrado(f, i);
   return decidir(i, f, t, correcao, false);
 }
@@ -349,18 +514,23 @@ function chaves(
     url?: string;
     cnpj?: Informacao[];
     contatos?: FornecedorEncontrado["contatos"];
+    tipoFonte?: FornecedorEncontrado["tipoFonte"];
   },
   extras: string[],
 ) {
   const k: string[] = [];
-  const d = f.dominio ?? dominio(f.site ?? f.url ?? "");
-  // Domínios de redes/fichas são compartilhados por muitas empresas: não identificam ninguém.
-  if (
-    !/(instagram|facebook|waze|google|linkedin|tiktok|youtube|econodata|datastone|apontador|guiamais|telelistas)\./.test(
+  const endereco = f.site ?? f.url ?? "";
+  const d = f.dominio ?? dominio(endereco);
+  // Domínios de redes, mapas e diretórios são compartilhados por muitas empresas: não identificam
+  // ninguém (unir por eles misturaria empresas diferentes do mesmo guia).
+  const compartilhado =
+    /(instagram|facebook|waze|google|linkedin|tiktok|youtube|econodata|datastone|apontador|guiamais|telelistas)\./.test(
       d,
-    )
-  )
-    k.push(`dominio:${d}`);
+    ) ||
+    formaDeDiretorio(endereco, "") !== null ||
+    f.tipoFonte === "ficha_diretorio" ||
+    f.tipoFonte === "local_empresa";
+  if (!compartilhado) k.push(`dominio:${d}`);
   const n = nucleoDoNome(f.nome, extras);
   if (n.length >= 3) k.push(`nome:${n}`);
   for (const c of f.cnpj ?? []) k.push(`cnpj:${c.valor}`);

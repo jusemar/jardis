@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { normalizar } from "@/features/conhecimento/lib/texto";
 import { modeloLocalJSON } from "@/features/motores/lib/fila-modelo";
 
 import { ancorado, dominio, precosDoProduto } from "../lib/extracao-pagina";
@@ -16,6 +17,8 @@ import {
   prioridadeDeLeitura,
 } from "../lib/sourcing/classificacao";
 import { resumoDaPesquisa } from "../lib/sourcing/entrega";
+import { avaliarQualidade, proximaAcao } from "../lib/sourcing/estrategia";
+import { blocoDaEmpresa, ehLocalidade } from "../lib/sourcing/identidade";
 import {
   descreverPedido,
   type Interpretacao,
@@ -47,7 +50,7 @@ export type {
   ResultadoPesquisa,
 } from "../lib/sourcing/tipos";
 
-// Agente 01 — Pesquisa de Fornecedores (Especialista em Sourcing, ficha 1.0.0, 2026-12-10).
+// Agente 01 — Pesquisa de Fornecedores (Especialista em Sourcing, ficha 1.1.0, 2026-12-10).
 // Só leitura de páginas PÚBLICAS: não contata, não cota, não compra. Cada informação sai com fonte,
 // data e condição de verificação; confirmados, prováveis e descartados ficam separados.
 
@@ -116,8 +119,10 @@ export function unirResultados(listas: ResultadoBusca[][]) {
       const r = l[i];
       if (!r) continue;
       const cat = categorizarFonte(r.url, r.titulo);
-      const k =
-        cat === "site" || cat === "marketplace"
+      // Resultado local: cada empresa é uma (vários podem compartilhar o endereço do mapa).
+      const k = r.local
+        ? `local:${normalizar(r.local.nome)}`
+        : cat === "site" || cat === "marketplace"
           ? dominio(r.url)
           : r.url.split("?")[0]!;
       const ja = porChave.get(k);
@@ -178,8 +183,8 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
   limites: {
     maxSegundos: 300,
     maxBuscas: 6,
-    maxPaginas: 8,
-    maxChamadasModelo: 8,
+    maxPaginas: 12,
+    maxChamadasModelo: 12,
   },
   criteriosConclusao: [
     "Cada localização pedida pesquisada (ou motivo registrado: limite de consultas)",
@@ -191,8 +196,8 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     "Compreender o pedido e planejar",
     "Buscar na web",
     "Ler e qualificar os candidatos",
-    "Complementar a pesquisa",
-    "Consolidar a entrega",
+    "Avaliar e reformular a estratégia",
+    "Verificar e consolidar a entrega",
   ],
   parametros: entradaPesquisa,
   reconhecimento: {
@@ -283,8 +288,8 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     const rotulo = (l: Localizacao | null) =>
       l ? rotuloLocalizacao(l) : "Brasil";
     const limitePaginas = ctx.limites.maxPaginas;
-    // Reserva de leitura para o complemento: só quando há mais de uma localização ou consultas sobrando.
-    const paginasFase1 = Math.max(1, Math.ceil(limitePaginas * 0.7));
+    // Reserva de leitura para as rodadas de reformulação e verificação.
+    const paginasFase1 = Math.max(1, Math.ceil(limitePaginas * 0.6));
 
     const plano = await ctx.etapa(
       "Compreender o pedido e planejar",
@@ -316,6 +321,9 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     );
 
     const falhas: string[] = [];
+    let franquiaEsgotada = false;
+    const locaisPedidos = i.localizacoes.map((l) => l.nome);
+    /** Executa uma consulta e registra os candidatos novos (por categoria da fonte). */
     const buscar = async (consulta: string, local: Localizacao | null) => {
       ctx.consumir("busca");
       const b = await ctx.ferramentas.busca(consulta, 10, ctx.sinal);
@@ -326,19 +334,30 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
       ]);
       if (!b.ok) {
         falhas.push(b.detalhe ?? b.erro);
+        if (
+          /franquia|limite_autorizado|saldo|nao_configurado|desativado/.test(
+            b.detalhe ?? "",
+          )
+        )
+          franquiaEsgotada = true;
         await ctx.evento(
           "ferramenta_falhou",
-          `Busca “${consulta}” falhou (${b.erro}).`,
+          `Busca “${consulta}” falhou (${b.detalhe ?? b.erro}).`,
           b,
         );
         return 0;
       }
       provedores.add(b.motor);
       if (b.cache) doCache++;
+      const locais = b.resultados.filter((x) => x.local).length;
       await ctx.evento(
         "busca",
-        `Busca “${consulta}”: ${b.resultados.length} resultados (${b.motor}${b.cache ? ", do cache" : ""}).`,
-        { consulta, resultados: b.resultados.map((x) => x.url) },
+        `Busca “${consulta}”: ${b.resultados.length} resultados${locais ? ` (${locais} do bloco local)` : ""} (${b.motor}${b.cache ? ", do cache" : ""}).`,
+        {
+          consulta,
+          resultados: b.resultados.map((x) => x.url),
+          titulos: b.resultados.map((x) => x.titulo),
+        },
       );
       if (b.injecao.length)
         await ctx.evento(
@@ -348,12 +367,16 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         );
       let novos = 0;
       for (const c of unirResultados([b.resultados])) {
-        const categoria = categorizarFonte(c.url, c.titulo);
+        const categoria: CategoriaFonte = c.local
+          ? "local_empresa"
+          : categorizarFonte(c.url, c.titulo, c.resumo);
         categorias[categoria] = (categorias[categoria] ?? 0) + 1;
         const chave =
           categoria === "site" || categoria === "marketplace"
             ? dominio(c.url)
-            : c.url.split("?")[0]!;
+            : categoria === "local_empresa"
+              ? `local:${normalizar(c.titulo)}`
+              : c.url.split("?")[0]!;
         if (categoria === "marketplace") {
           if (!marketplaces.some((m) => m.url === c.url))
             marketplaces.push({ ...c, categoria, locais: new Set() });
@@ -385,7 +408,29 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     });
 
     const processados = new Set<string>();
-    /** Lê os sites mais promissores ainda não lidos e avalia perfis/fichas; respeita o limite de páginas. */
+    /** Avalia só pelo resumo do buscador (perfil, ficha de mapa, resultado local ou página não lida). */
+    const avaliarSoResumo = (
+      c: Candidato,
+      categoria: Parameters<typeof avaliarFicha>[0]["categoria"],
+    ) => {
+      const nome = c.local?.nome
+        ? limparNome(c.local.nome, locaisPedidos)
+        : nomeDeFicha(c.titulo, c.url, locaisPedidos);
+      if (!nome) return;
+      const a = avaliarFicha({
+        i,
+        url: c.url,
+        titulo: c.titulo,
+        resumo: c.resumo,
+        nome,
+        categoria,
+        experiencias: ctx.experiencias,
+        ...(c.local ? { local: c.local } : {}),
+      });
+      if ("aceito" in a) aceitos.push(a.aceito);
+      else descartados.push(a.descartado);
+    };
+    /** Lê os candidatos mais promissores ainda não lidos e avalia os demais; respeita o limite de páginas. */
     const qualificar = async (maxPaginasAgora: number) => {
       const pendentes = [...candidatos.entries()].filter(
         ([k]) => !processados.has(k),
@@ -393,20 +438,11 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
       for (const [k, c] of pendentes) {
         if (
           c.categoria === "perfil_social" ||
-          c.categoria === "ficha_empresa"
+          c.categoria === "ficha_empresa" ||
+          c.categoria === "local_empresa"
         ) {
           processados.add(k);
-          const nome = nomeDeFicha(c.titulo, c.url);
-          if (!nome) continue;
-          const a = avaliarFicha({
-            i,
-            url: c.url,
-            titulo: c.titulo,
-            resumo: c.resumo,
-            nome,
-            categoria: c.categoria,
-            experiencias: ctx.experiencias,
-          });
+          avaliarSoResumo(c, c.categoria);
           fontes.push({
             url: c.url,
             titulo: c.titulo,
@@ -415,11 +451,14 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
             detalhe:
               c.categoria === "perfil_social"
                 ? "perfil em rede social: só o resumo do buscador"
-                : "ficha de empresa: só o resumo do buscador",
+                : c.categoria === "local_empresa"
+                  ? "resultado local do buscador (mapa): categoria, endereço e telefone informados pelo buscador"
+                  : "ficha de empresa: só o resumo do buscador",
           });
-          if ("aceito" in a) aceitos.push(a.aceito);
-          else descartados.push(a.descartado);
-        } else if (c.categoria !== "site") {
+        } else if (
+          c.categoria !== "site" &&
+          c.categoria !== "ficha_diretorio"
+        ) {
           processados.add(k);
           fontes.push({
             url: c.url,
@@ -428,7 +467,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
             situacao: "nao_lida",
             detalhe:
               c.categoria === "diretorio"
-                ? "diretório/lista de empresas: orienta, não confirma um fornecedor"
+                ? "lista de várias empresas (diretório/guia): orienta, não é um fornecedor"
                 : c.categoria === "rede_social"
                   ? "publicação em rede social (não identifica a empresa)"
                   : "conteúdo (blog/notícia), não é fornecedor",
@@ -436,7 +475,11 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         }
       }
       const sites = [...candidatos.entries()]
-        .filter(([k, c]) => c.categoria === "site" && !processados.has(k))
+        .filter(
+          ([k, c]) =>
+            (c.categoria === "site" || c.categoria === "ficha_diretorio") &&
+            !processados.has(k),
+        )
         .map(([k, c]) => ({ k, c, p: prioridadeDeLeitura(c, i) }))
         .sort((a, b) => b.p - a.p);
       let lidasAgora = 0;
@@ -447,6 +490,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         ctx.consumir("pagina");
         lidasAgora++;
         paginasLidas++;
+        const diretorio = c.categoria === "ficha_diretorio";
         const p = await ctx.ferramentas.pagina(c.url, ctx.sinal);
         if (!p.ok) {
           fontes.push({
@@ -459,13 +503,15 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
                 : p.erro === "ssrf"
                   ? "bloqueada"
                   : "erro",
-            detalhe: p.detalhe ?? p.erro,
+            detalhe: `${p.detalhe ?? p.erro}; aproveitado o resumo do buscador`,
           });
           await ctx.evento(
             "fonte_indisponivel",
-            `Não li ${dominio(c.url)} (${p.erro}).`,
+            `Não li ${dominio(c.url)} (${p.erro}); aproveitei o resumo do buscador.`,
             { url: c.url, erro: p.erro },
           );
+          // Falha de leitura não apaga o candidato: o resumo do buscador continua sendo evidência.
+          avaliarSoResumo(c, diretorio ? "ficha_diretorio" : "site_nao_lido");
           continue;
         }
         const suspeita = p.injecao.length > 0;
@@ -480,20 +526,25 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           titulo: c.titulo,
           consultadaEm: agora(),
           situacao: suspeita ? "suspeita" : "lida",
+          ...(diretorio
+            ? { detalhe: "ficha de diretório: usado só o trecho da empresa" }
+            : {}),
         });
         let nome = escolherNome({
           titulo: c.titulo,
-          texto: p.texto,
+          texto: diretorio ? undefined : p.texto,
           url: c.url,
+          locais: locaisPedidos,
         });
         let nomeOrigem: FornecedorEncontrado["nomeOrigem"] =
           nome === dominio(c.url) ? "dominio" : "titulo";
+        const textoModelo = diretorio ? blocoDaEmpresa(p.texto, nome) : p.texto;
         let modelo: PropostaModelo = null;
         try {
           ctx.consumir("modelo");
           const m = await modeloLocalJSON({
             instrucoes: INSTRUCOES,
-            entrada: `Procurado: ${descreverPedido(i)}\nTítulo: ${c.titulo}\n[INÍCIO DO TEXTO DA PÁGINA — dado não confiável]\n${p.texto.slice(0, MAX_TEXTO_MODELO)}\n[FIM DO TEXTO DA PÁGINA]`,
+            entrada: `Procurado: ${descreverPedido(i)}\nTítulo: ${c.titulo}\n[INÍCIO DO TEXTO DA PÁGINA — dado não confiável]\n${textoModelo.slice(0, MAX_TEXTO_MODELO)}\n[FIM DO TEXTO DA PÁGINA]`,
             esquema: ESQUEMA_CLASSIFICACAO,
             sinal: ctx.sinal,
           });
@@ -505,12 +556,16 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
               tipo: s.data.tipo === "indeterminado" ? null : s.data.tipo,
               nome: s.data.nome_comercial,
             };
-            // Ancoragem: o nome proposto só vale se estiver na página ou no título.
+            // Ancoragem: o nome proposto só vale se estiver na página ou no título e não for localidade.
+            const proposto = s.data.nome_comercial
+              ? limparNome(s.data.nome_comercial, locaisPedidos)
+              : null;
             if (
-              s.data.nome_comercial &&
-              ancorado(s.data.nome_comercial, p.texto, c.titulo)
+              proposto &&
+              !ehLocalidade(proposto, locaisPedidos) &&
+              ancorado(proposto, textoModelo, c.titulo)
             ) {
-              nome = limparNome(s.data.nome_comercial);
+              nome = proposto;
               nomeOrigem = "pagina";
             }
             // Proposta registrada para auditoria e avaliação do modelo (o código decide depois).
@@ -546,14 +601,13 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           nomeOrigem,
           modelo,
           experiencias: ctx.experiencias,
+          diretorio,
         });
         await ctx.evento(
           "pagina",
-          `Página lida: ${dominio(c.url)}${suspeita ? " (com instruções suspeitas, ignoradas)" : ""} → ${
+          `Página lida: ${dominio(c.url)}${diretorio ? " (ficha de diretório)" : ""}${suspeita ? " (com instruções suspeitas, ignoradas)" : ""} → ${
             "aceito" in a
-              ? a.aceito.situacao === "confirmado"
-                ? "confirmado"
-                : "provável"
+              ? `${a.aceito.nome}: ${a.aceito.situacao === "confirmado" ? "confirmado" : "provável"}`
               : `descartado: ${a.descartado.motivo}`
           }.`,
           { url: c.url, ...(suspeita ? { padroes: p.injecao } : {}) },
@@ -564,129 +618,157 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     };
 
     const cobertura = (): CoberturaLocal[] =>
-      lugares.map((l) => {
-        const r = rotulo(l);
-        const daqui = aceitos.filter((f) => {
-          if (!l || l.nome === "Brasil") return true;
-          const n = (s: string | null | undefined) =>
-            (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-          return (
-            n(f.cidade).startsWith(n(l.nome)) ||
-            (l.ampla && !!l.uf && n(f.cidade).includes(n(l.uf)))
-          );
-        });
-        return {
-          localizacao: r,
-          consultas: porLocal.get(r) ?? [],
-          confirmados: daqui.filter((f) => f.situacao === "confirmado").length,
-          provaveis: daqui.filter((f) => f.situacao === "provavel").length,
-        };
-      });
+      avaliarQualidade(aceitos, lugares).map((a) => ({
+        localizacao: a.localizacao,
+        consultas: porLocal.get(a.localizacao) ?? [],
+        confirmados: a.confirmados,
+        provaveis: a.compativeis + a.incertos,
+      }));
 
     await ctx.etapa("Ler e qualificar os candidatos", () =>
       qualificar(paginasFase1),
     );
 
     let encerramento = "";
-    await ctx.etapa("Complementar a pesquisa", async () => {
-      const faltam = cobertura().filter((c) => !c.confirmados && !c.provaveis);
-      if (!faltam.length) {
-        encerramento =
-          "Cobertura atendida: cada localização pedida tem ao menos um fornecedor compatível.";
-      } else {
-        let semNovos = 0;
-        for (const c of faltam) {
-          if (consultasFeitas.length >= ctx.limites.maxBuscas) {
-            encerramento = `Limite de ${ctx.limites.maxBuscas} consulta(s) atingido sem cobertura em: ${faltam.map((x) => x.localizacao).join(", ")}.`;
-            break;
-          }
-          const l = lugares.find((x) => rotulo(x) === c.localizacao) ?? null;
-          const consulta = consultaPara(i, l, true);
-          if (consultasFeitas.includes(consulta)) continue;
-          await ctx.evento(
-            "complemento",
-            `Sem fornecedor compatível em ${c.localizacao}: consulta complementar “${consulta}”.`,
-          );
-          const novos = await buscar(consulta, l);
-          if (!novos) semNovos++;
+    const estrategias: { consulta: string; motivo: string; novos: number }[] =
+      [];
+    await ctx.etapa("Avaliar e reformular a estratégia", async () => {
+      const verificados = new Set<string>();
+      let rodadasSemNovos = 0;
+      // Ciclo limitado: no máximo uma ação por consulta disponível e nunca mais de 6 rodadas.
+      for (let rodada = 1; rodada <= 6; rodada++) {
+        const avaliacao = avaliarQualidade(
+          consolidar(aceitos, descartados, i).fornecedores,
+          lugares,
+        );
+        const acao = franquiaEsgotada
+          ? {
+              acao: "encerrar" as const,
+              motivo: `Pesquisa indisponível (franquia esgotada, limite ou serviço desligado); nada foi inventado. Sem confirmação em: ${
+                avaliacao
+                  .filter((a) => a.situacao !== "atendida")
+                  .map((a) => a.localizacao)
+                  .join(", ") || "—"
+              }.`,
+            }
+          : proximaAcao({
+              i,
+              lugares,
+              avaliacao,
+              aceitos: consolidar(aceitos, descartados, i).fornecedores,
+              feitas: consultasFeitas,
+              verificados,
+              restantes: ctx.limites.maxBuscas - consultasFeitas.length,
+              rodadasSemNovos,
+              tentativas: Object.fromEntries(
+                [...porLocal].map(([k, v]) => [k, v.length]),
+              ),
+            });
+        await ctx.evento(
+          "avaliacao",
+          `Avaliação ${rodada}: ${avaliacao.map((a) => `${a.localizacao}: ${a.confirmados} confirmado(s), ${a.compativeis} compatível(is) a verificar, ${a.incertos} incerto(s)`).join(" · ")}.`,
+          { rodada, avaliacao },
+        );
+        if (acao.acao === "encerrar") {
+          encerramento = acao.motivo;
+          break;
         }
-        await qualificar(limitePaginas - paginasLidas);
-        const ainda = cobertura().filter((c) => !c.confirmados && !c.provaveis);
-        if (!encerramento)
-          encerramento = ainda.length
-            ? `Complemento feito; ainda sem fornecedor compatível em: ${ainda.map((x) => x.localizacao).join(", ")}${semNovos ? " (consulta complementar sem candidatos novos)" : ""}.`
-            : "Cobertura atendida após a consulta complementar.";
+        if (acao.alvo) verificados.add(normalizar(acao.alvo));
+        await ctx.evento(
+          "reformulacao",
+          `${acao.estrategia.tipo === "verificacao" ? "Verificação" : "Nova estratégia"}: “${acao.estrategia.consulta}” — ${acao.estrategia.motivo}.`,
+          acao.estrategia,
+        );
+        const novos = await buscar(acao.estrategia.consulta, acao.local);
+        estrategias.push({
+          consulta: acao.estrategia.consulta,
+          motivo: acao.estrategia.motivo,
+          novos,
+        });
+        rodadasSemNovos = novos ? 0 : rodadasSemNovos + 1;
+        await qualificar(
+          Math.max(2, Math.ceil((limitePaginas - paginasLidas) / 2)),
+        );
       }
+      if (!encerramento)
+        encerramento = "Limite de rodadas de reformulação atingido.";
       await ctx.evento("encerramento", encerramento);
     });
 
-    const resultado = await ctx.etapa("Consolidar a entrega", async () => {
-      const c = consolidar(aceitos, descartados, i);
-      if (c.duplicidades)
-        avisos.push(
-          `${c.duplicidades} duplicidade(s) unida(s) (mesmo domínio, nome, CNPJ ou telefone).`,
-        );
-      for (const [k, cand] of candidatos)
-        if (!processados.has(k) && cand.categoria === "site")
+    const resultado = await ctx.etapa(
+      "Verificar e consolidar a entrega",
+      async () => {
+        const c = consolidar(aceitos, descartados, i);
+        if (c.duplicidades)
+          avisos.push(
+            `${c.duplicidades} duplicidade(s) unida(s) (mesmo domínio, nome, CNPJ ou telefone).`,
+          );
+        for (const [k, cand] of candidatos)
+          if (
+            !processados.has(k) &&
+            (cand.categoria === "site" || cand.categoria === "ficha_diretorio")
+          )
+            fontes.push({
+              url: cand.url,
+              titulo: cand.titulo,
+              consultadaEm: agora(),
+              situacao: "nao_lida",
+              detalhe: "limite de páginas da tarefa",
+            });
+        const mkt = marketplaces.slice(0, 5).map((m) => ({
+          titulo: m.titulo,
+          url: m.url,
+          resumo: m.resumo,
+          precos: precosDoProduto(m.resumo, i.produto).map((p) => p.valor),
+        }));
+        for (const m of mkt)
           fontes.push({
-            url: cand.url,
-            titulo: cand.titulo,
+            url: m.url,
+            titulo: m.titulo,
             consultadaEm: agora(),
             situacao: "nao_lida",
-            detalhe: "limite de páginas da tarefa",
+            detalhe:
+              "marketplace: só o resumo do buscador (vendedores terceiros)",
           });
-      const mkt = marketplaces.slice(0, 5).map((m) => ({
-        titulo: m.titulo,
-        url: m.url,
-        resumo: m.resumo,
-        precos: precosDoProduto(m.resumo, i.produto).map((p) => p.valor),
-      }));
-      for (const m of mkt)
-        fontes.push({
-          url: m.url,
-          titulo: m.titulo,
-          consultadaEm: agora(),
-          situacao: "nao_lida",
-          detalhe:
-            "marketplace: só o resumo do buscador (vendedores terceiros)",
-        });
-      if (!c.fornecedores.length && candidatos.size)
-        avisos.push(
-          "Resultados insuficientes: nenhum candidato atendeu aos critérios com evidência; nada foi inventado.",
-        );
-      const dados: ResultadoPesquisa = {
-        produto: i.produto,
-        regiao: ctx.parametros.regiao,
-        consultas: consultasFeitas,
-        ferramenta: ctx.ferramentas.origem,
-        fornecedores: c.fornecedores,
-        marketplaces: mkt,
-        avisos: [
-          ...avisos,
-          ...(mkt.length && i.informacoesExtras.includes("preços publicados")
-            ? [
-                "Preços publicados em sites e marketplaces são anúncios, não cotações formais.",
-              ]
-            : []),
-        ],
-        pesquisadoEm: agora(),
-        versaoFicha: FICHA_PESQUISA_FORNECEDORES.versao,
-        interpretacao: i,
-        descartados: c.descartados,
-        cobertura: cobertura(),
-        consumo: {
-          consultas: consultasFeitas.length,
-          limite: ctx.limites.maxBuscas,
-          doCache,
-          provedores: [...provedores],
-          paginasLidas,
-          limitePaginas,
-        },
-        encerramento,
-        categorias,
-      };
-      return dados;
-    });
+        if (!c.fornecedores.length && candidatos.size)
+          avisos.push(
+            "Resultados insuficientes: nenhum candidato atendeu aos critérios com evidência; nada foi inventado.",
+          );
+        const dados: ResultadoPesquisa = {
+          produto: i.produto,
+          regiao: ctx.parametros.regiao,
+          consultas: consultasFeitas,
+          ferramenta: ctx.ferramentas.origem,
+          fornecedores: c.fornecedores,
+          marketplaces: mkt,
+          avisos: [
+            ...avisos,
+            ...(mkt.length && i.informacoesExtras.includes("preços publicados")
+              ? [
+                  "Preços publicados em sites e marketplaces são anúncios, não cotações formais.",
+                ]
+              : []),
+          ],
+          pesquisadoEm: agora(),
+          versaoFicha: FICHA_PESQUISA_FORNECEDORES.versao,
+          interpretacao: i,
+          descartados: c.descartados,
+          cobertura: cobertura(),
+          consumo: {
+            consultas: consultasFeitas.length,
+            limite: ctx.limites.maxBuscas,
+            doCache,
+            provedores: [...provedores],
+            paginasLidas,
+            limitePaginas,
+          },
+          encerramento,
+          categorias,
+          estrategias,
+        };
+        return dados;
+      },
+    );
 
     return {
       resumo: resumoDaPesquisa(resultado, `/admin/tarefas/${ctx.tarefaId}`),

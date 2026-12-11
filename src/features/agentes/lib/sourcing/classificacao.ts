@@ -10,6 +10,7 @@ import {
   ehMarketplace,
   telefones,
 } from "../extracao-pagina";
+import { ehLocalidade, formaDeDiretorio, semLocalidade } from "./identidade";
 import {
   type Interpretacao,
   type Localizacao,
@@ -27,6 +28,10 @@ export type CategoriaFonte =
   | "perfil_social"
   | "diretorio"
   | "ficha_empresa"
+  /** Ficha de UMA empresa num diretório/guia: lida só no trecho da empresa. */
+  | "ficha_diretorio"
+  /** Empresa do bloco de resultados locais do buscador (mesma resposta da pesquisa). */
+  | "local_empresa"
   | "conteudo";
 
 const REDES =
@@ -37,7 +42,11 @@ const PAGINA_DE_LISTA =
   /^(empresas?|lista|top \d+|as? \d+|os? \d+|\d+ melhores|melhores|ranking|guia|consulta)\b|\b(empresas de|atividade|cnae|comercio por atacado de|resultados? para)\b/;
 
 /** Categoria do resultado: site próprio, marketplace, rede social (perfil ou post), diretório etc. */
-export function categorizarFonte(url: string, tituloRes = ""): CategoriaFonte {
+export function categorizarFonte(
+  url: string,
+  tituloRes = "",
+  resumo = "",
+): CategoriaFonte {
   const d = dominio(url);
   if (ehMarketplace(url) || /(^|\.)olx\.com\.br$/.test(d)) return "marketplace";
   let caminho = "";
@@ -59,13 +68,16 @@ export function categorizarFonte(url: string, tituloRes = ""): CategoriaFonte {
     return PAGINA_DE_LISTA.test(normalizar(tituloRes)) || !tituloRes
       ? "diretorio"
       : "ficha_empresa";
+  const forma = formaDeDiretorio(url, tituloRes, resumo);
+  if (forma === "lista") return "diretorio";
+  if (forma === "ficha") return "ficha_diretorio";
   if (/\/(blog|noticias?|artigos?|post|posts|materia|news)\b/i.test(caminho))
     return "conteudo";
   return "site";
 }
 
 const DESCRITIVAS = new Set(
-  "atacado atacadista distribuidora distribuidor distribuicao fabrica fabricante industria importadora importacao loja lojas online oficial site para empresas lojistas revenda revendedores servicos servico revisao conserto manutencao assistencia tecnica pecas acessorios compre comprar venda vendas promocao ofertas oferta frete gratis melhor melhores precos preco qualidade desde home inicio pagina principal contato sobre nos tabela no na de da do das dos e em com".split(
+  "atacado atacadista distribuidora distribuidor distribuicao fabrica fabricante industria importadora importacao loja lojas online oficial site para empresas lojistas revenda revendedores servicos servico revisao conserto manutencao assistencia tecnica pecas acessorios compre comprar venda vendas promocao ofertas oferta frete gratis melhor melhores precos preco qualidade desde home inicio pagina principal contato sobre nos tabela no na de da do das dos e em com categoria invalida removida erro pagina encontrada arquivo resultados guia".split(
     " ",
   ),
 );
@@ -79,6 +91,17 @@ export function escolherNome(p: {
   titulo: string;
   texto?: string;
   url: string;
+  /** Localidades pedidas: nunca viram nome de empresa. */
+  locais?: string[];
+}): string {
+  return semLocalidade(semReticencias(escolherNomeBruto(p)), p.locais ?? []);
+}
+
+function escolherNomeBruto(p: {
+  titulo: string;
+  texto?: string;
+  url: string;
+  locais?: string[];
 }): string {
   const d = dominio(p.url);
   const tokensDominio = normalizar(`${d} ${p.url}`.replace(/[-_./]/g, " "))
@@ -91,7 +114,10 @@ export function escolherNome(p: {
     .map((x) =>
       x.replace(/\b(instagram|facebook|waze|linkedin|tiktok)\b.*$/i, "").trim(),
     )
-    .filter((x) => x.length >= 2 && x.length <= 80);
+    .filter((x) => x.length >= 2 && x.length <= 80)
+    // Localidade não é empresa ("Automarcas Moto | Belo Horizonte MG" → nunca "Belo Horizonte MG").
+    .filter((x) => !ehLocalidade(x, p.locais ?? []));
+  const rotulos = d.split(".");
   let melhor: { nome: string; pontos: number } | null = null;
   for (const parte of partes) {
     const n = normalizar(parte);
@@ -103,6 +129,12 @@ export function escolherNome(p: {
     if (!proprias.length) pontos -= 5;
     if (inicio && n.length >= 3 && inicio.includes(n)) pontos += 3;
     if (proprias.some((w) => w.length >= 2 && tokensDominio.includes(w)))
+      pontos += 2;
+    // Nome colado no domínio ("MP Moto Peças" → mpmotopecas.…).
+    else if (
+      palavras.join("").length >= 5 &&
+      rotulos.some((r) => r.includes(palavras.join("")))
+    )
       pontos += 2;
     pontos += Math.min(3, (parte.match(/(?:^|\s)\p{Lu}/gu) ?? []).length) * 0.5;
     if (palavras.length > 7) pontos -= 1;
@@ -123,7 +155,14 @@ export function escolherNome(p: {
 }
 
 /** Remove descrições coladas ao nome ("Rho Hospitalar — distribuidora" → "Rho Hospitalar"). */
-export function limparNome(nome: string): string {
+export function limparNome(nome: string, locais: string[] = []): string {
+  return semLocalidade(limparNomeBruto(nome), locais);
+}
+
+/** Remove reticências de títulos truncados pelo buscador ("NACIONAL DISTRIBUIDORA ..." → sem "..."). */
+const semReticencias = (s: string) => s.replace(/\s*(\.{3}|…)\s*$/u, "").trim();
+
+function limparNomeBruto(nome: string): string {
   const partes = nome
     .split(/\s[|•·–—-]\s/)
     .map((x) => x.trim())
@@ -137,8 +176,12 @@ export function limparNome(nome: string): string {
 }
 
 /** Nome comercial a partir do título de um perfil ou ficha ("Seven Motopeças (@seven) • Instagram"). */
-export function nomeDeFicha(tituloRes: string, url: string): string | null {
-  const t = escolherNome({ titulo: tituloRes, url });
+export function nomeDeFicha(
+  tituloRes: string,
+  url: string,
+  locais: string[] = [],
+): string | null {
+  const t = escolherNome({ titulo: tituloRes, url, locais });
   if (t && t !== dominio(url))
     return t.length >= 3 && t.length <= 80 ? t : null;
   // Waze/mapas sem título útil: o nome costuma vir no caminho ("…/delta-distribuidora-de-…").
@@ -342,12 +385,15 @@ export function verificarLocal(p: {
       };
   }
   for (const l of p.pedidas) {
+    // Sem distinguir caixa ("CONTAGEM"), mas exigindo inicial maiúscula (evita "contagem do estoque").
     const re = new RegExp(
       `(?<![\\p{L}])${semAcento(l.nome).replace(/\s+/g, "\\s+")}(?![\\p{L}])`,
-      "u",
+      "giu",
     );
-    const m = re.exec(semAcento(p.texto));
-    if (m && /^[A-Z]/.test(m[0]))
+    const m = [...semAcento(p.texto).matchAll(re)].find((x) =>
+      /^[A-Z]/.test(x[0]),
+    );
+    if (m)
       return {
         situacao: "mencionada",
         cidade: l.nome,

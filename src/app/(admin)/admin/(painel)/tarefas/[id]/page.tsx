@@ -97,6 +97,12 @@ function CartaoFornecedor({
               {f.situacao === "confirmado" ? "confirmado" : "a verificar"}
             </Badge>
           )}
+          {f.confirmacao === "fonte_terceiros" && (
+            <Badge variant="outline">confirmado por guia/mapa</Badge>
+          )}
+          {f.contatoAVerificar && (
+            <Badge variant="aviso">contato a verificar</Badge>
+          )}
           {!f.situacao && (
             <Badge variant="outline">
               {f.vendeOProduto === "sim"
@@ -234,6 +240,17 @@ function Pesquisa({
             .join(" · ")}
           {d.encerramento ? ` — ${d.encerramento}` : ""}
         </p>
+      )}
+      {d.estrategias && d.estrategias.length > 0 && (
+        <div className="text-xs">
+          <span className="font-medium">Avaliação e reformulação: </span>
+          {d.estrategias
+            .map(
+              (e) =>
+                `“${e.consulta}” — ${e.motivo} (${e.novos} candidato(s) novo(s))`,
+            )
+            .join(" · ")}
+        </div>
       )}
       {confirmados.length > 0 && d.versaoFicha && (
         <h3 className="font-medium">Confirmados</h3>

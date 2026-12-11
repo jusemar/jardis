@@ -1,4 +1,4 @@
-// Entrega ao proprietário (contrato de saída, ficha 1.0.0): escrita pelo CÓDIGO a partir do resultado
+// Entrega ao proprietário (contrato de saída, ficha 1.1.0): escrita pelo CÓDIGO a partir do resultado
 // estruturado. A resposta principal traz a lista organizada (nome, tipo, cidade, telefone, WhatsApp,
 // site); evidências, fontes e histórico ficam na página da tarefa. Puro: testável sem banco.
 import { descreverPedido, ROTULO_TIPO } from "./interpretacao";
@@ -14,7 +14,9 @@ function siteCurto(f: FornecedorEncontrado) {
   if (f.semSiteProprio)
     return f.tipoFonte === "perfil_social"
       ? `sem site (perfil: ${f.dominio})`
-      : `sem site (ficha: ${f.dominio})`;
+      : f.tipoFonte === "local_empresa"
+        ? "sem site (mapa)"
+        : `sem site (ficha: ${f.dominio})`;
   return f.dominio;
 }
 
@@ -51,6 +53,13 @@ export function resumoDaPesquisa(
         ...confirmados.map(linhaTabela),
       ].join("\n"),
     );
+    const terceiros = confirmados.filter(
+      (f) => f.confirmacao === "fonte_terceiros",
+    );
+    if (terceiros.length)
+      partes.push(
+        `Confirmados por fonte de terceiros (guia ou mapa, com o tipo no próprio nome da empresa): ${terceiros.map((f) => f.nome).join(", ")}.`,
+      );
   } else {
     partes.push("Nenhum fornecedor foi confirmado com evidência suficiente.");
   }
@@ -85,6 +94,12 @@ export function resumoDaPesquisa(
     partes.push(
       `Sem fornecedor compatível encontrado em: ${semCobertura.join(", ")}.`,
     );
+  // Avaliação do próprio trabalho: o que foi tentado além do plano e por que a pesquisa terminou.
+  if (d.estrategias?.length)
+    partes.push(
+      `Reformulações: ${d.estrategias.map((e) => `“${e.consulta}” (${e.motivo}; ${e.novos} candidato(s) novo(s))`).join("; ")}.`,
+    );
+  if (d.encerramento) partes.push(`Encerramento: ${d.encerramento}`);
   if (i?.premissas.length) partes.push(`Premissas: ${i.premissas.join(" ")}`);
   if (d.consumo)
     partes.push(

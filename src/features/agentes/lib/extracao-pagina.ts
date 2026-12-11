@@ -101,9 +101,24 @@ export function termosDoProduto(produto: string): string[] {
 /** A página menciona o produto? (pelo menos metade dos termos, no mínimo 1). */
 export function mencionaProduto(texto: string, produto: string) {
   const termos = termosDoProduto(produto);
-  const n = new Set(tokenizar(texto));
-  const achados = termos.filter((t) => n.has(t)).length;
-  return achados >= Math.max(1, Math.ceil(termos.length / 2));
+  const tokens = tokenizar(texto);
+  const n = new Set(tokens);
+  // Formas compostas e flexões gerais: "motopeças" = "moto peças" = "moto-peças"; singular/plural.
+  for (let k = 0; k + 1 < tokens.length; k++)
+    n.add(tokens[k]! + tokens[k + 1]!);
+  for (const w of tokens) if (w.includes("-")) n.add(w.replace(/-/g, ""));
+  const singular = (w: string) =>
+    w.replace(/(oes|aes|ns|s)$/, (m) =>
+      m === "ns" ? "m" : m === "s" ? "" : "ao",
+    );
+  for (const w of [...n]) n.add(singular(w));
+  const compostos = tokenizar(produto).join("");
+  const presente = (t: string) => n.has(t) || n.has(singular(t));
+  const achados = termos.filter(presente).length;
+  return (
+    achados >= Math.max(1, Math.ceil(termos.length / 2)) ||
+    (compostos.length >= 6 && presente(compostos))
+  );
 }
 
 /**

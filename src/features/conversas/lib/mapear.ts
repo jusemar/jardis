@@ -8,6 +8,9 @@ export function mapearMensagem(
   const duracao = m.metadados?.duracaoMs;
   const modelo = m.metadados?.modelo;
   const provedor = m.metadados?.provedor;
+  const bloqueio = m.metadados?.bloqueioProvedor;
+  const solicitado =
+    m.metadados?.modeloSolicitado ?? m.metadados?.provedorSolicitado;
   const c = m.metadados?.conhecimento as
     | {
         usado?: Array<{ nome: string; contexto: string }>;
@@ -33,6 +36,14 @@ export function mapearMensagem(
     ...(m.papel === "assistente" &&
       typeof provedor === "string" &&
       provedor && { provedor }),
+    ...(m.papel === "assistente" &&
+      typeof bloqueio === "string" &&
+      bloqueio && {
+        substituicao: {
+          solicitado: typeof solicitado === "string" ? solicitado : "",
+          motivo: bloqueio,
+        },
+      }),
     // Etapa 12.1: mensagem ligada a uma tarefa de agente (criada ou concluída).
     ...(t?.id && {
       tarefa: {

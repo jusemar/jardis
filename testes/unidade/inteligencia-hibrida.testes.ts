@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { mapearMensagem } from "@/features/conversas/lib/mapear";
 import { MODELOS_VERIFICADOS } from "@/features/motores/constants/modelos-verificados";
 import {
   chamarResponses,
@@ -444,5 +445,42 @@ describe("Catálogo verificado", () => {
     // Muse e Kimi não têm a ferramenta nativa da OpenAI.
     assert.equal(id("muse-ember").webSearchNativo, false);
     assert.equal(id("kimi").webSearchNativo, false);
+  });
+});
+
+describe("modelo que respondeu × solicitado (2026-12-11)", () => {
+  const base = {
+    id: "00000000-0000-4000-8000-000000000001",
+    conversaId: "00000000-0000-4000-8000-000000000002",
+    papel: "assistente" as const,
+    conteudo: "resposta fictícia",
+    origem: "texto" as const,
+    estado: "concluida" as const,
+    criadoEm: new Date("2026-12-11T12:00:00Z"),
+  };
+  test("substituição mostra o solicitado e o motivo", () => {
+    const m = mapearMensagem({
+      ...base,
+      metadados: {
+        modelo: "qwen3.5:2b",
+        provedor: "ollama",
+        provedorSolicitado: "vercel",
+        modeloSolicitado: "openai/gpt-6-luna",
+        bloqueioProvedor: "orçamento: limite_diario",
+      },
+    } as never);
+    assert.equal(m.modelo, "qwen3.5:2b");
+    assert.deepEqual(m.substituicao, {
+      solicitado: "openai/gpt-6-luna",
+      motivo: "orçamento: limite_diario",
+    });
+  });
+  test("sem bloqueio não há substituição", () => {
+    const m = mapearMensagem({
+      ...base,
+      metadados: { modelo: "openai/gpt-6-luna", provedor: "vercel" },
+    } as never);
+    assert.equal(m.modelo, "openai/gpt-6-luna");
+    assert.equal(m.substituicao, undefined);
   });
 });

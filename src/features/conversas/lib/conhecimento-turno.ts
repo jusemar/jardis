@@ -34,6 +34,7 @@ import {
   interpretarSolicitacao,
   pedeAnalise,
   pedeConselhoOuOpiniao,
+  pedeExplicacaoGeral,
   perguntaDeResponsabilidade,
   perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
@@ -424,6 +425,8 @@ export async function prepararConhecimento(
     (f) =>
       f.intencao === "consulta" &&
       !pedeConselhoOuOpiniao(f.frase) &&
+      // Explicação geral ("qual a diferença entre um distribuidor e um fabricante?") não é consulta a registros.
+      !pedeExplicacaoGeral(f.frase) &&
       dominiosDaMensagem(f.frase).length > 0,
   );
   const precisaDeDados =

@@ -94,8 +94,32 @@ export function FioMensagens({
               </span>
             )}
             {m.modelo && (
-              <span title={m.provedor ? `Provedor: ${m.provedor}` : undefined}>
+              <span
+                data-modelo={m.modelo}
+                title={
+                  m.provedor
+                    ? `Respondido por: ${m.provedor} · ${m.modelo}`
+                    : undefined
+                }
+              >
                 · {m.modelo}
+              </span>
+            )}
+            {m.papel === "assistente" &&
+              !m.modelo &&
+              m.estado === "concluida" && (
+                <span title="Resposta montada só pelo código, sem modelo">
+                  · Jardis (código)
+                </span>
+              )}
+            {m.substituicao && (
+              <span
+                data-substituicao={m.substituicao.solicitado}
+                title={`Motivo: ${m.substituicao.motivo}`}
+              >
+                · no lugar de{" "}
+                {m.substituicao.solicitado || "o modelo configurado"} (
+                {m.substituicao.motivo})
               </span>
             )}
             {m.papel === "assistente" && m.estado === "concluida" && (

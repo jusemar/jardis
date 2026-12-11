@@ -16,6 +16,8 @@ export type MensagemConversa = {
   modelo?: string;
   /** Provedor que gerou a resposta (ollama, openai…). Opcional. */
   provedor?: string;
+  /** O modelo configurado NÃO respondeu: qual era o solicitado e por quê (bloqueio pela política/orçamento). */
+  substituicao?: { solicitado: string; motivo: string };
   /** Conhecimento usado/registrado na resposta (Etapa 11), para transparência na interface. */
   conhecimento?: {
     usado: Array<{ nome: string; contexto: string }>;

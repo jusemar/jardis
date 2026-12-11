@@ -45,7 +45,7 @@ const ROTULO_ESTADO_IA: Record<
   string,
   [string, "default" | "secondary" | "outline" | "aviso"]
 > = {
-  ativo: ["Em uso", "default"],
+  ativo: ["Selecionado e liberado", "default"],
   disponivel: ["Liberado para uso autorizado", "secondary"],
   configurado_desativado: ["Configurado, não liberado", "aviso"],
   nao_configurado: ["Não configurado", "outline"],

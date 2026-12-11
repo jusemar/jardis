@@ -198,6 +198,7 @@ function metadadosMotor(escolha: EscolhaMotor | null) {
     provedor: escolha.provedor,
     ...(escolha.bloqueio && {
       provedorSolicitado: escolha.solicitado,
+      modeloSolicitado: escolha.modeloSolicitado,
       bloqueioProvedor: escolha.bloqueio,
     }),
   };

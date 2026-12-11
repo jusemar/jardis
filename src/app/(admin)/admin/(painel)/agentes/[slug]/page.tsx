@@ -144,7 +144,7 @@ export default async function PaginaFichaAgente({
 
       <Secao titulo="Inteligência e pesquisa (substituíveis)">
         <p className="text-xs">
-          Em uso:{" "}
+          Configurado:{" "}
           <span className="font-medium">
             {ia.provedor === "ollama"
               ? `Qwen local (${ia.modelo || "qwen3.5:2b"})`

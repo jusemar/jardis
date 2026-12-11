@@ -339,6 +339,27 @@ export function pedeConselhoOuOpiniao(frase: string): boolean {
 }
 
 /**
+ * Pedido de EXPLICAÇÃO GERAL (conceito, diferença, funcionamento, vantagens): "qual é a diferença entre um
+ * distribuidor e um fabricante?", "explique as vantagens de comprar no atacado". É conhecimento geral, não
+ * consulta a registros. Causa comprovada (2026-12-11): palavras de domínio faziam a pergunta conceitual virar
+ * consulta empresarial (regras de negócio no contexto → provedor externo bloqueado por "dados empresariais").
+ * Critério gramatical geral; NUNCA vale quando a frase aponta para registros: primeira pessoa (eu/nós),
+ * empresa do ecossistema, cadastro/registro ou valores concretos (preço, prazo, estoque, cotação…).
+ */
+const EXPLICACAO_GERAL =
+  /^(qual (e )?(a )?diferenca|quais (sao )?(as )?diferencas|(qual|quais) (e |sao )?(a |as )?(vantage\w*|desvantage\w*)|o que (e|sao|significa\w*)|como funciona\w*|explique|explica|me explique|defina|conceito)\b/;
+const APONTA_PARA_REGISTROS =
+  /\b(eu|meu|minha|meus|minhas|nos|nosso|nossa|nossos|nossas|temos|tenho|cadastr\w*|registr\w*|preco\w*|valor\w*|prazo\w*|estoque\w*|cotac\w*|orcamento\w*|pedido\w*)\b/;
+export function pedeExplicacaoGeral(frase: string): boolean {
+  const n = normalizar(frase).replace(
+    /^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/,
+    "",
+  );
+  if (!EXPLICACAO_GERAL.test(n) || APONTA_PARA_REGISTROS.test(n)) return false;
+  return !tokenizar(n).some((t) => TERMOS_DAS_EMPRESAS.has(t));
+}
+
+/**
  * Pergunta sobre um FATO do próprio proprietário (rotina, hábitos, dados dele): "que esporte eu pratico
  * às quintas?", "qual é o meu horário…?". Não inclui pedidos de conselho ou de explicação ("como eu faço
  * para…", "o que eu devo…"). Critério gramatical geral (teste 13): sem registro, a resposta é do código.

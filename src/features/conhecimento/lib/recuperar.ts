@@ -25,7 +25,11 @@ import {
   type TipoEntidade,
 } from "../constants/tipos";
 import { embeddingsAtivos, gerarEmbedding } from "./embeddings";
-import { contextosMencionados } from "./interpretar";
+import {
+  contextosMencionados,
+  frasesDe,
+  pedeExplicacaoGeral,
+} from "./interpretar";
 import {
   cobreAPergunta,
   formatarData,
@@ -390,42 +394,47 @@ export async function recuperarConhecimento(
         selecionados.set(id, noBm25.has(id) ? "BM25" : "tsvector + semântica");
   }
 
-  // Consulta por tipo ("quais produtos/fornecedores…") quando há poucos resultados.
+  // Consulta por tipo ("quais produtos/fornecedores…") quando há poucos resultados. Pedido de explicação
+  // geral ("qual a diferença entre um distribuidor e um fabricante?") não lista registros (2026-12-11).
   let porTipo = 0;
   const tokens = new Set(tokenizar(texto));
-  for (const [tipo, palavras] of Object.entries(PALAVRAS_DO_TIPO) as [
-    TipoEntidade,
-    string[],
-  ][]) {
-    if (selecionados.size >= 3 || !palavras.some((p) => tokens.has(p)))
-      continue;
-    // "Fornecedor DE EMBALAGENS" com qualificador específico que nada encontrou (sem BM25 nem menção):
-    // listar todos os fornecedores contaminaria a resposta (o 2B atribuía o prazo de um fornecedor a
-    // outro). Fica a ausência de registro. Nome de empresa não é qualificador ("fornecedores da Nooo").
-    if (
-      !exatas.length &&
-      !aprovados.some(casaQualificador) &&
-      qualificadorSemRegistro(texto, palavras, opcoes.contextos)
-    )
-      continue;
-    const lista = await tx
-      .select({ id: entidades.id })
-      .from(entidades)
-      .where(
-        and(
-          inArray(entidades.contextoId, alvo),
-          eq(entidades.tipo, tipo),
-          eq(entidades.situacao, "ativa"),
-        ),
+  const frasesDoTexto = frasesDe(texto);
+  const soExplicacao =
+    frasesDoTexto.length > 0 && frasesDoTexto.every(pedeExplicacaoGeral);
+  if (!soExplicacao)
+    for (const [tipo, palavras] of Object.entries(PALAVRAS_DO_TIPO) as [
+      TipoEntidade,
+      string[],
+    ][]) {
+      if (selecionados.size >= 3 || !palavras.some((p) => tokens.has(p)))
+        continue;
+      // "Fornecedor DE EMBALAGENS" com qualificador específico que nada encontrou (sem BM25 nem menção):
+      // listar todos os fornecedores contaminaria a resposta (o 2B atribuía o prazo de um fornecedor a
+      // outro). Fica a ausência de registro. Nome de empresa não é qualificador ("fornecedores da Nooo").
+      if (
+        !exatas.length &&
+        !aprovados.some(casaQualificador) &&
+        qualificadorSemRegistro(texto, palavras, opcoes.contextos)
       )
-      .orderBy(desc(entidades.atualizadoEm))
-      .limit(6);
-    for (const l of lista)
-      if (!selecionados.has(l.id)) {
-        selecionados.set(l.id, `consulta por tipo (${tipo})`);
-        porTipo++;
-      }
-  }
+        continue;
+      const lista = await tx
+        .select({ id: entidades.id })
+        .from(entidades)
+        .where(
+          and(
+            inArray(entidades.contextoId, alvo),
+            eq(entidades.tipo, tipo),
+            eq(entidades.situacao, "ativa"),
+          ),
+        )
+        .orderBy(desc(entidades.atualizadoEm))
+        .limit(6);
+      for (const l of lista)
+        if (!selecionados.has(l.id)) {
+          selecionados.set(l.id, `consulta por tipo (${tipo})`);
+          porTipo++;
+        }
+    }
 
   // Continuidade da conversa: sem nada novo, usa as entidades da mensagem anterior.
   if (!selecionados.size && opcoes.entidadesAnteriores?.length)

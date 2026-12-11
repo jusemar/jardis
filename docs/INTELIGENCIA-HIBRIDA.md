@@ -362,3 +362,19 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
   faixas, mas os pedidos do Jardis ficam muito abaixo disso (conversa com contexto seletivo; agente com página mascarada e
   saída de 600 tokens). Não está confirmado se o crédito gratuito do Gateway cobre o Luna e a Web Search; sem saldo, o Gateway
   recusa (402) e o Jardis volta ao Qwen local e à central de pesquisa.
+
+## 15. Roteamento das conversas para o Luna (2026-12-11)
+
+- **Causa comprovada (metadados da 1ª mensagem do teste):** `provedorSolicitado: "vercel"`, `bloqueioProvedor: dados
+  "empresarial" não podem sair do servidor`; o Gateway não recebeu nenhuma chamada. A pergunta conceitual ("diferença entre
+  distribuidor, atacadista e fabricante…") era tratada como **consulta a registros** por conter palavras de domínio; o Jardis
+  anexava o bloco interno (regras de negócio, ecossistema e, havendo cadastros, a lista de fornecedores pela "consulta por
+  tipo") e a política de envio mínimo classificava o pedido como empresarial.
+- **Correção:** critério gramatical geral `pedeExplicacaoGeral` (diferença, vantagens, "o que é", "como funciona", explique,
+  defina) que **não** vale quando a frase aponta para registros (primeira pessoa, empresa do ecossistema, cadastro/registro,
+  preço, prazo, estoque, cotação, pedido). Essas perguntas deixam de ser consulta de domínio e não disparam a listagem por
+  tipo. Nomes encontrados pela busca continuam recuperados → bloco → modelo local. A proteção não foi afrouxada.
+- **Transparência:** cada resposta mostra no rodapé o modelo que respondeu; havendo substituição, "no lugar de
+  <modelo solicitado> (<motivo>)" (`substituicao` em `MensagemConversa`, campo opcional e retrocompatível). Resposta só do
+  código aparece como "Jardis (código)". O cartão do provedor diz "Selecionado e liberado" (não "Em uso"): só a telemetria
+  e o rodapé de cada mensagem comprovam execução.

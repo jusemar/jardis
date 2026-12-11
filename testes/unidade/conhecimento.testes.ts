@@ -11,6 +11,7 @@ import {
   ehPergunta,
   ehPerguntaDireta,
   interpretarSolicitacao,
+  pedeExplicacaoGeral,
   perguntaDeResponsabilidade,
   perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
@@ -948,5 +949,30 @@ describe("pergunta sobre fato de empresa citada (correção residual da Etapa 11
       assert.ok(!perguntaDeResponsabilidade(f), f);
       assert.ok(perguntaSobreFatoDaEmpresa(f, CONTEXTOS), f);
     }
+  });
+});
+
+describe("explicação geral não é consulta a registros (2026-12-11)", () => {
+  test("pergunta conceitual com palavras de domínio é conhecimento geral", () => {
+    for (const f of [
+      "Qual é a diferença entre um distribuidor, um atacadista e um fabricante?",
+      "Explique as vantagens comerciais de comprar de cada um deles.",
+      "O que é um representante comercial?",
+      "Como funciona a compra no atacado?",
+      "Jardis, quais são as vantagens de comprar direto do fabricante?",
+    ])
+      assert.equal(pedeExplicacaoGeral(f), true, f);
+  });
+  test("pergunta que aponta para registros, empresas ou valores continua protegida", () => {
+    for (const f of [
+      "Qual é a diferença de preço entre os fornecedores?",
+      "Quais são os meus fornecedores de embalagens?",
+      "Explique os fornecedores cadastrados.",
+      "O que é que a Nooo compra da Distribuidora Fictícia?",
+      "Qual a diferença entre os nossos distribuidores?",
+      "Quais distribuidores temos em Contagem?",
+      "Qual o prazo de entrega do fornecedor?",
+    ])
+      assert.equal(pedeExplicacaoGeral(f), false, f);
   });
 });

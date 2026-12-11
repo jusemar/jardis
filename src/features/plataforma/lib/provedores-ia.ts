@@ -233,6 +233,8 @@ export type EscolhaMotor = {
   mensagens: MensagemMotor[];
   /** Provedor configurado como padrão (pode diferir do usado se houve bloqueio). */
   solicitado: IdProvedorIA;
+  /** Modelo configurado no provedor solicitado (para mostrar "solicitado × usado" quando há substituição). */
+  modeloSolicitado: string;
   bloqueio: string | null;
   reservaId: string | null;
   preco: ConfigIA["precos"][number] | null;
@@ -263,6 +265,10 @@ export async function escolherMotorConversa(
   const base = {
     mensagens: p.mensagens,
     solicitado: cfg.provedorPadrao as IdProvedorIA,
+    modeloSolicitado:
+      cfg.provedorPadrao === "ollama"
+        ? modeloLocal()
+        : cfg.modelos[cfg.provedorPadrao] || cfg.provedorPadrao,
     reservaId: null,
     preco: null,
     usuarioId: p.usuarioId,

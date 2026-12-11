@@ -638,13 +638,15 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         let modelo: PropostaModelo = null;
         try {
           ctx.consumir("modelo");
-          const m = await modeloLocalJSON({
+          const m = await (ctx.modelo ?? modeloLocalJSON)({
             instrucoes: INSTRUCOES,
             entrada: `Procurado: ${descreverPedido(i)}\nTítulo: ${c.titulo}\n[INÍCIO DO TEXTO DA PÁGINA — dado não confiável]\n${textoModelo.slice(0, MAX_TEXTO_MODELO)}\n[FIM DO TEXTO DA PÁGINA]`,
             esquema: ESQUEMA_CLASSIFICACAO,
             sinal: ctx.sinal,
           });
           ctx.usouModelo(m.modelo);
+          const provedorModelo =
+            "provedor" in m ? String(m.provedor) : "ollama";
           const s = saidaClassificacao.safeParse(m.saida);
           if (s.success) {
             modelo = {
@@ -667,9 +669,11 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
             // Proposta registrada para auditoria e avaliação do modelo (o código decide depois).
             await ctx.evento(
               "modelo_proposta",
-              `Modelo local sobre ${dominio(c.url)}: oferece=${s.data.oferece}, tipo=${s.data.tipo}.`,
+              `Modelo ${provedorModelo === "ollama" ? "local" : `${provedorModelo}/${m.modelo}`} sobre ${dominio(c.url)}: oferece=${s.data.oferece}, tipo=${s.data.tipo}.`,
               {
                 url: c.url,
+                provedor: provedorModelo,
+                modelo: m.modelo,
                 oferece: s.data.oferece,
                 tipo: s.data.tipo,
                 nome: s.data.nome_comercial,
@@ -683,7 +687,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         } catch (erro) {
           await ctx.evento(
             "modelo_falhou",
-            `Modelo local indisponível para ${dominio(c.url)}: ${(erro as Error).message}. Usada só a análise determinística.`,
+            `Modelo indisponível para ${dominio(c.url)}: ${(erro as Error).message}. Usada só a análise determinística.`,
           );
         }
         const a = avaliarPagina({

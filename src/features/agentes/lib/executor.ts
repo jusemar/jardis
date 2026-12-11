@@ -15,6 +15,11 @@ import {
 import type { Permissao } from "@/features/autenticacao/constants/permissoes";
 import { permissoesEfetivas } from "@/features/autenticacao/lib/permissoes";
 import { ferramentasJardis } from "@/features/pesquisa/lib/ferramentas-agente";
+import { ferramentasComWebSearch } from "@/features/pesquisa/lib/openai-web-search";
+import {
+  type AgenteIA,
+  agenteIA,
+} from "@/features/plataforma/constants/configuracoes";
 import { lerConfiguracao } from "@/features/plataforma/lib/configuracoes-servidor";
 
 import type {
@@ -24,6 +29,7 @@ import type {
 } from "../types/agente";
 import { experienciasAprovadas } from "./experiencias";
 import { type FerramentasAgente } from "./ferramentas";
+import { criarModeloDoAgente } from "./modelo-agente";
 import { definicaoDoAgente } from "./registro";
 import { criarTarefa, type OrigemTarefa, registrarEvento } from "./tarefas";
 
@@ -217,14 +223,29 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
   }
 
   // Ferramentas identificadas para ESTA tarefa (central de pesquisa: permissões, franquia, telemetria).
+  const infoTarefa = {
+    tarefaId: e.id,
+    usuarioId: e.solicitanteId,
+    contextoId: e.contextoId,
+    agente: t.agente,
+    conversaId: origem?.conversaId ?? null,
+  };
+  const ferramentasCentral =
+    ferramentas.paraTarefa?.(infoTarefa) ?? ferramentas;
+  // Inteligência e ferramenta de pesquisa do agente (Configurações; padrão: Qwen local + central).
+  // Trocar o modelo não muda ficha, instruções, conhecimento nem permissões: só quem propõe.
+  const ia: AgenteIA = agenteIA(
+    await lerConfiguracao(e.solicitanteId, "agentes").catch(() => ({})),
+    t.agente,
+  );
+  const avisarIA = (descricao: string, dados?: object) =>
+    gravar((tx) =>
+      registrarEvento(tx, ref, "inteligencia", descricao, dados ?? {}),
+    ) as Promise<void>;
   const ferramentasTarefa =
-    ferramentas.paraTarefa?.({
-      tarefaId: e.id,
-      usuarioId: e.solicitanteId,
-      contextoId: e.contextoId,
-      agente: t.agente,
-      conversaId: origem?.conversaId ?? null,
-    }) ?? ferramentas;
+    ia.pesquisa === "openai_web_search" && def.ferramentas.includes("busca_web")
+      ? ferramentasComWebSearch(ferramentasCentral, ia, infoTarefa, avisarIA)
+      : ferramentasCentral;
 
   const controle = new AbortController();
   let motivoParada: "cancelada" | "tempo" | null = null;
@@ -328,6 +349,7 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
     usouModelo(m) {
       modelo = m;
     },
+    modelo: criarModeloDoAgente(ia, infoTarefa, avisarIA),
     resultadoDaTarefa: async (id) => {
       const [x] = (await gravar((tx) =>
         tx
@@ -358,6 +380,16 @@ async function executar(e: Execucao, ferramentas: FerramentasAgente) {
         {
           ferramentas: def.ferramentas,
           modeloConfigurado: cfg?.modelo ?? null,
+          inteligencia: {
+            provedor: ia.provedor,
+            modelo: ia.modelo || null,
+            pesquisa: ia.pesquisa,
+            ...(ia.pesquisa === "openai_web_search" && {
+              rotaPesquisa: ia.rotaPesquisa,
+              modeloPesquisa: ia.modeloPesquisa || null,
+            }),
+            alternativa: ia.alternativa,
+          },
           limites,
           experienciasAprovadas: experiencias.length,
         },

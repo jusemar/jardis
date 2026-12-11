@@ -4,6 +4,7 @@ import type { Permissao } from "@/features/autenticacao/constants/permissoes";
 import type { Dominio } from "@/features/conhecimento/constants/ecossistema";
 
 import type { FerramentasAgente } from "../lib/ferramentas";
+import type { ModeloAgente } from "../lib/modelo-agente";
 
 // Contrato comum dos agentes do Jardis (Etapa 12.1). A definição vive no código (revisável e testável);
 // a configuração operacional (estado, provedor, modelo) vive na tabela `agentes`.
@@ -62,6 +63,11 @@ export type ContextoExecucao<P> = {
   consumir(recurso: "busca" | "pagina" | "modelo"): void;
   /** Registra o modelo efetivamente usado. */
   usouModelo(modelo: string): void;
+  /**
+   * Modelo de linguagem do agente nesta tarefa (Qwen local por padrão; outro só pela configuração do
+   * agente, com autorização e orçamento). Ausente (testes antigos) → o agente usa o modelo local.
+   */
+  modelo?: ModeloAgente;
   /** Lê o resultado de outra tarefa do mesmo solicitante e contexto (colaboração). */
   resultadoDaTarefa(id: string): Promise<unknown>;
   /**

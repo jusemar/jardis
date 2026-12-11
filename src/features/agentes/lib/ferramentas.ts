@@ -57,6 +57,12 @@ export type RespostaPagina =
     }
   | { ok: false; erro: string; detalhe?: string; ms?: number };
 
+/**
+ * Pesquisa de empresas por mapa (Google Maps pela central, mesma franquia). Ferramentas sem esse
+ * mecanismo fazem a pesquisa normal; o mecanismo EFETIVO vem sempre em `motor`.
+ */
+export type OpcoesBusca = { mecanismo?: "google_maps" };
+
 /** Interface das ferramentas (os testes podem injetar simuladores, sempre rotulados como tal). */
 export interface FerramentasAgente {
   /** Identifica a origem real das ferramentas (para registro honesto). */
@@ -65,6 +71,7 @@ export interface FerramentasAgente {
     consulta: string,
     maximo: number,
     sinal?: AbortSignal,
+    opcoes?: OpcoesBusca,
   ): Promise<RespostaBusca>;
   pagina(url: string, sinal?: AbortSignal): Promise<RespostaPagina>;
   /**

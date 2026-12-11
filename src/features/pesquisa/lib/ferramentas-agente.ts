@@ -26,11 +26,12 @@ export function ferramentasDaCentral(
         : "nenhuma busca concluída";
       return `central de pesquisa do Jardis (${busca}) + leitura openjarvis:fetch_url`;
     },
-    async busca(consulta, maximo, sinal) {
+    async busca(consulta, maximo, sinal, opcoes) {
       const r = await pesquisar(
         {
           consulta,
           maximo,
+          ...(opcoes?.mecanismo ? { mecanismo: opcoes.mecanismo } : {}),
           usuarioId: info.usuarioId,
           contextoId: info.contextoId,
           agente: info.agente,

@@ -2,8 +2,12 @@
 // Documentação oficial consultada em 2026-12-10: https://serpapi.com/search-api,
 // https://serpapi.com/bing-search-api, https://serpapi.com/account-api, https://serpapi.com/pricing.
 // Resultados locais (2026-12-10, https://serpapi.com/local-pack): o bloco `local_results` (com `places`)
-// é acrescentado ao JSON da MESMA pesquisa do Google; aproveitá-lo não faz nova requisição. As APIs
-// Google Maps e Google Local são outras requisições (1 pesquisa cada) e NÃO são usadas.
+// é acrescentado ao JSON da MESMA pesquisa do Google; aproveitá-lo não faz nova requisição.
+// Google Maps (2026-12-10, autorizado pelo proprietário SÓ dentro da franquia gratuita;
+// https://serpapi.com/google-maps-api e /maps-local-results): `engine=google_maps`, `type=search`; a
+// cidade vai no próprio `q` (`location` exigiria zoom e não combina com `ll`). Cada requisição é UMA
+// pesquisa da mesma franquia; a paginação (`start` = 0, 20, 40…) é outra requisição, contada à parte.
+// Resposta: `local_results` (lista de empresas) ou `place_results` (um único lugar).
 //   - Só pesquisas bem-sucedidas contam na franquia; em cache (1 h), com erro ou falhas não contam.
 //   - Account API e Locations API não consomem pesquisas.
 //   - HTTP 429 serve tanto para o limite por hora quanto para a franquia esgotada (só a mensagem distingue).
@@ -38,6 +42,8 @@ const esquemaLugar = z
     address: z.string().optional(),
     phone: z.string().optional(),
     place_id: z.string().optional(),
+    data_cid: z.union([z.string(), z.number()]).optional(),
+    website: z.string().optional(),
     links: z
       .object({ website: z.string().optional(), phone: z.string().optional() })
       .partial()
@@ -57,6 +63,8 @@ const esquemaBusca = z.object({
       z.array(esquemaLugar),
     ])
     .optional(),
+  // Google Maps: um único lugar quando a consulta identifica uma empresa só.
+  place_results: esquemaLugar.optional(),
   error: z.string().optional(),
 });
 
@@ -65,20 +73,21 @@ export function lugaresLocais(
   local: z.infer<typeof esquemaBusca>["local_results"],
   mecanismo: PedidoPesquisa["mecanismo"],
   posicaoInicial: number,
+  maximo = 5,
 ): ResultadoPesquisa[] {
   const lista = Array.isArray(local) ? local : (local?.places ?? []);
   const r: ResultadoPesquisa[] = [];
   for (const l of lista) {
     if (!l.title) continue;
-    const site =
-      l.links?.website && /^https?:\/\//.test(l.links.website)
-        ? l.links.website
-        : null;
-    // Sem site: endereço público do lugar no Google Maps (o identificador da pesquisa normal é o CID).
+    const website = l.website ?? l.links?.website;
+    const site = website && /^https?:\/\//.test(website) ? website : null;
+    // Sem site: endereço público do lugar no Google Maps (CID: `data_cid` no Maps; `place_id`
+    // numérico no bloco local da pesquisa normal).
+    const cid = String(l.data_cid ?? l.place_id ?? "");
     const url =
       site ??
-      (l.place_id && /^\d+$/.test(l.place_id)
-        ? `https://maps.google.com/?cid=${l.place_id}`
+      (/^\d+$/.test(cid)
+        ? `https://maps.google.com/?cid=${cid}`
         : `https://www.google.com/maps/search/${encodeURIComponent(`${l.title} ${l.address ?? ""}`.trim())}`);
     const telefone = l.phone ?? l.links?.phone ?? null;
     r.push({
@@ -101,7 +110,7 @@ export function lugaresLocais(
         site,
       },
     });
-    if (r.length >= 5) break;
+    if (r.length >= maximo) break;
   }
   return r;
 }
@@ -118,6 +127,14 @@ export function parametrosSerpApi(
     api_key: chave,
     output: "json",
   });
+  if (p.mecanismo === "google_maps") {
+    // Documentação: `gl` só afeta a Place Results API; a cidade vai no `q`; sem `location`/`ll`.
+    q.set("type", "search");
+    q.set("google_domain", "google.com.br");
+    q.set("hl", "pt-br");
+    if (p.inicio && p.inicio > 0) q.set("start", String(p.inicio));
+    return q;
+  }
   if (p.mecanismo === "google") {
     q.set("google_domain", "google.com.br");
     q.set("gl", "br");
@@ -187,6 +204,18 @@ export async function pesquisarSerpApi(
     };
   if (!dados.success) return { ok: false, erro: "resposta_invalida", ms: ms() };
   // Resultado vazio vem com "error" ("Google hasn't returned any results…"): não é falha do serviço.
+  if (p.mecanismo === "google_maps") {
+    const lugares = dados.data.place_results
+      ? [dados.data.place_results]
+      : dados.data.local_results;
+    return {
+      ok: true,
+      resultados: lugaresLocais(lugares, p.mecanismo, 1, p.maximo),
+      idExterno: dados.data.search_metadata?.id,
+      injecao: [],
+      ms: ms(),
+    };
+  }
   const resultados: ResultadoPesquisa[] = (dados.data.organic_results ?? [])
     .filter((o) => o.link && /^https?:\/\//.test(o.link) && o.title)
     .slice(0, p.maximo)

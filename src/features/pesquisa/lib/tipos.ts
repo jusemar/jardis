@@ -1,7 +1,16 @@
 // Contrato da CENTRAL DE PESQUISA do Jardis: independente do modelo de IA (Qwen, OpenAI, Gemini, Claude
 // e os agentes usam as mesmas ferramentas). Novos provedores implementam `ProvedorPesquisa`.
 
-export type MecanismoPesquisa = "google" | "bing" | "duckduckgo";
+export type MecanismoPesquisa =
+  "google" | "google_maps" | "bing" | "duckduckgo";
+
+/** Nome exibido do mecanismo (painel de consumo e evidências das tarefas). */
+export const ROTULO_MECANISMO: Record<MecanismoPesquisa, string> = {
+  google: "Google",
+  google_maps: "Google Maps",
+  bing: "Bing",
+  duckduckgo: "DuckDuckGo",
+};
 export type IdProvedorPesquisa = "serpapi" | "duckduckgo";
 
 /** Resultado NORMALIZADO. A descrição vem do buscador: é indício, não fato comprovado. */
@@ -68,6 +77,8 @@ export type PedidoPesquisa = {
   /** Local (cidade/estado) quando pertinente; o país é sempre o Brasil. */
   local?: string | null;
   mecanismo: Exclude<MecanismoPesquisa, "duckduckgo">;
+  /** Google Maps: deslocamento da paginação (0, 20, 40…). Cada página é UMA pesquisa da franquia. */
+  inicio?: number;
   sinal?: AbortSignal;
 };
 

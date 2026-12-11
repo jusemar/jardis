@@ -11,6 +11,7 @@ import {
   avaliarConta,
   type ContaSerpApi,
 } from "@/features/pesquisa/lib/serpapi";
+import { ROTULO_MECANISMO } from "@/features/pesquisa/lib/tipos";
 
 import {
   escopoPlataforma,
@@ -225,6 +226,27 @@ export async function dadosPainelProvedores(
           .reduce((s, c) => s + c.n, 0),
         bloqueadas: da("serpapi", "bloqueada"),
       },
+      // Cada consulta e cada página (Google Maps) é uma linha de consumo: contadas separadamente.
+      porMecanismo: ["google", "google_maps", "bing"]
+        .map((m) => {
+          const de = (estado: string) =>
+            porProvedor
+              .filter(
+                (c) =>
+                  c.tipo === "pesquisa" &&
+                  c.provedor === "serpapi" &&
+                  c.mecanismo === m &&
+                  c.estado === estado,
+              )
+              .reduce((s, c) => s + c.n, 0);
+          return {
+            mecanismo: ROTULO_MECANISMO[m as "google"],
+            sucessos: de("sucesso"),
+            falhas: de("falha"),
+            cache: de("cache"),
+          };
+        })
+        .filter((x) => x.sucessos + x.falhas + x.cache > 0),
       divergencia,
     },
     duckduckgo: {

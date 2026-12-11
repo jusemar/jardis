@@ -229,7 +229,7 @@ export default async function PaginaProvedores() {
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle className="text-base">
-                  SerpApi (Google e Bing)
+                  SerpApi (Google, Google Maps e Bing)
                 </CardTitle>
                 <Badge
                   variant={
@@ -298,6 +298,17 @@ export default async function PaginaProvedores() {
                       {d.serpapi.local.sucessos} sucesso(s),{" "}
                       {d.serpapi.local.falhas} falha(s), {d.serpapi.local.cache}{" "}
                       do cache
+                    </dd>
+                    <dt>Por mecanismo (mês)</dt>
+                    <dd>
+                      {d.serpapi.porMecanismo.length
+                        ? d.serpapi.porMecanismo
+                            .map(
+                              (m) =>
+                                `${m.mecanismo}: ${m.sucessos} sucesso(s)${m.falhas ? `, ${m.falhas} falha(s)` : ""}${m.cache ? `, ${m.cache} do cache` : ""}`,
+                            )
+                            .join(" · ")
+                        : "nenhuma pesquisa"}
                     </dd>
                     <dt>Divergência</dt>
                     <dd>

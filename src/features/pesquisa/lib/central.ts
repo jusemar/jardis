@@ -36,7 +36,8 @@ import type {
 // no futuro, conversas, marketing e pesquisa geral — independente do modelo de IA.
 // Estratégia:
 //   1. Cache do mesmo contexto (pesquisa recente igual não sai de novo).
-//   2. SerpApi (Google preferencial; Bing por escolha) — só com credencial, saldo OFICIAL confirmado pela
+//   2. SerpApi (Google preferencial; Bing por escolha; Google Maps por escolha do agente para empresas
+//      regionais — mesma franquia, cada consulta e cada página contadas à parte) — só com credencial, saldo OFICIAL confirmado pela
 //      Account API (gratuita), plano gratuito (ou serviços pagos autorizados) e reserva atômica na franquia.
 //   3. DuckDuckGo gratuito automático (sem credencial, sem cobrança, sem garantia de disponibilidade).
 //   4. Tudo falhou → falha real registrada com os mecanismos tentados; nada inventado.
@@ -50,8 +51,10 @@ export type PedidoCentral = {
   consulta: string;
   maximo: number;
   local?: string | null;
-  /** Mecanismo escolhido (ex.: Bing por escolha justificada); padrão = o preferido na configuração. */
-  mecanismo?: "google" | "bing";
+  /** Mecanismo escolhido (ex.: Google Maps para empresas regionais); padrão = o preferido na configuração. */
+  mecanismo?: "google" | "bing" | "google_maps";
+  /** Google Maps: deslocamento da paginação (0, 20, 40…); cada página é uma pesquisa da franquia. */
+  inicio?: number;
   usuarioId: string;
   contextoId: string;
   agente?: string | null;
@@ -71,7 +74,7 @@ export type DependenciasCentral = {
 function chaveCache(p: PedidoCentral) {
   return createHash("sha256")
     .update(
-      `${normalizar(p.consulta)}|${p.maximo}|${normalizar(p.local ?? "")}|${p.mecanismo ?? ""}`,
+      `${normalizar(p.consulta)}|${p.maximo}|${normalizar(p.local ?? "")}|${p.mecanismo ?? ""}${p.inicio ? `|${p.inicio}` : ""}`,
     )
     .digest("hex");
 }
@@ -174,7 +177,7 @@ async function marcarBloqueio(
 
 async function tentarSerpApi(
   p: PedidoCentral,
-  mecanismo: "google" | "bing",
+  mecanismo: "google" | "bing" | "google_maps",
   servicosPagos: boolean,
   limiteAutorizado: number | null,
   d: DependenciasCentral,
@@ -240,6 +243,7 @@ async function tentarSerpApi(
     maximo: p.maximo,
     mecanismo,
     local: p.local,
+    inicio: p.inicio,
     sinal: p.sinal,
   };
   let r = await pesquisarSerpApi(pedido, chave, {
@@ -281,6 +285,7 @@ async function tentarSerpApi(
                 idExterno: r.idExterno ?? null,
                 resultados: r.resultados.length,
                 local,
+                ...(p.inicio ? { pagina: p.inicio / 20 + 1 } : {}),
               }
             : {
                 erro: r.erro,
@@ -308,7 +313,7 @@ export async function pesquisar(
   p: PedidoCentral,
   d: DependenciasCentral = {},
 ): Promise<RespostaCentral> {
-  const chave = `${p.contextoId}|${chaveCache({ ...p, consulta: p.consulta.trim().slice(0, 300), maximo: Math.min(10, Math.max(1, p.maximo)) })}`;
+  const chave = `${p.contextoId}|${chaveCache({ ...p, consulta: p.consulta.trim().slice(0, 300), maximo: maximoDe(p) })}`;
   const atual = emAndamento.get(chave);
   if (atual) {
     const r = await atual;
@@ -337,6 +342,10 @@ export async function pesquisar(
   }
 }
 
+/** Máximo de resultados: 10 na pesquisa normal; até 20 no Google Maps (uma página do Maps). */
+const maximoDe = (p: PedidoCentral) =>
+  Math.min(p.mecanismo === "google_maps" ? 20 : 10, Math.max(1, p.maximo));
+
 async function pesquisarUmaVez(
   p: PedidoCentral,
   d: DependenciasCentral,
@@ -354,7 +363,7 @@ async function pesquisarUmaVez(
   const pedido = {
     ...p,
     consulta,
-    maximo: Math.min(10, Math.max(1, p.maximo)),
+    maximo: maximoDe(p),
   };
 
   const config = await lerConfiguracao(p.usuarioId, "pesquisa", d.db);
@@ -435,7 +444,7 @@ async function pesquisarUmaVez(
   if (config.serpapiAtiva) {
     const t = await tentarSerpApi(
       pedido,
-      mecanismo as "google" | "bing",
+      mecanismo as "google" | "bing" | "google_maps",
       orcamento.servicosPagos,
       config.limiteMensalAutorizado,
       d,

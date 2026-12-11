@@ -903,6 +903,43 @@ export const CENARIOS: Cenario[] = [
       return f;
     },
   },
+  {
+    id: "filiais-campinas",
+    segmento: "Embalagens (filiais e centrais)",
+    casos: [
+      "matriz em outra cidade com filial na cidade pedida (não é erro)",
+      "central de atendimento com DDD de outra cidade",
+      "nome fantasia diferente da razão social",
+    ],
+    pedido:
+      "Jardis, pesquise distribuidores de embalagens plásticas em Campinas para a Nooo.",
+    buscas: [
+      {
+        quando: "Campinas",
+        resultados: [
+          r(
+            "Zeta Embalagens Fictícia | Distribuidora de embalagens plásticas",
+            "https://zeta-embalagens.test/",
+            "Distribuidora atacadista de embalagens plásticas. Filial Campinas.",
+          ),
+          r(
+            "Theta Plásticos Fictícia - Embalagens em Campinas",
+            "https://theta-plasticos.test/",
+            "Distribuidora de embalagens plásticas em Campinas - SP.",
+          ),
+        ],
+      },
+    ],
+    paginas: {
+      "https://zeta-embalagens.test/":
+        "Zeta Embalagens Fictícia. Razão social: Zeta Comércio Atacadista de Embalagens Ltda. Distribuidora atacadista de embalagens plásticas para indústrias e lojistas. Matriz: Av. Fictícia, 1000, São Paulo - SP. Filial Campinas: Rua Fictícia, 200, Campinas - SP, telefone (19) 3000-1000. Central de atendimento: (11) 4000-1000.",
+      "https://theta-plasticos.test/":
+        "Theta Plásticos Fictícia. Distribuidora de embalagens plásticas no atacado. Endereço: Rua Fictícia, 50, Campinas - SP. Telefone (19) 3000-2000.",
+    },
+    compativeis: ["zeta", "theta"],
+    confirmadas: ["zeta", "theta"],
+    incompativeis: [],
+  },
 ];
 
 function simulador(c: Cenario): FerramentasAgente & { consultas: string[] } {
@@ -947,7 +984,10 @@ function simulador(c: Cenario): FerramentasAgente & { consultas: string[] } {
 }
 
 /** Executa um cenário com um contexto de execução simulado (mesmos limites e contratos do executor). */
-export async function executarCenario(c: Cenario) {
+export async function executarCenario(
+  c: Cenario,
+  opcoes: { modelo?: ContextoExecucao<unknown>["modelo"] } = {},
+) {
   const preparo = agentePesquisaFornecedores.prepararEntrada!(c.pedido);
   if ("falta" in preparo)
     throw new Error(`Pedido não entendido: ${preparo.falta}`);
@@ -989,6 +1029,7 @@ export async function executarCenario(c: Cenario) {
       modelo = m;
     },
     resultadoDaTarefa: async () => null,
+    ...(opcoes.modelo && { modelo: opcoes.modelo }),
   };
   const t0 = Date.now();
   const resultado = (await agentePesquisaFornecedores.executar(

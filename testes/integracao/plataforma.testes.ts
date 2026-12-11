@@ -228,6 +228,7 @@ describe("configurações e cofre (RLS)", () => {
       limiteDiarioUSD: 0,
       limiteMensalUSD: 0,
       limitePorSolicitacaoUSD: 0,
+      limitePorTarefaUSD: 0,
     });
     await salvarConfiguracao(
       dono,

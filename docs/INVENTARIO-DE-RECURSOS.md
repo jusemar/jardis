@@ -445,6 +445,10 @@ conhecimento fictício. Vault `Jardis-Conhecimento`: só notas de navegação (s
 | DuckDuckGo (ponte OpenJarvis) | 🌐 depende de serviço externo · 🟡 instável | Pode bloquear buscas automatizadas ("No results found") |
 | Provedor Ollama/Qwen 3.5 2B | ✅ ativo (padrão) | Tokens não informados → "não disponível" |
 | Provedor OpenAI | ✅ adaptador testado só com simuladores | Liberação exige autorização, credencial, preço com fonte e orçamento |
+| Vercel AI Gateway (2026-12-11) | ✅ adaptador testado só com simuladores 🌐💲 | Um provedor para Luna, Muse Ember, Kimi etc.; saldo e custo oficial por API de conta; liberação exige credencial, autorização, preço e orçamento (`INTELIGENCIA-HIBRIDA.md`) |
+| OpenAI Web Search (Responses API) | ✅ testado só com simuladores 🌐💲 | Direta ou via Gateway; URLs ancoradas nas fontes; bloqueio → central de pesquisa |
+| Modelo e pesquisa por agente | ✅ | Ficha do agente; padrão Qwen local + central; teto por tarefa (migração 0010) |
+| API direta Meta (Muse) e Moonshot (Kimi) | 🔵 não implementadas | Sem vantagem comprovada sobre o Gateway; Kimi K2.6 descontinuado na API direta |
 | Provedores Gemini e Anthropic | 🔧 exige desenvolvimento próprio | Só contrato e configuração; Anthropic pelo SDK oficial (dependência nova) |
 | Telemetria e controles financeiros | ✅ instalado e testado | `consumo_servicos`, reservas atômicas, padrão desligado e zero |
 | Cofre de credenciais | ✅ instalado e testado | AES-256-GCM, máscara, só proprietário |

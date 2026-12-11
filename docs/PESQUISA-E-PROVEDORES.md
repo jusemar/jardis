@@ -81,6 +81,7 @@ Account API. A sincronização acontece a cada 15 min, ou na hora, pelo botão "
 |---|---|---|
 | Ollama + Qwen 3.5 2B (executor OpenJarvis) | ✅ ativo, padrão | Local e gratuito. Tokens não informados pelo executor ficam como **não disponíveis** (NULL) |
 | OpenAI (API) | ✅ adaptador implementado e testado **só com simuladores** | Pronto para uso autorizado. Nenhuma chamada real foi feita |
+| Vercel AI Gateway (2026-12-11) | ✅ adaptador implementado e testado **só com simuladores** | Um provedor para vários modelos (`openai/gpt-6-luna`, `meta/muse-ember-1.1`, `moonshotai/kimi-k2.6`…); ver `INTELIGENCIA-HIBRIDA.md` |
 | Google Gemini | 🔧 não implementado | Contrato e configuração prontos. Falta o adaptador e os testes |
 | Anthropic Claude | 🔧 não implementado | Deve usar o SDK oficial `@anthropic-ai/sdk`, uma dependência nova que exige coordenação com a outra equipe |
 
@@ -286,3 +287,9 @@ A pesquisa geral pela conversa **não** foi implementada nesta etapa. Hoje só o
 | `testes/integracao/plataforma.testes.ts` (novo) | 22/22: RLS das configurações e credenciais, cifragem no banco, central (não configurada, Google/Bing, franquia esgotada, saldo não confirmável, 429 por hora, nova tentativa única, todos falham, cache e duplicidade em paralelo, EgressGuard, verificação indisponível), reservas concorrentes (hora, franquia, teto, orçamento diário), provedores de IA (padrão local, bloqueios em cadeia, OpenAI simulada com reserva e conciliação, dados empresariais, telemetria local), agentes pela central |
 | `testes/integracao/agentes.testes.ts` | + 1: central no executor, com todos os provedores falhando → tarefa falha listando os mecanismos e com telemetria ligada à tarefa |
 | Regressão | Unidade 152/152 · integração 129/129 · e2e Conversas 39/39 · e2e Agentes 20/20 (pesquisa real pela central, via DuckDuckGo) · e2e Conhecimento 50/50 (banco limpo e vault temporário) |
+
+## 16. Inteligência híbrida dos agentes (2026-12-11)
+
+Vercel AI Gateway, cliente da Responses API, **OpenAI Web Search** como ferramenta de busca alternativa (a central e todos os
+mecanismos acima foram preservados; a Web Search bloqueada volta para a central), modelo e pesquisa por agente, teto por tarefa
+na reserva atômica (migração 0010), custo oficial do Gateway e catálogo de modelos verificados: `docs/INTELIGENCIA-HIBRIDA.md`.

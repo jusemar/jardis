@@ -2,7 +2,7 @@
 
 > Leia este arquivo inteiro antes de qualquer tarefa neste projeto.
 > Ele vale para qualquer agente de desenvolvimento (humano ou IA) e para todas as etapas.
-> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes, núcleo compartilhado, central de pesquisa e provedores, formação profissional do agente 01). Atualize-o sem apagar o histórico.
+> Criado na Etapa 05 (2026-11-29), atualizado nas Etapas 06, 07, 08, 09, 10, 11 (prioridades, memória, arquitetura híbrida de IA e aprendizado generalizado) e 12.1 (multiagentes, núcleo compartilhado, central de pesquisa e provedores, formação profissional do agente 01, inteligência híbrida dos agentes). Atualize-o sem apagar o histórico.
 > **Metodologia:** uma nova sessão para cada grande etapa; a documentação em `docs/` preserva o contexto entre sessões.
 
 ## 1. Identidade
@@ -123,6 +123,7 @@ Detalhes nestes documentos:
 | [docs/adr/](docs/adr/) | Registros de decisão arquitetural (ADR); [ADR-002](docs/adr/ADR-002-arquitetura-hibrida-de-ia.md): arquitetura híbrida de IA |
 | [docs/PESQUISA-E-PROVEDORES.md](docs/PESQUISA-E-PROVEDORES.md) | Central de pesquisa (SerpApi/DuckDuckGo), provedores de IA, consumo, limites financeiros, cofre, voz, isolamento de builds (2026-12-10) |
 | [docs/AGENTES.md](docs/AGENTES.md) | Multiagentes (Etapa 12.1): orquestrador, contrato, tarefas, fila do modelo, ferramentas, aprovações, Pesquisa de Fornecedores e Análise Comercial |
+| [docs/INTELIGENCIA-HIBRIDA.md](docs/INTELIGENCIA-HIBRIDA.md) | Inteligência híbrida dos agentes (2026-12-11): Vercel AI Gateway, OpenAI Web Search, modelo e pesquisa por agente, teto por tarefa, modelos verificados, metodologia de comparação |
 | [docs/FORMACAO-DE-AGENTES.md](docs/FORMACAO-DE-AGENTES.md) | Formação profissional de agentes (2026-12-10): ficha versionada, metodologia do Especialista em Sourcing, entrega em lista, experiência aprovada, avaliação profissional |
 
 Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `docs/OBSIDIAN.md` §12, `docs/ARQUITETURA.md` §10,
@@ -274,6 +275,15 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     modalidade de pesquisa paga só com autorização (o Google Maps da SerpApi foi autorizado em 2026-12-10, só na franquia
     gratuita e no mesmo limite de consultas por tarefa; a categoria do mapa nunca comprova sozinha a atividade). Localizações pela base local do IBGE; localidade provavelmente errada → pergunta antes de qualquer consulta; nome e categoria são sinais, não provas (ficha 1.3.0, §12). Detalhes: `docs/FORMACAO-DE-AGENTES.md` (§10).
 
+48. **Inteligência híbrida dos agentes (2026-12-11):** modelo e ferramenta de pesquisa são escolhidos **por agente** (configuração
+    `agentes`), independentes entre si e sem alterar ficha, instruções, conhecimento ou permissões. Provedores remotos só pelo
+    contrato compartilhado (Responses API/Chat Completions: OpenAI direta e **Vercel AI Gateway**, um provedor para vários modelos);
+    no Gateway, nunca enviar `models` (troca automática de modelo) e restringir ao criador (`only`). Toda chamada paga de agente
+    passa por `chamada-externa.ts` (autorização, credencial no cofre, preço positivo e não vencido com fonte, dados públicos,
+    teto do agente e reserva atômica com **teto por tarefa**); bloqueio → Qwen local ou só o código, e a busca → central; nunca
+    outro modelo pago. OpenAI Web Search só aceita URLs ancoradas nas fontes da própria ferramenta; o texto do modelo não é
+    evidência. Promoção/crédito gratuito nunca é presumido. Detalhes: `docs/INTELIGENCIA-HIBRIDA.md`.
+
 ## 4. Stack obrigatória da plataforma própria (web)
 
 Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod, PostgreSQL, Drizzle ORM,
@@ -334,6 +344,8 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 12.1 (aperfeiçoamento do agente 01) | 2ª validação reprovada (tarefa d4fbc351): causas comprovadas pelos registros e pelo cache (listas de diretório lidas como uma empresa, localidade como nome, forma composta do produto, distribuidora perdida na falha de leitura, encerramento prematuro); ciclo avaliar → reformular → verificar limitado; identificação empresarial e coerência de contatos; resultados locais da mesma resposta do Google; ficha 1.1.0; reprodução offline da tarefa real | Implementado e testado com fontes simuladas e com os registros preservados; **aguarda a validação real do proprietário** |
 | 12.1 (Google Maps) | Google Maps pela SerpApi autorizado só na franquia gratuita: integrado à central (mesma reserva, cada consulta e página contadas, DuckDuckGo como alternativa); mapa primeiro para fornecedores regionais e Google para complementar/verificar, no mesmo limite de 4 consultas; categoria do mapa não comprova a atividade; abrangência por localização; mecanismo no painel e nas evidências; ficha 1.2.0 | Implementado e testado só com simuladores (nenhum crédito real); **aguarda a validação real do proprietário** |
 | 12.1 (geografia e conversas) | Diagnóstico de b43ba687 (voz: “Belo Horizonte de Contagem”) e 8d8b5e3c (texto: “cidades de”, estado como 3ª localização), pelos registros; interpretação geográfica pela base local do IBGE; pergunta antes de consumir créditos e confirmação por “sim”; nome e categoria do mapa como sinais (contraditório → a verificar); cobertura por confirmados com contato; histórico de conversas recolhível; ficha 1.3.0 (`docs/FORMACAO-DE-AGENTES.md` §12) | Implementado e testado com simuladores e reprodução offline; **aguarda a validação real do proprietário** |
+
+| 12.1 (inteligência híbrida) | Documentação oficial verificada (Luna/Terra/Sol, Muse Ember 1.1, Kimi K2.6, AI Gateway, Web Search); Vercel AI Gateway no contrato compartilhado; cliente da Responses API; OpenAI Web Search com ancoragem; modelo e pesquisa por agente na ficha; teto por tarefa (migração 0010), custo oficial do Gateway; catálogo de modelos verificados; metodologia e script de comparação; cenário de filiais; regra 48 (`docs/INTELIGENCIA-HIBRIDA.md`) | Implementado e testado **só com simuladores** (nenhuma chamada real); **aguarda credenciais, autorização financeira e a avaliação do proprietário** |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

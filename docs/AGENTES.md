@@ -215,3 +215,10 @@ limite de consultas da tarefa), com a pesquisa normal do Google para complementa
 **Ficha 1.3.0 (2026-12-10):** localizações interpretadas pela base local de municípios do IBGE; localidade provavelmente errada
 (ex.: transcrição “Belo Horizonte de Contagem”) vira **pergunta antes de criar a tarefa** (nenhuma consulta), e “sim” confirma o
 pedido sugerido; nome e categoria do mapa são sinais, não provas. Detalhes: [FORMACAO-DE-AGENTES.md](FORMACAO-DE-AGENTES.md) §12.
+
+## 17. Inteligência híbrida (2026-12-11)
+
+Cada agente pode ter modelo e ferramenta de pesquisa próprios (Configurações por agente, na ficha): `ctx.modelo` substitui a
+chamada direta ao Qwen (padrão inalterado), e a busca pode usar a OpenAI Web Search com ancoragem nas fontes. Bloqueios caem no
+Qwen local/código e na central; nunca em outro modelo pago. A ficha, as instruções e as permissões não mudam. Detalhes:
+`docs/INTELIGENCIA-HIBRIDA.md`.

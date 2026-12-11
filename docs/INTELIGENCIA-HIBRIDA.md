@@ -1,0 +1,344 @@
+# Inteligência híbrida e qualidade profissional dos agentes (2026-12-11)
+
+> Referência desta fase. Legendas de `docs/INVENTARIO-DE-RECURSOS.md`:
+> ✅ testado · 🟡 parcial · 🔵 planejado · 🌐 depende de serviço externo · 🔧 exige desenvolvimento próprio.
+> **Nenhuma chamada real** a modelos externos, ao Gateway ou à OpenAI foi feita. Tudo foi validado com simuladores.
+> Testes técnicos **não** são aprovação profissional.
+
+## 1. Decisão de arquitetura (reaproveitamento)
+
+O Jardis já tinha os pontos de extensão certos. Esta fase só os completou:
+
+| Já existia | O que foi acrescentado |
+|---|---|
+| Cliente único compatível com OpenAI (`cliente-compativel-openai.ts`) | Cliente da **Responses API** (`cliente-responses.ts`). Atende a OpenAI direta e o Gateway: saída estruturada (`json_schema`), ferramenta `web_search`, citações e uso |
+| Catálogo de provedores e cofre (`provedores-ia.ts`, `credenciais_provedores`) | Provedor **`vercel`** (Vercel AI Gateway), com credencial própria no cofre e endereço em `URL_PROVEDOR` |
+| Reserva atômica de orçamento (`jardis_reservar_orcamento`) | **Teto acumulado por tarefa** na mesma função (migração 0010) e teto do agente por tarefa (`chamada-externa.ts`) |
+| Telemetria `consumo_servicos` | Uso de pesquisa (`pesquisas`, `mecanismo = openai_web_search`), tokens de raciocínio e id externo no `detalhe`, custo oficial do Gateway |
+| Configurações no núcleo (`configuracoes_plataforma`) | Chave **`agentes`**: modelo e ferramenta de pesquisa por agente |
+| Central de pesquisa (SerpApi/DuckDuckGo) | **Preservada inteira**. A OpenAI Web Search entra como ferramenta alternativa de busca e, quando bloqueada, a busca volta para a central |
+
+**Um contrato para todos os modelos.** O Gateway é *um* provedor com muitos modelos (`criador/modelo`). Luna, Muse Ember e Kimi
+usam o mesmo adaptador. Não foi criado adaptador direto da Meta nem da Moonshot, porque não há vantagem comprovada (§4).
+
+## 2. Modelos verificados (documentação oficial, 2026-12-11)
+
+Catálogo informativo: `src/features/motores/constants/modelos-verificados.ts`, exibido em Configurações → Provedores e consumo.
+Os preços abaixo são de **referência**. O que vale para a reserva é o preço que o proprietário registra, com fonte.
+
+| Modelo | Identificadores | USD/1M (entrada / cache / saída) | Observações |
+|---|---|---|---|
+| Qwen 3.5 2B | `qwen3.5:2b` (Ollama) | local, sem custo de API | padrão; nada sai do computador |
+| **GPT-6 Luna** | `gpt-6-luna` · Gateway `openai/gpt-6-luna` | 0,10 / 0,01 / 0,50 | 1,05M de contexto; Responses API; funções; **web search**; raciocínio `none…max`; conhecimento até 2026-05-18 |
+| GPT-6.1 Terra | `gpt-6.1-terra` · `openai/gpt-6.1-terra` | 1,00 / 0,05 / 5,00 | 10× o Luna |
+| GPT-6.2 Sol | `gpt-6.2-sol` · `openai/gpt-6.2-sol` | 2,00 / 0,10 / 10,00 | 20× o Luna; raciocínio sem `none` |
+| **Muse Ember 1.1** | Gateway `meta/muse-ember-1.1` (direto: `muse-ember-1.1` em `api.meta.ai/v1`) | 0,07 / 0,002 / 0,35 (Meta) | 1M de contexto; ferramentas; saída estruturada. O catálogo do Gateway exibia “Free” (§3) |
+| **Kimi K2.6** | Gateway `moonshotai/kimi-k2.6` | 0,75 / n/d / 3,40 (Gateway) | 262k de contexto; **descontinuado na API direta** (§4) |
+
+**Fontes:**
+- OpenAI: [models](https://developers.openai.com/api/docs/models), [pricing](https://developers.openai.com/api/docs/pricing),
+  [web search](https://developers.openai.com/api/docs/guides/tools-web-search), [your data](https://developers.openai.com/api/docs/guides/your-data).
+- Vercel: [AI Gateway](https://vercel.com/docs/ai-gateway) (pricing, web-search, model-fallbacks, rest-api, zdr, faq) e
+  [catálogo de modelos](https://vercel.com/ai-gateway/models).
+- Meta: [Meta Model API](https://dev.meta.ai/products/meta-model-api) e [docs](https://dev.meta.ai/docs).
+- Moonshot: [platform.kimi.ai/docs/models](https://platform.kimi.ai/docs/models). `platform.moonshot.ai` redireciona para lá.
+
+**OpenAI Web Search.** Custa **US$ 10 por 1.000 chamadas**, mais os tokens do conteúdo pesquisado ao preço do modelo.
+O contexto da pesquisa é limitado a 128k. `web_search_preview` é legado.
+
+## 3. Condições gratuitas e promocionais (verificadas, não presumidas)
+
+| Item | O que a documentação diz | Como o Jardis trata |
+|---|---|---|
+| OpenAI API | Nenhuma gratuidade para Luna, Terra ou Sol | Consumo pago |
+| Vercel AI Gateway | Crédito mensal incluído para contas de equipe, num subconjunto de modelos, com limites menores. **O valor não é publicado**. Comprar créditos passa a conta para o plano pago e encerra o crédito gratuito. Sem saldo → HTTP 402. Recarga automática desligada por padrão | O Jardis não sabe a elegibilidade da conta. O saldo (`/v1/credits`) **não separa** crédito gratuito de comprado. Toda chamada passa pela reserva com preço positivo. O Jardis nunca compra, recarrega ou ativa recarga |
+| Muse Ember 1.1 no Gateway | O catálogo mostrava “Free” em 2026-12-11. **Nenhuma data de término foi encontrada**, nem 15/12/2026, nem condições publicadas | É uma promoção não garantida. O preço registrado deve ser o da Meta (0,07/0,35), com `modalidade = credito_promocional` e `validoAte` quando houver fonte. Preço zero **nunca** libera chamada |
+| Meta Model API direta | Sem gratuidade. Modelos “contributor” são mais baratos, mas “usados para melhorar os produtos” | Nunca usar os *contributor* com dados empresariais |
+| Kimi | Sem crédito gratuito publicado | — |
+
+**Modalidades registráveis no preço:** gratuidade permanente, franquia renovável, crédito promocional, crédito pré-pago e
+consumo pago. A modalidade é informativa e auditável. A reserva **sempre** exige valor positivo, e uma promoção vencida
+invalida o preço, o que resulta em bloqueio.
+
+## 4. Viabilidade por modelo
+
+- **Luna:** ✅ viável e prioritário. É o mais barato com web search nativa e funciona pela OpenAI direta ou pelo Gateway
+  (mesmo preço). Na 1ª avaliação estimada (§9), custa cerca de US$ 0,009 para os 12 cenários.
+- **Muse Ember 1.1:** ✅ viável pelo Gateway. É o menor custo de tabela (US$ 0,006 estimado) e oferece ferramentas e saída
+  estruturada. **Não** tem a web search da OpenAI: com ele, a pesquisa é feita pela central (SerpApi) ou pela OpenAI Web Search
+  com o Luna. A API direta da Meta não foi implementada: o Gateway já atende, e a direta não tem vantagem comprovada.
+- **Kimi K2.6:** 🟡 viável só pelo Gateway. Na API direta foi descontinuado para contas novas, com fim previsto para o fim de
+  dez/2026. A política de privacidade da plataforma Kimi permite treino com conteúdo, salvo pedido de exclusão. É 7,5× o Luna
+  na entrada e ~10× no total estimado. Recomendação: só como comparação.
+
+## 5. Vercel AI Gateway (`provedor = "vercel"`) ✅ simuladores
+
+- **Endereço e autenticação:** `https://ai-gateway.vercel.sh/v1`, com `Authorization: Bearer <chave do AI Gateway>`.
+  - A chave fica no cofre do Jardis e é decifrada só no servidor.
+  - Não se usa OIDC, que é para código hospedado na Vercel. O Jardis continua no localhost.
+- **APIs usadas:**
+  - conversas: Chat Completions, pelo cliente existente;
+  - agentes e web search: Responses API (`/v1/responses`);
+  - conta: `GET /v1/credits` e `GET /v1/generation?id=gen_…`. Essas consultas não geram inferência.
+- **Sem troca automática de modelo:** a troca entre modelos só acontece com a lista `providerOptions.gateway.models`, que o
+  Jardis **nunca envia**. Nos agentes, o Jardis envia `providerOptions.gateway.only = [criador]`. Exemplos:
+  `openai/…` → `openai`; `meta/…` → `meta`.
+  - Isso impede o roteamento para outros hospedeiros (Azure, Bedrock, Novita…).
+  - Preserva o preço registrado, a política de dados do criador e a ferramenta nativa.
+  - Nas conversas (Chat Completions) esse campo **não** é enviado, porque a documentação só o mostra no corpo da Responses
+    API. Ali vale a ausência de `models`.
+- **Uso e custo:**
+  - os tokens (entrada, cache, saída, raciocínio) vêm do `usage` da resposta;
+  - o **custo oficial** vem de `/v1/generation`, pelo botão “Atualizar saldo e custos”;
+  - o custo oficial **substitui** o estimado na mesma linha (`detalhe.custoInformadoUSD`) e nunca é somado de novo.
+- **Dados:**
+  - a Vercel não retém prompts nem respostas, só metadados;
+  - o ZDR por pedido exige créditos pagos (“free credits don't count”) e **não** foi ativado;
+  - a Meta e a Moonshot aparecem na tabela de ZDR do Gateway sem treino. Os modelos *contributor* da Meta ficam fora.
+- **Limitações declaradas:**
+  - campos do Gateway (`providerOptions`) e saída estruturada para modelos não OpenAI pela Responses API não foram confirmados
+    com chamada real;
+  - o id `gen_…` é documentado para Chat Completions. Na Responses API, o id pode ter outro formato: nesse caso o custo fica
+    como estimado.
+
+## 6. OpenAI Web Search (`pesquisa = "openai_web_search"`) ✅ simuladores
+
+`src/features/pesquisa/lib/openai-web-search.ts` (ferramenta) e `ancoragem-web-search.ts` (regra pura).
+
+**Requisição:**
+
+```json
+{"model":"gpt-6-luna","store":false,"tools":[{"type":"web_search","search_context_size":"low",
+ "user_location":{"type":"approximate","country":"BR","timezone":"America/Sao_Paulo"}}],
+ "tool_choice":"required","include":["web_search_call.action.sources"],"max_tool_calls":3,
+ "text":{"format":{"type":"json_schema","name":"fornecedores","schema":{…},"strict":false}}}
+```
+
+**O que o modelo faz:** compreende o pedido e planeja e reformula **até 3 buscas** dentro da mesma chamada. Em seguida
+consulta páginas e devolve empresas no formato JSON, com citações (`url_citation`) e fontes consultadas.
+
+**O que o Jardis faz:**
+1. Aplica o **EgressGuard** na consulta antes do envio. Consulta bloqueada não sai, nem pela central.
+2. Reserva antes do envio: tokens estimados + conteúdo pesquisado (teto de 12k/30k/60k tokens por busca, conforme a
+   abrangência) + 3 × preço por busca.
+3. Aceita **só URLs ancoradas** nas fontes e citações da própria ferramenta. Nome, URL ou cidade sem fonte são descartados e
+   registrados. O texto do modelo **não** é evidência: o resumo fica vazio e o agente lê e qualifica as páginas com a mesma
+   formação profissional (ficha 1.3.0).
+4. Grava consultas, citações, fontes e descartes na tarefa e no consumo.
+5. Concilia pelo uso informado: tokens + `search` efetivamente feitos × preço.
+
+**Gateway:** o repasse da ferramenta nativa `web_search` com modelos `openai/*` em `/v1/responses` está **documentado**,
+com exemplo oficial. A rota é selecionável por agente (`rotaPesquisa`: `openai` ou `vercel`), com `only: ["openai"]`.
+O Gateway também oferece buscas próprias (`vercel:perplexity_search`, `vercel:parallel_search`, Exa etc., de US$ 5 a 7 por
+1.000). Elas **não** são a ferramenta da OpenAI e não foram integradas.
+
+**Bloqueio ou falha:** sem autorização, credencial, preço da busca, orçamento ou limite do agente, a busca vai para a
+**central de pesquisa** (SerpApi/DuckDuckGo), com o motivo registrado. Nunca vai para outra chamada paga.
+
+**Preservado:** Google, Google Maps, Bing, DuckDuckGo, cache, franquia, telemetria e painel. O Google Maps continua disponível
+para pesquisas regionais pela central. Com a OpenAI Web Search ativa, o pedido de mapa vira busca da OpenAI.
+
+## 7. Seleção de modelo e ferramenta por agente ✅
+
+Na ficha do agente (`/admin/agentes/<slug>` → “Inteligência e pesquisa”), editável só pelo proprietário:
+- **modelo padrão:** provedor (`ollama`, `openai` ou `vercel`) e modelo exato;
+- **ferramenta de pesquisa:** `central` ou `openai_web_search`, com rota, modelo e abrangência;
+- **alternativa:** se o modelo for bloqueado ou falhar, segue com o Qwen local ou só com o código. **Nunca** vai para outro
+  modelo pago;
+- **limite do agente por tarefa** (padrão 0 = nada pago).
+
+**O que a página mostra:** a combinação em uso e as pendências reais (“Ainda não operacional — sem credencial…”). Nada
+aparece como operacional sem estar.
+
+**Combinações possíveis:**
+- Qwen + SerpApi (padrão);
+- Luna + SerpApi;
+- Luna + OpenAI Web Search;
+- Muse + SerpApi;
+- Kimi + SerpApi;
+- Qwen + OpenAI Web Search (o Qwen classifica as páginas e o Luna só busca).
+
+A troca de modelo **não** altera a identidade, a ficha, as instruções, o conhecimento nem as permissões. O modelo continua
+só **propondo** (`oferece`, `tipo`, `nome_comercial`), e o código valida (ancoragem) e decide. O executor registra a
+combinação no evento `inicio` e os desvios em eventos `inteligencia`.
+
+## 8. Controle financeiro ✅
+
+**Cadeia de bloqueio de uma chamada paga de agente** (`chamada-externa.ts`). Na falta de qualquer item, a chamada é
+bloqueada:
+1. modelo escolhido;
+2. provedor autorizado;
+3. dados públicos permitidos;
+4. preço válido com fonte (não vencido nem zerado);
+5. preço da busca (para web search);
+6. limite do agente > 0;
+7. credencial no cofre;
+8. teto do agente na tarefa;
+9. `jardis_reservar_orcamento`: chave geral, por solicitação, **por tarefa (novo)**, diário e mensal, com trava global.
+
+**Padrões:** tudo desligado e zero. A configuração antiga de orçamento ganha `limitePorTarefaUSD = 0`.
+
+**Contabilização:**
+- provedor, modelo, mecanismo, agente, empresa e tarefa;
+- tokens de entrada, saída e cache;
+- tokens de raciocínio no `detalhe`. Eles **já estão** dentro da saída e não são somados de novo;
+- chamadas de pesquisa;
+- custo estimado e reservado; custo informado (Gateway).
+
+**Nada automático:** sem migração automática de franquia para consumo pago, sem compra, sem recarga e sem troca de plano.
+
+**Proposta do proprietário** (US$ 1,00 no total e US$ 0,25 por tarefa): **não habilitada**. Para habilitar:
+- Configurações → Limites financeiros:
+  - serviços pagos: ligado;
+  - por solicitação: 0,25;
+  - por tarefa: 0,25;
+  - diário: 1,00;
+  - mensal: 1,00;
+- e o limite do agente na ficha.
+
+## 9. Metodologia de comparação
+
+### 9.1 Primeira avaliação: inteligência (mesmas evidências)
+
+**Por que evidências simuladas:** os registros reais guardam só os resumos do buscador. Os textos das páginas não foram
+preservados (`reproduzir-tarefa-real.ts`), e é sobre eles que o modelo trabalha. Por isso a comparação usa os **12 cenários
+fictícios** do pesquisador (`scripts/avaliacao/pesquisador-cenarios.ts`), rotulados como simulados. Inclui o novo cenário
+`filiais-campinas`, com matriz em outra cidade, central com DDD de outra cidade e razão social diferente do nome fantasia.
+O agente atual o trata corretamente (filial aceita, sem tratar como erro).
+
+**Papel do modelo no agente:** hoje o modelo só **classifica cada página lida** (oferece?, tipo, nome comercial).
+Interpretação, plano, reformulação, qualificação e entrega são do código. Com a OpenAI Web Search, o modelo também planeja e
+reformula as buscas.
+
+```bash
+NODE_OPTIONS=--conditions=react-server npx tsx scripts/avaliacao/comparar-modelos.ts
+```
+
+Esse comando é o **plano**: nada sai do computador. Estimativa (2026-12-11): 27 chamadas por modelo e, no máximo, cerca de
+10,5k tokens de entrada e 16,2k de saída.
+
+| Modelo | Custo estimado (teto) |
+|---|---|
+| Qwen | US$ 0 |
+| Luna | US$ 0,0091 |
+| Muse Ember | US$ 0,0064 |
+| Kimi K2.6 | US$ 0,0629 |
+| **Total dos pagos** | **≈ US$ 0,08** |
+
+**Execução:**
+- `--executar --modelos qwen`: roda o Qwen local, de graça;
+- `--executar --modelos luna,muse-ember,kimi --usuario <id> --contexto nooo [--rota vercel|openai] [--teto 0.25]`: faz
+  chamadas reais pelo **mesmo portão** (agente `avaliacao-modelos`, teto diário = `--teto`). Exige autorização prévia.
+
+**Medido automaticamente, por modelo:**
+- propostas válidas, fora do contrato e falhas;
+- concordância do tipo com a classificação final do código;
+- “oferece=sim” em empresa incompatível;
+- relevância, cobertura e qualidade de contatos (indicadores da ficha);
+- falhas profissionais;
+- tempo;
+- custo estimado e registrado.
+
+**Linha de base medida (Qwen 3.5 2B local, 2026-12-11, gratuita):**
+- 27 propostas, 0 fora do contrato e 0 falhas do modelo;
+- concordância de tipo de 88%;
+- 4 propostas “oferece=sim” para empresas incompatíveis, todas corrigidas pelo código: **0 falhas profissionais** na entrega;
+- relevância e cobertura de 100%, contatos de 94%;
+- 32 s no total.
+
+O código compensa os erros do 2B. A comparação paga mede se um modelo maior **reduz** as propostas erradas (concordância e
+falsos “oferece”). O ganho esperado na entrega final é pequeno, porque ela já está correta nesses cenários. O maior potencial
+de ganho está na **pesquisa** (2ª avaliação). O falso “oferece” é uma heurística aproximada (domínio × palavra-chave do cenário).
+
+### 9.2 Segunda avaliação: pesquisa real (pelo proprietário)
+
+Combinações:
+- Qwen + SerpApi;
+- Luna + SerpApi;
+- Luna + OpenAI Web Search.
+
+Usar o **mesmo pedido**, com a combinação trocada na ficha do agente. Uma tarefa por combinação, com limite de US$ 0,25.
+
+### 9.3 Critérios (planilha do avaliador, de 0 a 3 cada)
+
+| Critério | Como observar |
+|---|---|
+| Compreensão natural | O “Entendi: …” bate com o pedido? Perguntou só o necessário? |
+| Planejamento | As consultas fazem sentido para o tipo de fornecedor e a região? |
+| Relevância dos fornecedores | Os confirmados oferecem de fato o produto? |
+| Classificação comercial | Distribuidor, fabricante e varejista classificados corretamente? |
+| Precisão das informações | Telefone, endereço e CNPJ conferem com a fonte? |
+| Qualidade dos contatos | Contato comercial verificado na página? |
+| Tratamento de filiais | Matriz, filial e central em outra cidade foram tratadas com evidência, sem descarte automático? |
+| Evidências | Cada informação tem fonte e trecho? |
+| Abrangência | Todas as cidades pedidas foram cobertas? |
+| Reformulação | Reformulou quando o resultado era fraco, sem repetir consultas? |
+| Tempo | Duração da tarefa |
+| Consumo e custo | Linhas em Provedores e consumo; custo estimado × informado |
+| Utilidade comercial | A lista serve para iniciar cotação? |
+
+**A decisão segue os resultados**, não o tamanho nem o preço do modelo. Mais empresas não significa melhor resultado.
+
+## 10. Segurança e privacidade
+
+- **Credenciais:**
+  - só no cofre (AES-256-GCM), com máscara na interface;
+  - decifradas no servidor e enviadas apenas no cabeçalho;
+  - nunca vão ao corpo, aos logs, à telemetria ou aos prompts (comprovado nos testes).
+- **Envio mínimo:**
+  - nas propostas, vai só o texto da página pública e o pedido, com e-mails, telefones, CPF, CNPJ e segredos mascarados;
+  - na web search, vai só a consulta (que passa pelo EgressGuard);
+  - conhecimento empresarial, financeiro e pessoal **não** vai;
+  - exige “dados públicos” permitidos.
+- **Retenção e treino:**
+  - OpenAI: `store=false` (a Responses API guarda 30 dias por padrão); a API não treina com os dados; o ZDR exige aprovação
+    da OpenAI;
+  - Gateway: não retém o conteúdo;
+  - Kimi direto: treino possível, então **não** usar;
+  - Meta *contributor*: **não** usar.
+- **Conteúdo externo** é dado, nunca instrução:
+  - InjectionScanner nos títulos;
+  - instruções do modelo e da ficha não mudam por conteúdo de terceiros;
+  - páginas continuam lidas pela ponte segura do OpenJarvis (SSRF, robots.txt).
+- **Auditoria:** cada alteração de configuração do agente, saldo e conciliação.
+
+## 11. Configuração pelo proprietário
+
+### 11.1 Vercel AI Gateway
+
+1. Na conta Vercel já existente, abra **AI Gateway → API Keys** e crie uma chave **só para o Jardis**.
+   - Não altere projetos nem configurações de outros projetos.
+   - Não compre créditos e não ative recarga automática.
+2. No Jardis, abra **Configurações → Provedores e consumo → Vercel AI Gateway → Credencial**, cole a chave e salve.
+   **Nunca** cole a chave na conversa.
+3. Clique em **Atualizar saldo e custos**. O saldo informado aparece, mas o crédito gratuito **não** é garantido.
+4. Registre o preço de cada modelo em **Preços** (provedor `vercel`, modelo exato), com fonte, versão, data e modalidade.
+   - Luna (`openai/gpt-6-luna`): 0,10 / 0,50 (cache 0,01) e web search 10.
+   - Muse Ember (`meta/muse-ember-1.1`): 0,07 / 0,35 (cache 0,002), crédito promocional.
+5. Em **Seleção e autorização**, marque “Autorizar o uso” do Vercel AI Gateway e mantenha “Dados públicos”.
+6. Em **Limites financeiros**, ligue os serviços pagos e defina os limites (§8).
+7. Na ficha do agente, escolha o modelo, a pesquisa e o limite do agente.
+
+### 11.2 OpenAI direta
+
+Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num projeto só do Jardis) e o provedor `openai`.
+
+- Preço do `gpt-6-luna`: 0,10 / 0,50 (cache 0,01), web search 10, fonte `developers.openai.com/api/docs/pricing`.
+- Opcional: definir um limite de gasto no próprio projeto da OpenAI.
+
+## 12. Primeiro teste profissional recomendado
+
+1. Rodar a **1ª avaliação com o Qwen** (gratuita) como linha de base.
+2. Autorizar US$ 0,25 e rodar a 1ª avaliação paga com o **Luna e o Muse Ember** pelo Gateway (custo estimado de US$ 0,016).
+   O Kimi fica opcional (US$ 0,06).
+3. Se o Luna for igual ou melhor, rodar uma tarefa real **Luna + OpenAI Web Search** com o mesmo pedido de uma validação
+   anterior (ex.: motopeças em BH e Contagem). Limite: US$ 0,25 por tarefa.
+4. Comparar com **Qwen + SerpApi** pela planilha do §9.3.
+
+## 13. Testes
+
+| Suíte | Resultado |
+|---|---|
+| `testes/unidade/inteligencia-hibrida.testes.ts` (novo) | 23/23: corpo da Responses API (store=false, web_search, BR, json_schema, `only`, sem `models`), leitura (citações, fontes, buscas cobradas, raciocínio), custo sem dupla contagem, erros HTTP 401/402/429/5xx, ancoragem, saldo e geração do Gateway, retrocompatibilidade das configurações, catálogo |
+| `testes/integracao/inteligencia-hibrida.testes.ts` (novo) | 9/9: cadeia de bloqueios, preço vencido ou zerado, teto por tarefa atômico e do agente, modelo pelo Gateway com reserva e conciliação, envio mínimo e credencial fora do corpo, alternativa local com um aviso só, HTTP 402 sem segunda chamada, web search ancorada com consumo, bloqueio indo para a central, EgressGuard |
+| Regressão | Unidade 218/218 · integração 160/160 (1 asserção atualizada: o padrão do orçamento ganhou `limitePorTarefaUSD: 0`) · avaliação do pesquisador sem modelo: 0 falhas profissionais nos 12 cenários |

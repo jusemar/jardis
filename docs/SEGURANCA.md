@@ -311,3 +311,14 @@ Detalhes: `PESQUISA-E-PROVEDORES.md`. Situação dos pré-requisitos da §3.9:
   robots.txt na leitura de páginas (ponte), franquia da SerpApi com reserva atômica; plano pago só com serviços pagos
   autorizados; nenhuma contratação, recarga ou troca de plano automática.
 - Configurações só com `motores:configurar` (servidor + RLS); toda alteração vai à auditoria sem valores secretos.
+
+## 3.11 Inteligência híbrida dos agentes (2026-12-11)
+
+- Credenciais do Gateway/OpenAI só no cofre; enviadas apenas no cabeçalho `Authorization` (testado: nunca no corpo, na telemetria
+  ou nos avisos).
+- Envio mínimo: página pública com contatos e identificadores mascarados; consulta da Web Search pelo EgressGuard antes do envio;
+  exige a classe "público" permitida; nada do conhecimento das empresas.
+- `store=false` na Responses API; Gateway sem `models` e com `only` no criador (sem roteamento a terceiros); Kimi direto e Meta
+  *contributor* não recomendados (treino). ZDR não ativado (exige créditos pagos/aprovação).
+- URLs da Web Search só valem ancoradas nas fontes da ferramenta; conteúdo externo continua dado, nunca instrução.
+  Detalhes: `docs/INTELIGENCIA-HIBRIDA.md` §10.

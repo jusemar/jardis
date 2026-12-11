@@ -17,7 +17,14 @@ import {
   prioridadeDeLeitura,
 } from "../lib/sourcing/classificacao";
 import { resumoDaPesquisa } from "../lib/sourcing/entrega";
-import { avaliarQualidade, proximaAcao } from "../lib/sourcing/estrategia";
+import {
+  avaliarQualidade,
+  type ConsultaFeita,
+  estrategiasPara,
+  fonteDe,
+  type FontePesquisa,
+  proximaAcao,
+} from "../lib/sourcing/estrategia";
 import { blocoDaEmpresa, ehLocalidade } from "../lib/sourcing/identidade";
 import {
   descreverPedido,
@@ -31,12 +38,15 @@ import {
 import {
   avaliarFicha,
   avaliarPagina,
+  complementarComMapa,
   consolidar,
   type PropostaModelo,
 } from "../lib/sourcing/qualificacao";
 import type {
+  BuscaFeita,
   CoberturaLocal,
   Descartado,
+  EstrategiaUsada,
   FornecedorEncontrado,
   ResultadoPesquisa,
 } from "../lib/sourcing/tipos";
@@ -50,7 +60,7 @@ export type {
   ResultadoPesquisa,
 } from "../lib/sourcing/tipos";
 
-// Agente 01 — Pesquisa de Fornecedores (Especialista em Sourcing, ficha 1.1.0, 2026-12-10).
+// Agente 01 — Pesquisa de Fornecedores (Especialista em Sourcing, fichas 1.1.0 e 1.2.0, 2026-12-10).
 // Só leitura de páginas PÚBLICAS: não contata, não cota, não compra. Cada informação sai com fonte,
 // data e condição de verificação; confirmados, prováveis e descartados ficam separados.
 
@@ -157,7 +167,22 @@ Não invente: na dúvida, use incerto ou indeterminado.`;
 
 const MAX_TEXTO_MODELO = 1800;
 
+/** “serpapi/google_maps, em cache” → “Google Maps (cache)”. Simuladores mantêm o próprio nome. */
+export function rotuloMotor(motor: string): string {
+  const cache = /em cache/.test(motor);
+  const base = motor.replace(/,\s*em cache/, "").trim();
+  const nomes: Record<string, string> = {
+    "serpapi/google_maps": "Google Maps",
+    "serpapi/google": "Google",
+    "serpapi/bing": "Bing",
+    duckduckgo: "DuckDuckGo",
+  };
+  return `${nomes[base] ?? base}${cache ? " (cache)" : ""}`;
+}
+
 type Candidato = ResultadoBusca & {
+  /** Mecanismo da busca em que apareceu primeiro. */
+  mecanismo?: string;
   vezes: number;
   categoria: CategoriaFonte;
   locais: Set<string>;
@@ -273,6 +298,10 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     const fontes: FonteConsultada[] = [];
     const agora = () => new Date().toISOString();
     const consultasFeitas: string[] = [];
+    const feitas: ConsultaFeita[] = [];
+    const buscas: BuscaFeita[] = [];
+    const fontesPorLocal: Record<string, FontePesquisa[]> = {};
+    let ultimoMecanismo = "falhou";
     const provedores = new Set<string>();
     let doCache = 0;
     let paginasLidas = 0;
@@ -294,10 +323,11 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     const plano = await ctx.etapa(
       "Compreender o pedido e planejar",
       async () => {
-        const principais = lugares.map((l) => ({
-          consulta: consultaPara(i, l),
-          local: l,
-        }));
+        // Empresas regionais: primeiro o mapa (Google Maps pela central); país inteiro: pesquisa normal.
+        const principais = lugares.map((l) => {
+          const e = estrategiasPara(i, l)[0]!;
+          return { consulta: e.consulta, local: l, mecanismo: e.mecanismo };
+        });
         const cabem = principais.slice(0, ctx.limites.maxBuscas);
         if (cabem.length < principais.length)
           avisos.push(
@@ -308,7 +338,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           );
         await ctx.evento(
           "plano",
-          `Entendi: ${descreverPedido(i)}. Consultas planejadas: ${cabem.map((x) => `“${x.consulta}”`).join(", ")} (limite da tarefa: ${ctx.limites.maxBuscas}).`,
+          `Entendi: ${descreverPedido(i)}. Consultas planejadas: ${cabem.map((x) => `“${x.consulta}”${x.mecanismo ? " no mapa (Google Maps)" : ""}`).join(", ")} (limite da tarefa: ${ctx.limites.maxBuscas}, compartilhado entre os mecanismos).`,
           {
             versaoFicha: FICHA_PESQUISA_FORNECEDORES.versao,
             interpretacao: i,
@@ -324,10 +354,24 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     let franquiaEsgotada = false;
     const locaisPedidos = i.localizacoes.map((l) => l.nome);
     /** Executa uma consulta e registra os candidatos novos (por categoria da fonte). */
-    const buscar = async (consulta: string, local: Localizacao | null) => {
+    const buscar = async (
+      consulta: string,
+      local: Localizacao | null,
+      mecanismo?: "google_maps",
+    ): Promise<number> => {
       ctx.consumir("busca");
-      const b = await ctx.ferramentas.busca(consulta, 10, ctx.sinal);
+      const b = await ctx.ferramentas.busca(
+        consulta,
+        mecanismo ? 20 : 10,
+        ctx.sinal,
+        mecanismo ? { mecanismo } : undefined,
+      );
       consultasFeitas.push(consulta);
+      feitas.push({ consulta, ...(mecanismo ? { mecanismo } : {}) });
+      fontesPorLocal[rotulo(local)] = [
+        ...(fontesPorLocal[rotulo(local)] ?? []),
+        fonteDe({ mecanismo }),
+      ];
       porLocal.set(rotulo(local), [
         ...(porLocal.get(rotulo(local)) ?? []),
         consulta,
@@ -345,8 +389,18 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           `Busca “${consulta}” falhou (${b.detalhe ?? b.erro}).`,
           b,
         );
+        buscas.push({ consulta, mecanismo: "falhou" });
         return 0;
       }
+      // Mapa indisponível (sem SerpApi, franquia…): a central usou a pesquisa normal com a MESMA frase.
+      // Conta como pesquisa na web, para não repetir a consulta equivalente.
+      if (mecanismo && !b.motor.includes("google_maps")) {
+        feitas.push({ consulta });
+        fontesPorLocal[rotulo(local)]!.push("web");
+      }
+      const rotuloBusca = rotuloMotor(b.motor);
+      buscas.push({ consulta, mecanismo: rotuloBusca });
+      ultimoMecanismo = rotuloBusca;
       provedores.add(b.motor);
       if (b.cache) doCache++;
       const locais = b.resultados.filter((x) => x.local).length;
@@ -389,6 +443,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         } else {
           candidatos.set(chave, {
             ...c,
+            mecanismo: rotuloBusca,
             vezes: 1,
             categoria,
             locais: new Set([rotulo(local)]),
@@ -400,7 +455,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     };
 
     await ctx.etapa("Buscar na web", async () => {
-      for (const p of plano) await buscar(p.consulta, p.local);
+      for (const p of plano) await buscar(p.consulta, p.local, p.mecanismo);
       if (!candidatos.size && !marketplaces.length)
         throw new Error(
           `Nenhuma busca funcionou${falhas.length ? ` (${[...new Set(falhas)].join(" | ").slice(0, 400)})` : ""}. Nada foi inventado.`,
@@ -427,6 +482,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         experiencias: ctx.experiencias,
         ...(c.local ? { local: c.local } : {}),
       });
+      if ("aceito" in a && c.mecanismo) a.aceito.mecanismo = c.mecanismo;
       if ("aceito" in a) aceitos.push(a.aceito);
       else descartados.push(a.descartado);
     };
@@ -436,6 +492,8 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         ([k]) => !processados.has(k),
       );
       for (const [k, c] of pendentes) {
+        // Empresa do mapa COM site: o site próprio é lido (verificação sem consumir pesquisa).
+        if (c.categoria === "local_empresa" && c.local?.site) continue;
         if (
           c.categoria === "perfil_social" ||
           c.categoria === "ficha_empresa" ||
@@ -477,7 +535,9 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
       const sites = [...candidatos.entries()]
         .filter(
           ([k, c]) =>
-            (c.categoria === "site" || c.categoria === "ficha_diretorio") &&
+            (c.categoria === "site" ||
+              c.categoria === "ficha_diretorio" ||
+              (c.categoria === "local_empresa" && !!c.local?.site)) &&
             !processados.has(k),
         )
         .map(([k, c]) => ({ k, c, p: prioridadeDeLeitura(c, i) }))
@@ -511,7 +571,14 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
             { url: c.url, erro: p.erro },
           );
           // Falha de leitura não apaga o candidato: o resumo do buscador continua sendo evidência.
-          avaliarSoResumo(c, diretorio ? "ficha_diretorio" : "site_nao_lido");
+          avaliarSoResumo(
+            c,
+            c.categoria === "local_empresa"
+              ? "local_empresa"
+              : diretorio
+                ? "ficha_diretorio"
+                : "site_nao_lido",
+          );
           continue;
         }
         const suspeita = p.injecao.length > 0;
@@ -612,6 +679,9 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           }.`,
           { url: c.url, ...(suspeita ? { padroes: p.injecao } : {}) },
         );
+        if ("aceito" in a && c.mecanismo) a.aceito.mecanismo = c.mecanismo;
+        if ("aceito" in a && c.local)
+          complementarComMapa(a.aceito, c.local, c.url);
         if ("aceito" in a) aceitos.push(a.aceito);
         else descartados.push(a.descartado);
       }
@@ -630,8 +700,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
     );
 
     let encerramento = "";
-    const estrategias: { consulta: string; motivo: string; novos: number }[] =
-      [];
+    const estrategias: EstrategiaUsada[] = [];
     await ctx.etapa("Avaliar e reformular a estratégia", async () => {
       const verificados = new Set<string>();
       let rodadasSemNovos = 0;
@@ -640,6 +709,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         const avaliacao = avaliarQualidade(
           consolidar(aceitos, descartados, i).fornecedores,
           lugares,
+          fontesPorLocal,
         );
         const acao = franquiaEsgotada
           ? {
@@ -656,7 +726,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
               lugares,
               avaliacao,
               aceitos: consolidar(aceitos, descartados, i).fornecedores,
-              feitas: consultasFeitas,
+              feitas,
               verificados,
               restantes: ctx.limites.maxBuscas - consultasFeitas.length,
               rodadasSemNovos,
@@ -666,7 +736,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
             });
         await ctx.evento(
           "avaliacao",
-          `Avaliação ${rodada}: ${avaliacao.map((a) => `${a.localizacao}: ${a.confirmados} confirmado(s), ${a.compativeis} compatível(is) a verificar, ${a.incertos} incerto(s)`).join(" · ")}.`,
+          `Avaliação ${rodada}: ${avaliacao.map((a) => `${a.localizacao}: ${a.confirmados} confirmado(s), ${a.compativeis} compatível(is) a verificar, ${a.incertos} incerto(s)${a.faltaFonte.length ? `; falta pesquisar: ${a.faltaFonte.map((x) => (x === "mapa" ? "mapa" : "web")).join(", ")}` : ""}`).join(" · ")}.`,
           { rodada, avaliacao },
         );
         if (acao.acao === "encerrar") {
@@ -676,14 +746,20 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
         if (acao.alvo) verificados.add(normalizar(acao.alvo));
         await ctx.evento(
           "reformulacao",
-          `${acao.estrategia.tipo === "verificacao" ? "Verificação" : "Nova estratégia"}: “${acao.estrategia.consulta}” — ${acao.estrategia.motivo}.`,
+          `${acao.estrategia.tipo === "verificacao" ? "Verificação" : "Nova estratégia"}: “${acao.estrategia.consulta}”${acao.estrategia.mecanismo ? " no mapa (Google Maps)" : " na web"} — ${acao.estrategia.motivo}.`,
           acao.estrategia,
         );
-        const novos = await buscar(acao.estrategia.consulta, acao.local);
+        ultimoMecanismo = "falhou";
+        const novos = await buscar(
+          acao.estrategia.consulta,
+          acao.local,
+          acao.estrategia.mecanismo,
+        );
         estrategias.push({
           consulta: acao.estrategia.consulta,
           motivo: acao.estrategia.motivo,
           novos,
+          mecanismo: ultimoMecanismo,
         });
         rodadasSemNovos = novos ? 0 : rodadasSemNovos + 1;
         await qualificar(
@@ -765,6 +841,7 @@ export const agentePesquisaFornecedores: DefinicaoAgente<EntradaPesquisa> = {
           encerramento,
           categorias,
           estrategias,
+          buscas,
         };
         return dados;
       },

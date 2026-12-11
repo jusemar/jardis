@@ -61,6 +61,8 @@ export type FornecedorEncontrado = {
   semSiteProprio?: boolean;
   /** Correção aprovada pelo proprietário aplicada a esta empresa. */
   correcao?: string;
+  /** Mecanismo da pesquisa em que a empresa foi encontrada (ex.: “Google Maps”, “Google”) — ficha 1.2.0. */
+  mecanismo?: string;
 };
 
 export type Descartado = {
@@ -91,7 +93,12 @@ export type EstrategiaUsada = {
   consulta: string;
   motivo: string;
   novos: number;
+  /** Mecanismo efetivamente usado (ficha 1.2.0). */
+  mecanismo?: string;
 };
+
+/** Cada consulta feita, com o mecanismo EFETIVO (Google Maps, Google, DuckDuckGo; “cache”). */
+export type BuscaFeita = { consulta: string; mecanismo: string };
 
 export type ResultadoPesquisa = {
   produto: string;
@@ -117,4 +124,6 @@ export type ResultadoPesquisa = {
   categorias?: Partial<Record<CategoriaFonte, number>>;
   /** Reformulações e verificações feitas após a avaliação do próprio trabalho (ficha 1.1.0). */
   estrategias?: EstrategiaUsada[];
+  /** Consultas com o mecanismo efetivo (ficha 1.2.0). */
+  buscas?: BuscaFeita[];
 };

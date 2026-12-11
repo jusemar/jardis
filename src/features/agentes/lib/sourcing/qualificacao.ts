@@ -387,17 +387,18 @@ export function avaliarFicha(p: {
   const extras = [i.produto, ...i.localizacoes.map((l) => l.nome)];
   const tudo = `${p.titulo} ${p.resumo} ${url.replace(/[-_/]/g, " ")}`;
   const menciona = mencionaProduto(tudo, i.produto);
-  // A categoria do mapa ("Loja de peças…", "Distribuidora de…") é classificação de terceiro: vale
-  // como identidade da empresa, junto com o nome.
+  // A categoria do mapa ("Loja de peças…", "Distribuidora de…") é classificação de TERCEIRO (Google):
+  // é indício de conteúdo, nunca identidade — sozinha não comprova a atividade (ex.: atacado) nem
+  // permite a confirmação por terceiros, que exige o tipo no próprio nome da empresa.
   const categoriaLocal = p.local?.categoria ?? "";
   let t = classificarTipo({
-    identidade: `${p.nome} ${categoriaLocal} ${p.titulo} ${url.replace(/[-_/]/g, " ")}`,
-    conteudo: p.resumo,
+    identidade: `${p.nome} ${p.titulo} ${url.replace(/[-_/]/g, " ")}`,
+    conteudo: `${p.resumo} ${categoriaLocal}`,
   });
   if (t.tipo === "indeterminado" && /^\s*loja\b/i.test(categoriaLocal))
     t = {
       tipo: "varejista",
-      origem: "identidade",
+      origem: "conteudo",
       evidencias: [
         {
           valor: categoriaLocal,
@@ -498,9 +499,51 @@ export function avaliarFicha(p: {
       f.localEvidencia = l.evidencia;
     }
   }
+  if (categoriaLocal && t.origem === "conteudo" && t.tipo !== "indeterminado")
+    f.divergencias.push(
+      `Tipo indicado só pela categoria do mapa (“${categoriaLocal}”): classificação de terceiro, não comprova a atividade.`,
+    );
   aplicarCoerencia(f, i);
   preencherNaoEncontrado(f, i);
   return decidir(i, f, t, correcao, false);
+}
+
+/**
+ * Empresa do mapa cujo site próprio foi lido: telefone e endereço informados pelo mapa completam o que
+ * a página não publicou (sempre como trecho do buscador, nunca como verificado na página).
+ */
+export function complementarComMapa(
+  f: FornecedorEncontrado,
+  local: { telefone: string | null; endereco: string | null },
+  fonte: string,
+) {
+  const d = (s: string) => s.replace(/\D/g, "");
+  if (
+    local.telefone &&
+    ![...f.contatos.telefones, ...(f.whatsapp ?? [])].some(
+      (t) => d(t.valor) === d(local.telefone!),
+    )
+  )
+    f.contatos.telefones.push(
+      info(
+        { valor: local.telefone, trecho: `mapa: ${local.telefone}` },
+        fonte,
+        "trecho_do_buscador",
+      ),
+    );
+  if (local.endereco && !(f.enderecos ?? []).length)
+    f.enderecos = [
+      info(
+        { valor: local.endereco, trecho: `mapa: ${local.endereco}` },
+        fonte,
+        "trecho_do_buscador",
+      ),
+    ];
+  f.naoEncontrado = f.naoEncontrado.filter(
+    (x) =>
+      !(x === "telefone comercial" && f.contatos.telefones.length) &&
+      !(x === "endereço" && f.enderecos?.length),
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------

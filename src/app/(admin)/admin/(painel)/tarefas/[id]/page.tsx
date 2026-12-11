@@ -103,6 +103,9 @@ function CartaoFornecedor({
           {f.contatoAVerificar && (
             <Badge variant="aviso">contato a verificar</Badge>
           )}
+          {f.mecanismo && (
+            <Badge variant="outline">encontrado em: {f.mecanismo}</Badge>
+          )}
           {!f.situacao && (
             <Badge variant="outline">
               {f.vendeOProduto === "sim"
@@ -221,8 +224,11 @@ function Pesquisa({
         </div>
       )}
       <p className="text-muted-foreground text-xs">
-        Consultas: {d.consultas.map((c) => `“${c}”`).join(", ")} · ferramenta:{" "}
-        {d.ferramenta}
+        Consultas:{" "}
+        {d.buscas?.length
+          ? d.buscas.map((b) => `“${b.consulta}” (${b.mecanismo})`).join(", ")
+          : d.consultas.map((c) => `“${c}”`).join(", ")}{" "}
+        · ferramenta: {d.ferramenta}
         {d.consumo
           ? ` · ${d.consumo.consultas}/${d.consumo.limite} consultas${d.consumo.provedores.length ? ` (${d.consumo.provedores.join(", ")})` : ""}${d.consumo.doCache ? `, ${d.consumo.doCache} do cache` : ""} · ${d.consumo.paginasLidas}/${d.consumo.limitePaginas} páginas`
           : ""}{" "}
@@ -247,7 +253,7 @@ function Pesquisa({
           {d.estrategias
             .map(
               (e) =>
-                `“${e.consulta}” — ${e.motivo} (${e.novos} candidato(s) novo(s))`,
+                `“${e.consulta}”${e.mecanismo ? ` [${e.mecanismo}]` : ""} — ${e.motivo} (${e.novos} candidato(s) novo(s))`,
             )
             .join(" · ")}
         </div>

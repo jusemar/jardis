@@ -5,7 +5,7 @@ import type { FichaProfissional } from "../types/agente";
 // abaixo). A experiência aprovada pelo proprietário fica em `experiencias_agentes` e é exibida junto.
 
 export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
-  versao: "1.1.0",
+  versao: "1.2.0",
   atualizadaEm: "2026-12-10",
   identidade: {
     nome: "Pesquisa de Fornecedores",
@@ -57,7 +57,7 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     {
       tema: "Diretórios, guias e mapas",
       conteudo:
-        "Fornecedores regionais costumam aparecer em guias, listas por atividade (CNAE) e mapas antes do site próprio. A ficha de UMA empresa num guia é lida só no trecho dela (a mesma página lista outras empresas); a lista de VÁRIAS empresas orienta, mas nunca vira um fornecedor. Resultados locais do buscador (mapa) trazem categoria, endereço e telefone informados por terceiros. Confirmar por terceiros exige o tipo no próprio nome da empresa, localidade confirmada e contato coerente.",
+        "Fornecedores regionais costumam aparecer em guias, listas por atividade (CNAE) e mapas antes do site próprio. A ficha de UMA empresa num guia é lida só no trecho dela (a mesma página lista outras empresas); a lista de VÁRIAS empresas orienta, mas nunca vira um fornecedor. Resultados locais do buscador e o Google Maps trazem categoria, endereço e telefone informados por terceiros. A categoria do mapa é indício, nunca prova da atividade (ex.: atacado). Confirmar por terceiros exige o tipo no próprio nome da empresa, localidade confirmada e contato coerente; quando o mapa informa o site, ele é lido.",
     },
     {
       tema: "Coerência de dados",
@@ -82,7 +82,7 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
       passos: [
         "Compreender a necessidade: produto/segmento, tipo pedido, localizações, restrições e informações esperadas.",
         "Planejar: uma consulta principal por localização (formulação do tipo pedido), dentro do limite da tarefa.",
-        "Buscar pela central de pesquisa (SerpApi Google/Bing quando configurada, DuckDuckGo como alternativa, cache).",
+        "Buscar pela central de pesquisa: fornecedores regionais primeiro no Google Maps (SerpApi, mesma franquia), complementados e verificados pela pesquisa normal do Google; DuckDuckGo como alternativa automática; cache. O limite de consultas da tarefa é compartilhado entre os mecanismos.",
         "Separar os resultados por categoria: site próprio, perfil/ficha de empresa, diretório, post, marketplace, conteúdo.",
         "Ler primeiro os sites com mais sinais do tipo e da localização pedidos.",
         "Classificar o tipo com evidência; verificar oferta do produto e localização; extrair contatos.",
@@ -95,7 +95,7 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     {
       nome: "Encerramento",
       passos: [
-        "Encerrar quando cada localização tiver ao menos um fornecedor confirmado; quando o orçamento de consultas acabar; quando duas reformulações seguidas não trouxerem candidatos novos; quando as estratégias se esgotarem; ou quando a pesquisa ficar indisponível (franquia esgotada).",
+        "Encerrar quando cada localização tiver 3 fornecedores confirmados, ou ao menos um depois de pesquisadas todas as fontes pertinentes (mapa e web); quando o orçamento de consultas acabar; quando duas reformulações seguidas não trouxerem candidatos novos; quando as estratégias se esgotarem; ou quando a pesquisa ficar indisponível (franquia esgotada).",
         "Informar o motivo do encerramento e as localizações sem cobertura.",
       ],
     },
@@ -295,6 +295,12 @@ export const FICHA_PESQUISA_FORNECEDORES: FichaProfissional = {
     },
   ],
   historico: [
+    {
+      versao: "1.2.0",
+      data: "2026-12-10",
+      mudanca:
+        "Google Maps pela SerpApi (autorizado pelo proprietário, só na franquia gratuita): mapa primeiro para fornecedores regionais, Google para complementar e verificar, mesmo limite de consultas; categoria do mapa não comprova a atividade; site informado pelo mapa é lido; uma localização só é suficiente com relevância e abrangência; mecanismo nas evidências.",
+    },
     {
       versao: "1.1.0",
       data: "2026-12-10",

@@ -109,6 +109,8 @@ export function criarModeloDoAgente(
         entrada,
         sinal: p.sinal,
         maxSaida: MAX_SAIDA,
+        // O raciocínio conta no limite de saída (Meta: Muse Ember raciocina em "max" por padrão).
+        raciocinio: "low",
         esquema: { nome: "proposta_agente", schema: p.esquema },
         ...(provedor === "vercel" && { extras: extrasGateway(cfg.modelo) }),
         buscar: deps.buscar,

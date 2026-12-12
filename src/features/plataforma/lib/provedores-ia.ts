@@ -27,8 +27,9 @@ import {
 // Provedores de IA do Jardis (ADR-002). O Qwen 3.5 2B local (Ollama via executor OpenJarvis) é o
 // padrão. Um provedor externo só responde quando TUDO estiver presente: adaptador implementado,
 // autorização explícita do proprietário, modelo, credencial própria no cofre, preço com fonte,
-// dados permitidos e reserva de orçamento (jardis_reservar_orcamento). Qualquer bloqueio → local,
-// com o motivo registrado. Falha do local NUNCA vira chamada paga.
+// dados permitidos e reserva de orçamento (jardis_reservar_orcamento). Bloqueio → o modelo local SÓ
+// se o proprietário autorizou a alternativa (`alternativaLocal`, desligada por padrão desde 2026-12-11);
+// senão nenhum modelo responde e o código explica o motivo. Falha do local NUNCA vira chamada paga.
 // O provedor nunca altera permissões, identidade nem memória: só gera o texto do turno.
 
 export type IdProvedorIA =
@@ -236,6 +237,11 @@ export type EscolhaMotor = {
   /** Modelo configurado no provedor solicitado (para mostrar "solicitado × usado" quando há substituição). */
   modeloSolicitado: string;
   bloqueio: string | null;
+  /**
+   * Bloqueado e SEM alternativa autorizada: nenhum modelo é chamado; a resposta é do código
+   * (textoSemAlternativa). `motor` fica como referência e não deve ser usado.
+   */
+  semAlternativa: boolean;
   reservaId: string | null;
   preco: ConfigIA["precos"][number] | null;
   usuarioId: string;
@@ -276,12 +282,22 @@ export async function escolherMotorConversa(
     conversaId: p.conversaId ?? null,
     agente: p.agente ?? null,
   };
-  const local = (bloqueio: string | null): EscolhaMotor => ({
-    ...base,
-    motor: motorOpenJarvis,
-    provedor: "ollama",
-    bloqueio,
-  });
+  const local = (bloqueio: string | null): EscolhaMotor =>
+    bloqueio && !cfg.alternativaLocal
+      ? {
+          ...base,
+          motor: motorOpenJarvis,
+          provedor: base.solicitado,
+          bloqueio,
+          semAlternativa: true,
+        }
+      : {
+          ...base,
+          motor: motorOpenJarvis,
+          provedor: "ollama",
+          bloqueio,
+          semAlternativa: false,
+        };
   if (cfg.provedorPadrao === "ollama") return local(null);
 
   const item = CATALOGO_IA.find((c) => c.id === cfg.provedorPadrao)!;
@@ -331,6 +347,9 @@ export async function escolherMotorConversa(
     cabecalhos: () => ({ Authorization: `Bearer ${chave}` }),
     caminhoSaude: "/v1/models",
     usoNoFluxo: true,
+    ...(cfg.esforcoRaciocinio !== "padrao" && {
+      extrasCorpo: { reasoning_effort: cfg.esforcoRaciocinio },
+    }),
     buscar: p.buscar,
   });
   return {
@@ -339,9 +358,20 @@ export async function escolherMotorConversa(
     provedor: id,
     mensagens: envio.mensagens,
     bloqueio: null,
+    semAlternativa: false,
     reservaId: reserva.id,
     preco,
   };
+}
+
+/** Resposta do CÓDIGO quando o provedor selecionado está bloqueado e não há alternativa autorizada. */
+export function textoSemAlternativa(e: EscolhaMotor) {
+  const motivo = /dados "empresarial"/.test(e.bloqueio ?? "")
+    ? "a mensagem usa informações das empresas guardadas no Jardis, e a configuração atual só permite enviar dados públicos e gerais a provedores externos"
+    : /dados "(sensivel|pessoal)"/.test(e.bloqueio ?? "")
+      ? "a mensagem contém dados pessoais ou sensíveis, que não saem do servidor"
+      : `o provedor está bloqueado (${e.bloqueio})`;
+  return `Não enviei esta mensagem ao ${e.modeloSolicitado} porque ${motivo}. Nenhum outro modelo foi usado no lugar, porque a substituição automática está desligada. Se quiser, autorize o modelo local como alternativa ou ajuste os dados permitidos em Configurações → Provedores e consumo.`;
 }
 
 /**

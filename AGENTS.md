@@ -280,8 +280,10 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     contrato compartilhado (Responses API/Chat Completions: OpenAI direta e **Vercel AI Gateway**, um provedor para vários modelos);
     no Gateway, nunca enviar `models` (troca automática de modelo) e restringir ao criador (`only`). Toda chamada paga de agente
     passa por `chamada-externa.ts` (autorização, credencial no cofre, preço positivo e não vencido com fonte, dados públicos,
-    teto do agente e reserva atômica com **teto por tarefa**); bloqueio → Qwen local ou só o código, e a busca → central; nunca
-    outro modelo pago. OpenAI Web Search só aceita URLs ancoradas nas fontes da própria ferramenta; o texto do modelo não é
+    teto do agente e reserva atômica com **teto por tarefa**); bloqueio → Qwen local **só se o proprietário autorizou a alternativa**
+    (`ia.alternativaLocal`, agente `alternativa`; padrão desde 2026-12-11: nenhuma, resposta do código), e a busca → central; nunca
+    outro modelo pago. A conversa pesquisa na internet pela central quando a mensagem pede ou precisa de informação atual; as
+    fontes são listadas pelo código (§17). OpenAI Web Search só aceita URLs ancoradas nas fontes da própria ferramenta; o texto do modelo não é
     evidência. Promoção/crédito gratuito nunca é presumido. Detalhes: `docs/INTELIGENCIA-HIBRIDA.md`.
 
 ## 4. Stack obrigatória da plataforma própria (web)
@@ -346,6 +348,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 12.1 (geografia e conversas) | Diagnóstico de b43ba687 (voz: “Belo Horizonte de Contagem”) e 8d8b5e3c (texto: “cidades de”, estado como 3ª localização), pelos registros; interpretação geográfica pela base local do IBGE; pergunta antes de consumir créditos e confirmação por “sim”; nome e categoria do mapa como sinais (contraditório → a verificar); cobertura por confirmados com contato; histórico de conversas recolhível; ficha 1.3.0 (`docs/FORMACAO-DE-AGENTES.md` §12) | Implementado e testado com simuladores e reprodução offline; **aguarda a validação real do proprietário** |
 
 | 12.1 (inteligência híbrida) | Documentação oficial verificada (Luna/Terra/Sol, Muse Ember 1.1, Kimi K2.6, AI Gateway, Web Search); Vercel AI Gateway no contrato compartilhado; cliente da Responses API; OpenAI Web Search com ancoragem; modelo e pesquisa por agente na ficha; teto por tarefa (migração 0010), custo oficial do Gateway; catálogo de modelos verificados; metodologia e script de comparação; cenário de filiais; regra 48 (`docs/INTELIGENCIA-HIBRIDA.md`) | Implementado e testado **só com simuladores** (nenhuma chamada real); **aguarda credenciais, autorização financeira e a avaliação do proprietário** |
+| 12.1 (Muse e pesquisa geral) | Luna indisponível na conta (HTTP 403); Muse Ember 1.1 pelo Gateway como inteligência principal (documentação verificada; raciocínio baixo configurável); sem substituição automática pelo Qwen (`alternativaLocal`); pesquisa geral na conversa pela central, com fontes pelo código (`docs/INTELIGENCIA-HIBRIDA.md` §17) | Implementado e testado **só com simuladores**; **aguarda o teste real do proprietário** |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

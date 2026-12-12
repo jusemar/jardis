@@ -42,18 +42,23 @@ export function textoSobreProvedor(
   tipo: PerguntaProvedor,
   texto: string,
   provedores: ProvedorParaResposta[],
+  /** O modelo local responde no lugar do provedor bloqueado? (configuração `ia.alternativaLocal`) */
+  alternativaLocal = true,
 ): string {
   const ativo = provedores.find((p) => p.padrao);
   const local = provedores.find((p) => p.id === "ollama");
+  const semModelo = !!ativo && ativo.estado !== "ativo" && !alternativaLocal;
   const atual =
     ativo && ativo.estado === "ativo"
       ? `${ativo.nome}${ativo.modelo ? `, modelo ${ativo.modelo}` : ""}`
       : `${local?.nome ?? "modelo local"}${local?.modelo ? `, modelo ${local.modelo}` : ""}`;
-  const base = `As minhas respostas são geradas agora por ${atual}. A memória, as regras e as permissões são do Jardis, não do modelo.`;
+  const base = semModelo
+    ? `O modelo selecionado é ${ativo.nome}${ativo.modelo ? `, modelo ${ativo.modelo}` : ""}, mas ele não está liberado: ${ativo.motivo}. Nenhum outro modelo responde no lugar, porque a substituição automática está desligada. A memória, as regras e as permissões são do Jardis, não do modelo.`
+    : `As minhas respostas são geradas agora por ${atual}. A memória, as regras e as permissões são do Jardis, não do modelo.`;
   if (tipo === "qual") {
     const bloqueado =
-      ativo && ativo.estado !== "ativo"
-        ? ` O provedor configurado como padrão (${ativo.nome}) não está liberado: ${ativo.motivo}; por isso continuo no modelo local.`
+      ativo && ativo.estado !== "ativo" && !semModelo
+        ? ` O provedor configurado como padrão (${ativo.nome}) não está liberado: ${ativo.motivo}; por isso continuo no modelo local, que você autorizou como alternativa.`
         : "";
     return `${base}${bloqueado}`;
   }

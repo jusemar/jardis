@@ -364,6 +364,8 @@ export function FormIA({
             dadosPermitidos: (
               Object.keys(ROTULO_DADOS) as (keyof typeof ROTULO_DADOS)[]
             ).filter((k) => d.get(`dados-${k}`) === "on"),
+            alternativaLocal: d.get("alternativaLocal") === "on",
+            esforcoRaciocinio: d.get("esforcoRaciocinio"),
           }),
         ),
       )}
@@ -386,8 +388,9 @@ export function FormIA({
         </select>
         <p className="text-muted-foreground text-xs">
           Escolher um provedor pago não autoriza gastos: sem autorização,
-          credencial, preço com fonte e orçamento, o Jardis continua no modelo
-          local e registra o motivo.
+          credencial, preço com fonte e orçamento, nada é enviado e o Jardis
+          explica o motivo. O modelo local só responde no lugar se você
+          autorizar abaixo.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -439,6 +442,35 @@ export function FormIA({
           )}
         </div>
       </fieldset>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex items-start gap-2 text-xs">
+          <input
+            type="checkbox"
+            name="alternativaLocal"
+            defaultChecked={valor.alternativaLocal}
+          />
+          Usar o modelo local (Qwen) como alternativa quando o provedor
+          selecionado estiver bloqueado (desligado: nenhum outro modelo responde
+          no lugar)
+        </label>
+        <div className="space-y-1">
+          <Label htmlFor="esforcoRaciocinio">
+            Raciocínio do provedor externo
+          </Label>
+          <select
+            id="esforcoRaciocinio"
+            name="esforcoRaciocinio"
+            defaultValue={valor.esforcoRaciocinio}
+            className={CLASSE_SELECT}
+          >
+            <option value="minimal">Mínimo</option>
+            <option value="low">Baixo (recomendado para conversa)</option>
+            <option value="medium">Médio</option>
+            <option value="high">Alto</option>
+            <option value="padrao">Padrão do modelo (não enviar)</option>
+          </select>
+        </div>
+      </div>
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={pendente}>
           Salvar provedores

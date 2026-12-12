@@ -392,3 +392,63 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
   telemetria de consumo e no log do servidor. A próxima tentativa revelará a causa exata.
 - **Sem alternativa local na conversa:** a conversa só cai no Qwen quando o provedor é bloqueado ANTES do envio; falha durante
   a chamada termina em erro (comportamento existente; os agentes, ao contrário, seguem com o Qwen).
+
+## 17. Muse Ember 1.1 como inteligência principal e pesquisa geral na conversa (2026-12-11)
+
+- **Luna:** o proprietário informou **HTTP 403**: o modelo não está disponível para a conta atual da Vercel. O FAQ do Gateway
+  dá três causas para um 403: verificação do cliente, modelo fora da franquia gratuita ou restrição do time. A mensagem
+  exata fica agora em `erroProvedor` (§16). O Luna continua registrado, mas não é usado.
+- **Muse Ember 1.1, documentação oficial (verificada em 2026-12-11):**
+  - Gateway `meta/muse-ember-1.1`, contexto de 1.048.576 tokens, ferramentas, saída estruturada, raciocínio de `minimal` a `max`.
+  - A tabela de modelos do Gateway mostra **"Free"** na entrada e na saída, sem data de término publicada.
+  - Na API direta da Meta é gratuito até **15/12/2026, 23h59 (horário do Pacífico)**, com limite de 150 RPM; depois vale
+    0,07 / 0,002 (cache) / 0,35 por 1M ([pricing-rate-limits](https://dev.meta.ai/docs/pricing-rate-limits)).
+  - Pela Meta, o modelo aceita Responses, Chat Completions e Messages; `temperature` (0–2), `stream` e `max_tokens` (alias
+    obsoleto de `max_completion_tokens`); `stream_options.include_usage` não é citado.
+  - **O raciocínio padrão é `max`**, e os tokens de raciocínio contam no limite de saída e na cobrança
+    ([reasoning](https://dev.meta.ai/docs/reasoning)).
+  - O Gateway aceita `reasoning_effort` no Chat Completions, como alias de `reasoning.effort`
+    ([reasoning](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions/reasoning)).
+- **Pesquisa nativa do Muse:** existe só na **API direta da Meta**, pela Responses API (`tools: [{type: "web_search"}]`, US$ 2,50
+  por mil buscas). Não está disponível no Chat Completions. O Gateway não documenta repasse dessa ferramenta e não oferece busca
+  independente de modelo pela API REST. Como **não há adaptador direto da Meta nem credencial da Meta**, a pesquisa da conversa
+  usa a **central existente**, sem reconstrução: SerpApi na franquia, depois DuckDuckGo.
+- **Configuração local (auditada):**
+  - conversas: `vercel` / `meta/muse-ember-1.1`, autorizado;
+  - preço registrado da Meta (0,07 / 0,35, cache 0,002), modalidade `credito_promocional`, sem `validoAte`: a reserva usa o preço
+    de tabela e nunca presume gratuidade;
+  - `alternativaLocal = false` e `esforcoRaciocinio = "low"`;
+  - agente Pesquisa de Fornecedores: Muse com a central de pesquisa e alternativa `nenhuma`;
+  - limites inalterados (0,25 por solicitação, 0,25 por tarefa, 0,50 por dia, 1,00 por mês); OpenAI direta não autorizada.
+- **Sem substituição automática** (`ia.alternativaLocal`, desligada por padrão):
+  - provedor bloqueado → nenhum modelo responde, e a resposta é do código (`textoSemAlternativa`), sem reserva nem telemetria de IA;
+  - o rodapé mostra "Jardis (código) · no lugar de <modelo> (<motivo>)";
+  - o Qwen só responde no lugar se o proprietário marcar a alternativa em Configurações → Provedores e consumo;
+  - os agentes já tinham a mesma escolha (`alternativa: local | nenhuma`).
+- **Componentes internos que usam o Qwen:**
+  - o **extrator de fatos** (`extrator-ollama.ts`) segue local: só roda em frases de registro (`analisarIntencao`), mantém os dados
+    das empresas no computador e, se falhar, não bloqueia a conversa (erro registrado, resposta segue);
+  - intenção, recuperação, classificação de dados, orquestrador e capacidades são **código**, sem modelo.
+  - Consequência da proteção mantida: perguntas que usam dados empresariais recuperados **não** vão ao Muse (só públicos e
+    gerais são permitidos) e, sem alternativa autorizada, recebem a explicação do código.
+- **Raciocínio:**
+  - conversas enviam `reasoning_effort` pela configuração (padrão `low`; "padrão do modelo" não envia o campo);
+  - agentes pedem `reasoning.effort = low` na Responses API, porque o raciocínio conta no limite de saída de 600 tokens.
+- **Pesquisa geral na conversa** (`src/features/conversas/lib/pesquisa-conversa.ts`, chamada em `api/conversas/fluxo`):
+  - **quando pesquisa:** pedido explícito (pesquise/procure/busque…, "na internet", "com fontes") ou pergunta por informação atual
+    (hoje, notícias, cotação, recentes…). Critérios gerais, sem lista por assunto. Pergunta que aponta para os registros (meu,
+    nosso, cadastrado…) fica com a memória, salvo pedido explícito de internet;
+  - **sem o agente de fornecedores:** pedido de fornecedores continua indo ao orquestrador antes desta etapa;
+  - **proteções:** consulta com dados pessoais ou sensíveis não sai; exige a permissão `tarefas:solicitar`; o contexto da
+    telemetria e do cache é o da conversa (na conversa Geral, o pessoal);
+  - **resultados:** até 6 vão ao modelo como dados de terceiros, nunca como instruções e sem URLs. As **fontes com links são
+    acrescentadas pelo código**, só das páginas devolvidas pela pesquisa: as citadas ([n]) ou, sem citação, todas as consultadas.
+    Na voz, as fontes aparecem só na tela;
+  - **falha:** o modelo é avisado para não apresentar informação atual como verificada, e o código acrescenta o aviso;
+  - **registros:** metadados `pesquisa` na mensagem (consulta, provedor, mecanismo, cache, fontes) e telemetria da central.
+- **Prompt fixo:** deixou de dizer que a conversa não acessa a internet. Agora diz que os resultados, quando houver, chegam
+  junto da mensagem e que, sem eles, o modelo nunca diz que pesquisou.
+- **Testes (só simuladores, nenhuma chamada real):**
+  - `testes/unidade/conversa-pesquisa.testes.ts` (10): quando pesquisar, consulta, bloco "geral", fontes, links seguros,
+    `reasoning_effort` no corpo, padrões retrocompatíveis, resposta sobre o modelo sem alternativa;
+  - integração `plataforma` ("sem alternativa autorizada": sem Qwen, sem reserva).

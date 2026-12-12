@@ -36,6 +36,8 @@ export type ConfigCompativelOpenAI = {
   caminhoChat?: string;
   /** Pede ao provedor o uso de tokens no fim do fluxo (stream_options.include_usage). */
   usoNoFluxo?: boolean;
+  /** Campos extras do corpo, enviados como estão (ex.: `reasoning_effort` do provedor externo). */
+  extrasCorpo?: Record<string, unknown>;
   /** Simulador nos testes. */
   buscar?: typeof fetch;
 };
@@ -111,6 +113,7 @@ export function criarMotorCompativelOpenAI(
       }),
       ...(opcoes?.maxTokens !== undefined && { max_tokens: opcoes.maxTokens }),
       ...(json && { response_format: { type: "json_object" } }),
+      ...c.extrasCorpo,
       ...(stream &&
         c.usoNoFluxo && { stream_options: { include_usage: true } }),
       messages: mensagens.map((m) => ({

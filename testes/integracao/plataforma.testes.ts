@@ -26,6 +26,7 @@ import {
   concluirUsoIA,
   escolherMotorConversa,
   resumoProvedoresIA,
+  textoSemAlternativa,
 } from "@/features/plataforma/lib/provedores-ia";
 
 import { admin, app, criarUsuario, idContexto, limpar } from "./apoio";
@@ -660,6 +661,9 @@ describe("provedores de IA", () => {
       },
     ],
     dadosPermitidos: ["publico", "geral"],
+    // Os testes de bloqueio abaixo verificam a alternativa local autorizada; sem ela, ver o teste
+    // "sem alternativa autorizada".
+    alternativaLocal: true,
     ...o,
   });
 
@@ -818,6 +822,27 @@ describe("provedores de IA", () => {
       0,
       "sem reserva quando bloqueado",
     );
+  });
+
+  test("sem alternativa autorizada (padrão): bloqueio não chama o Qwen nem reserva; código explica", async () => {
+    await salvarConfiguracao(
+      dono,
+      "ia",
+      ia({ alternativaLocal: false, precos: [] }),
+      app.db,
+    );
+    const e = await escolherMotorConversa({
+      usuarioId: dono,
+      contextoId: nooo,
+      mensagens,
+      db: app.db,
+    });
+    assert.equal(e.semAlternativa, true);
+    assert.equal(e.provedor, "openai", "nenhum outro provedor no lugar");
+    assert.match(e.bloqueio ?? "", /credencial/);
+    assert.match(textoSemAlternativa(e), /modelo-ficticio/);
+    assert.match(textoSemAlternativa(e), /Nenhum outro modelo/);
+    assert.equal((await consumos()).length, 0, "sem reserva nem telemetria");
   });
 
   test("telemetria local: tokens não informados ficam NULL (indisponível ≠ zero)", async () => {

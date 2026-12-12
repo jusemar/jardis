@@ -104,6 +104,19 @@ export const esquemaIA = z.object({
     .array(z.enum(["publico", "geral", "empresarial", "pessoal"]))
     .max(4)
     .default(["publico", "geral"]),
+  /**
+   * Provedor selecionado bloqueado (credencial, preço, autorização, dados ou orçamento): usar o modelo
+   * LOCAL (Qwen) no lugar? Desligado por padrão (2026-12-11, determinação do proprietário): sem
+   * autorização explícita, nenhum outro modelo responde e o código explica o bloqueio.
+   */
+  alternativaLocal: z.boolean().default(false),
+  /**
+   * Esforço de raciocínio pedido ao provedor externo (Chat Completions: `reasoning_effort`). O Muse
+   * Ember raciocina no máximo quando o campo é omitido (Meta), o que consome tokens e tempo na conversa.
+   */
+  esforcoRaciocinio: z
+    .enum(["padrao", "minimal", "low", "medium", "high"])
+    .default("low"),
 });
 export type ConfigIA = z.infer<typeof esquemaIA>;
 
@@ -188,6 +201,8 @@ export const CONFIGURACOES = {
       },
       precos: [],
       dadosPermitidos: ["publico", "geral"],
+      alternativaLocal: false,
+      esforcoRaciocinio: "low",
     } satisfies ConfigIA,
   },
   voz: { esquema: esquemaVoz, padrao: VOZ_PADRAO },

@@ -54,6 +54,7 @@ import {
   montarPromptSistema,
 } from "@/features/motores/lib/prompt-sistema";
 import type { MensagemMotor } from "@/features/motores/types/motor";
+import { lerConfiguracao } from "@/features/plataforma/lib/configuracoes-servidor";
 import {
   perguntaSobreProvedor,
   textoSobreProvedor,
@@ -162,15 +163,17 @@ export async function prepararConhecimento(
       (f) => perguntaSobreProvedor(f) || intencaoDaFrase(f) === "conversa",
     )
   ) {
-    const provedores = await resumoProvedoresIA(acesso.usuarioId).catch(
-      () => [],
-    );
+    const [provedores, cfgIA] = await Promise.all([
+      resumoProvedoresIA(acesso.usuarioId).catch(() => []),
+      lerConfiguracao(acesso.usuarioId, "ia").catch(() => null),
+    ]);
     return {
       mensagens: [],
       respostaDeterministica: textoSobreProvedor(
         sobreProvedor,
         texto,
         provedores,
+        cfgIA?.alternativaLocal ?? false,
       ),
       nota: null,
       metadados: {

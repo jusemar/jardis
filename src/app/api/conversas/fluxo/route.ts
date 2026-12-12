@@ -2,10 +2,17 @@ import { agendarProjecao } from "@/features/conhecimento/obsidian/laco";
 import { prepararConhecimento } from "@/features/conversas/lib/conhecimento-turno";
 import { filtroDoTurno } from "@/features/conversas/lib/higiene-resposta";
 import {
+  blocoPesquisa,
+  blocoPesquisaIndisponivel,
+  fontesMarkdown,
+  pedidoDePesquisa,
+} from "@/features/conversas/lib/pesquisa-conversa";
+import {
   concluirTurno,
   iniciarTurno,
   respostaDeErro,
 } from "@/features/conversas/lib/turno";
+import { classificarDados } from "@/features/motores/lib/envio-minimo";
 import { iniciarTurnoDeConversa } from "@/features/motores/lib/fila-modelo";
 import { interromperExecucao } from "@/features/motores/lib/limites";
 import { limparResposta } from "@/features/motores/lib/motor-openjarvis";
@@ -13,10 +20,13 @@ import type {
   DetalheErroProvedor,
   UsoTokens,
 } from "@/features/motores/types/motor";
+import { pesquisar } from "@/features/pesquisa/lib/central";
+import type { ResultadoPesquisa } from "@/features/pesquisa/lib/tipos";
 import {
   concluirUsoIA,
   type EscolhaMotor,
   escolherMotorConversa,
+  textoSemAlternativa,
 } from "@/features/plataforma/lib/provedores-ia";
 import {
   FilaDeFala,
@@ -57,6 +67,7 @@ export async function POST(request: Request) {
     let escolha: EscolhaMotor | null = null;
     let uso: UsoTokens | undefined;
     let erroProvedor: DetalheErroProvedor | undefined;
+    let pesquisaFeita: Record<string, unknown> | undefined;
     let tGeracao = 0;
     const t0 = Date.now();
     const fila = falar
@@ -103,21 +114,50 @@ export async function POST(request: Request) {
             mensagens: preparo.mensagens,
             maxSaida: turno.opcoes.maxTokens,
           });
-          tGeracao = Date.now();
-          for await (const delta of escolha.motor.conversarEmFluxo({
-            mensagens: escolha.mensagens,
-            sinal: turno.sinal,
-            opcoes: turno.opcoes,
-            aoUso: (u) => {
-              uso = u;
-            },
-          }))
-            filtro.adicionar(delta);
-          filtro.concluir();
-          if (preparo.complemento)
-            emitir(
-              `${texto.trim() && !/\s$/.test(texto) ? " " : ""}${preparo.complemento}`,
+          if (escolha.semAlternativa) {
+            // Provedor selecionado bloqueado e nenhuma alternativa autorizada: nenhum modelo responde.
+            emitir(textoSemAlternativa(escolha));
+          } else {
+            const pesquisa = await pesquisarParaConversa(turno, (detalhe) =>
+              enviar({ tipo: "etapa", detalhe }),
             );
+            pesquisaFeita = pesquisa?.metadados;
+            if (pesquisa) {
+              // Antes da mensagem atual do usuário (a última), depois das instruções e do histórico.
+              const m = escolha.mensagens;
+              escolha.mensagens = [
+                ...m.slice(0, -1),
+                pesquisa.bloco,
+                ...m.slice(-1),
+              ];
+            }
+            tGeracao = Date.now();
+            for await (const delta of escolha.motor.conversarEmFluxo({
+              mensagens: escolha.mensagens,
+              sinal: turno.sinal,
+              opcoes: turno.opcoes,
+              aoUso: (u) => {
+                uso = u;
+              },
+            }))
+              filtro.adicionar(delta);
+            filtro.concluir();
+            if (preparo.complemento)
+              emitir(
+                `${texto.trim() && !/\s$/.test(texto) ? " " : ""}${preparo.complemento}`,
+              );
+            // Fontes e aviso de falha: do CÓDIGO, só na tela (não vão para a fala).
+            const anexo = pesquisa?.resultados
+              ? fontesMarkdown(texto, pesquisa.resultados, pesquisa.mecanismo!)
+              : pesquisa
+                ? "_Não consegui pesquisar na internet agora; a resposta acima não foi verificada em fontes atualizadas._"
+                : "";
+            if (anexo) {
+              const delta = `\n\n${anexo}`;
+              texto += delta;
+              enviar({ tipo: "texto", delta });
+            }
+          }
         }
         const geracaoMs = Date.now() - t0;
         await fila?.concluir();
@@ -130,6 +170,7 @@ export async function POST(request: Request) {
                 ...metadadosMotor(escolha),
                 modo: "fluxo",
                 ...extras,
+                ...(pesquisaFeita && { pesquisa: pesquisaFeita }),
                 duracaoMs: geracaoMs,
                 primeiroTokenMs,
                 primeiroAudioMs: fila?.primeiroAudioMs,
@@ -172,7 +213,7 @@ export async function POST(request: Request) {
         };
         if (e.estado === "erro") enviar({ tipo: "erro", erro: e.conteudo });
       }
-      if (escolha)
+      if (escolha && !escolha.semAlternativa)
         await concluirUsoIA(escolha, {
           ok: resultado.estado === "concluida",
           latenciaMs: Date.now() - tGeracao,
@@ -208,6 +249,14 @@ export async function POST(request: Request) {
 /** Quem respondeu (auditoria e interface). Resposta só do código: motor "codigo", sem modelo. */
 function metadadosMotor(escolha: EscolhaMotor | null) {
   if (!escolha) return { motor: "codigo" };
+  if (escolha.semAlternativa)
+    return {
+      motor: "codigo",
+      provedorSolicitado: escolha.solicitado,
+      modeloSolicitado: escolha.modeloSolicitado,
+      bloqueioProvedor: escolha.bloqueio,
+      semAlternativa: true,
+    };
   return {
     motor: escolha.motor.id,
     modelo: escolha.motor.modelo,
@@ -217,5 +266,77 @@ function metadadosMotor(escolha: EscolhaMotor | null) {
       modeloSolicitado: escolha.modeloSolicitado,
       bloqueioProvedor: escolha.bloqueio,
     }),
+  };
+}
+
+/**
+ * Pesquisa geral da conversa pela CENTRAL (SerpApi na franquia → DuckDuckGo), quando a mensagem pede ou
+ * precisa de informação atual. Nunca com dados pessoais/sensíveis na consulta. Contexto da telemetria e do
+ * cache: o da conversa; na conversa Geral, o pessoal do proprietário. Exige a mesma permissão das pesquisas
+ * por agente (tarefas:solicitar). null = não pesquisou (não era o caso); sem resultados = falhou.
+ */
+async function pesquisarParaConversa(
+  turno: Parameters<typeof prepararConhecimento>[0],
+  etapa: (detalhe: string) => void,
+): Promise<{
+  bloco: ReturnType<typeof blocoPesquisa>;
+  resultados: ResultadoPesquisa[] | null;
+  mecanismo: ResultadoPesquisa["mecanismo"] | null;
+  metadados: Record<string, unknown>;
+} | null> {
+  const pedido = pedidoDePesquisa(turno.texto);
+  if (!pedido || !turno.acesso.permissoes.has("tarefas:solicitar")) return null;
+  const classe = classificarDados([
+    { papel: "usuario", conteudo: pedido.consulta },
+  ]);
+  if (classe === "sensivel" || classe === "pessoal") return null;
+  const contextoId =
+    turno.escopo.contextoId ??
+    turno.acesso.contextos.find((c) => c.tipo === "pessoal")?.id ??
+    turno.acesso.contextos[0]?.id;
+  if (!contextoId) return null;
+  etapa("Pesquisando na internet…");
+  const r = await pesquisar({
+    consulta: pedido.consulta,
+    maximo: 6,
+    usuarioId: turno.escopo.usuarioId,
+    contextoId,
+    conversaId: turno.conversaId,
+    sinal: turno.sinal,
+  }).catch((erro) => ({
+    ok: false as const,
+    erro: (erro as Error).message,
+    tentativas: [],
+    ms: 0,
+  }));
+  if (!r.ok || !r.resultados.length) {
+    return {
+      bloco: blocoPesquisaIndisponivel(),
+      resultados: null,
+      mecanismo: null,
+      metadados: {
+        consulta: pedido.consulta,
+        ok: false,
+        erro: r.ok ? "sem resultados" : r.erro,
+      },
+    };
+  }
+  const resultados = r.resultados.slice(0, 6);
+  return {
+    bloco: blocoPesquisa(pedido.consulta, resultados, {
+      modoVoz: turno.modoVoz,
+      hoje: new Date().toISOString().slice(0, 10),
+    }),
+    resultados,
+    mecanismo: r.mecanismo,
+    metadados: {
+      consulta: pedido.consulta,
+      ok: true,
+      provedor: r.provedor,
+      mecanismo: r.mecanismo,
+      cache: r.cache,
+      fontes: resultados.map((x) => x.url),
+      ...(r.injecao.length && { injecao: r.injecao }),
+    },
   };
 }

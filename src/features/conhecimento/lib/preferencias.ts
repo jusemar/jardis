@@ -6,6 +6,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { TransacaoJardis } from "@/db/connection";
 import { entidades, fatos } from "@/db/schema";
 
+import { PALAVRAS_DE_CATEGORIA } from "./recuperar";
 import { tokenizar } from "./texto";
 
 // Palavras da própria forma da orientação: não indicam o assunto.
@@ -43,8 +44,10 @@ export async function preferenciasRelevantes(
   return linhas
     .map((l) => ({
       valor: l.valor,
-      comuns: tokenizar(l.valor).filter((t) => !DA_FORMA.has(t) && msg.has(t))
-        .length,
+      // Palavra de categoria ("produto") não diz o assunto: não liga a orientação à mensagem.
+      comuns: tokenizar(l.valor).filter(
+        (t) => !DA_FORMA.has(t) && !PALAVRAS_DE_CATEGORIA.has(t) && msg.has(t),
+      ).length,
     }))
     .filter((l) => l.comuns > 0)
     .sort((a, b) => b.comuns - a.comuns)

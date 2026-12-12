@@ -350,6 +350,16 @@ const EXPLICACAO_GERAL =
   /^(qual (e )?(a )?diferenca|quais (sao )?(as )?diferencas|(qual|quais) (e |sao )?(a |as )?(vantage\w*|desvantage\w*)|o que (e|sao|significa\w*)|como funciona\w*|explique|explica|me explique|defina|conceito)\b/;
 const APONTA_PARA_REGISTROS =
   /\b(eu|meu|minha|meus|minhas|nos|nosso|nossa|nossos|nossas|temos|tenho|cadastr\w*|registr\w*|preco\w*|valor\w*|prazo\w*|estoque\w*|cotac\w*|orcamento\w*|pedido\w*)\b/;
+/**
+ * A frase aponta para os registros PRÓPRIOS (do proprietário ou das empresas)? Primeira pessoa, posse ou
+ * menção a cadastro/registro. "Nos" fica de fora: é também a preposição ("nos sites").
+ */
+const APONTA_PARA_PROPRIOS =
+  /\b(eu|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|temos|tenho|tinha|tivemos|cadastr\w*|registr\w*|anotad\w*|guardad\w*)\b/;
+export function apontaParaRegistrosProprios(frase: string): boolean {
+  return APONTA_PARA_PROPRIOS.test(normalizar(frase));
+}
+
 export function pedeExplicacaoGeral(frase: string): boolean {
   const n = normalizar(frase).replace(
     /^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/,

@@ -23,6 +23,14 @@ const PEDIDO_NO_INICIO =
 /** Informação que muda com o tempo: só conta em PERGUNTA (relato "hoje fui…" não pesquisa). */
 const INFORMACAO_ATUAL =
   /\b(hoje|agora|atualmente|neste momento|nesse momento|ultim[ao]s?|noticias?|recentes?|recentemente|esta semana|essa semana|este mes|esse mes|este ano|esse ano|ontem|cotacao|previsao do tempo|placar|lancad[oa]s?|lancamento|ainda (existe|funciona|esta)|em 20[2-9]\d)\b/;
+/**
+ * Dados de contato ou localização de quem existe no mundo (telefone, site, endereço…): o modelo não os
+ * sabe com segurança e eles precisam de fonte. Só contam em pedido ou pergunta.
+ */
+const DADO_DE_CONTATO =
+  /\b(telefones?|sites?|enderecos?|e-?mails?|whatsapp|horarios? de funcionamento|localizacao|onde (fica|ficam|comprar|encontrar|achar))\b/;
+const PEDIDO_DE_INFORMACAO =
+  /\b(informe|informar|liste|listar|indique|indicar|mostre|mostrar|traga|trazer|passe|passar|me de|me diga|quais|qual|onde)\b/;
 const PERGUNTA =
   /\?\s*$|^(?:jardis[\s,]+)?(qual|quais|quanto|quantos|quantas|quando|onde|quem|como|o que|existe|tem|ha|e verdade)\b/;
 /** Remete aos registros do Jardis/do proprietário: é consulta à memória, não à internet. */
@@ -39,7 +47,10 @@ export function pedidoDePesquisa(texto: string): { consulta: string } | null {
     PEDE_FONTES.test(n) ||
     PEDIDO_NO_INICIO.test(n);
   const atual = INFORMACAO_ATUAL.test(n) && PERGUNTA.test(n);
-  if (!explicita && !atual) return null;
+  const contato =
+    DADO_DE_CONTATO.test(n) &&
+    (PERGUNTA.test(n) || PEDIDO_DE_INFORMACAO.test(n));
+  if (!explicita && !atual && !contato) return null;
   // Sem pedido explícito de internet, o que aponta para os registros fica com a memória do Jardis.
   if (
     APONTA_PARA_REGISTROS.test(n) &&
@@ -53,7 +64,16 @@ export function pedidoDePesquisa(texto: string): { consulta: string } | null {
 
 /** Texto da busca: a pergunta sem o pedido ("Jardis, pesquise na internet sobre…") e sem cortesias. */
 export function consultaDe(texto: string) {
-  let c = texto.replace(/\s+/g, " ").trim();
+  // Várias frases: a busca usa a que diz O QUE procurar; frases que só pedem a forma da resposta
+  // ("Informe o nome, telefone e site") ficam para o modelo.
+  const frases = texto
+    .replace(/\s+/g, " ")
+    .split(/(?<=[?.!])\s+/)
+    .map((f) => f.trim())
+    .filter(Boolean);
+  const daForma =
+    /^(informe|inclua|responda|mostre|apresente|use|organize|traga|liste|coloque|separe|formate|em tabela|em lista)\b/i;
+  let c = frases.find((f) => !daForma.test(f)) ?? frases[0] ?? "";
   c = c.replace(
     /^\s*(jardis[\s,]+)?(por favor[\s,]+)?((voc[eê]\s+)?(pode|poderia|consegue|conseguiria)\s+)?(me\s+)?(pesquis\w*|procur\w*|busqu\w*|busc\w*|consult\w*|descubr\w*|descobr\w*|verifiqu\w*|verific\w*)\s+((na internet|na web|no google|online)\s+)?((sobre|por|a respeito d[eoa]s?|informa[cç][õo]es sobre|para mim)\s+)?/i,
     "",

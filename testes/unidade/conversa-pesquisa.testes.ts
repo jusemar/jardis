@@ -57,6 +57,22 @@ describe("quando a conversa pesquisa na internet", () => {
       assert.equal(pedidoDePesquisa(frase), null, frase);
   });
 
+  test("pedido de dados públicos de contato pesquisa; a busca usa a frase do assunto (1º teste real)", () => {
+    const p = pedidoDePesquisa(
+      "Quais são os distribuidores de produtos de informática em Belo Horizonte e Contagem? Informe o nome das empresas, telefone, cidade e site, quando disponível.",
+    );
+    assert.equal(
+      p?.consulta,
+      "Quais são os distribuidores de produtos de informática em Belo Horizonte e Contagem",
+    );
+    assert.ok(pedidoDePesquisa("Qual o telefone da prefeitura de Contagem?"));
+    assert.equal(
+      pedidoDePesquisa("Qual o telefone do meu fornecedor cadastrado?"),
+      null,
+      "registro próprio fica com a memória",
+    );
+  });
+
   test("pedido explícito de internet vale mesmo citando 'meu'", () => {
     assert.ok(pedidoDePesquisa("Pesquise na internet sobre o meu signo"));
   });

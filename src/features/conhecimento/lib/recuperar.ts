@@ -100,6 +100,16 @@ const GENERICAS_CONSULTA = new Set(
   ).split(" "),
 );
 
+/**
+ * Palavras que só NOMEIAM uma categoria de registro ("produto", "fornecedor", "distribuidor", "cliente"…).
+ * Não dizem o ASSUNTO da pergunta: casar só nelas não liga a mensagem a um registro (2026-12-11: "quais
+ * são os distribuidores de produtos de informática em BH?" puxava um produto qualquer e uma orientação
+ * do proprietário só pela palavra "produto"). A listagem por tipo continua na "consulta por tipo".
+ */
+export const PALAVRAS_DE_CATEGORIA = new Set(
+  tokenizar((Object.values(PALAVRAS_DO_TIPO) as string[][]).flat().join(" ")),
+);
+
 type Candidato = {
   id: string;
   motivo: string;
@@ -317,7 +327,7 @@ export async function recuperarConhecimento(
   if (!todos.length) return vazio;
   const alvo = contextosAlvo(texto, opcoes.contextos).map((c) => c.id);
   const termos = [...new Set(termosDeBusca(texto))].filter(
-    (t) => !GENERICAS_CONSULTA.has(t),
+    (t) => !GENERICAS_CONSULTA.has(t) && !PALAVRAS_DE_CATEGORIA.has(t),
   );
 
   // Menções exatas valem em qualquer contexto autorizado (nome citado = sinal forte).

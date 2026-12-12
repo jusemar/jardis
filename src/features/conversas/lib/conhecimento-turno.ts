@@ -23,6 +23,7 @@ import {
 } from "@/features/conhecimento/lib/historico";
 import {
   analisarIntencao,
+  apontaParaRegistrosProprios,
   contextosMencionados,
   dependeDoHistorico,
   dominiosDaMensagem,
@@ -112,6 +113,14 @@ function responsaveisEmFrase(
   });
   return `isso ficará com ${e(partes)}.`;
 }
+
+/** Atributos que só existem numa relação comercial registrada (preço e disponibilidade também são públicos). */
+const CONDICOES_COMERCIAIS = new Set([
+  "prazo_entrega",
+  "pedido_minimo",
+  "condicao_pagamento",
+  "vencimento",
+]);
 
 const ATRIBUTOS_COMERCIAIS = [
   "preco",
@@ -424,13 +433,25 @@ export async function prepararConhecimento(
   // CONSULTA a registros que não seja pedido de conselho/opinião ("qual o preço do kit?" sim; "o que
   // acha de vender capas?" e "me ajude a escrever um e-mail para um cliente" não). Causa comprovada
   // (2026-12-06): esses casos recebiam regras de negócio, "nada encontrado" e "a Nooo cuida de vendas".
+  // Palavra de domínio também NÃO basta numa consulta (2026-12-11, causa comprovada: "quais são os
+  // distribuidores de produtos de informática em BH e Contagem? informe telefone e site" virava empresarial
+  // só por "distribuidores/produtos/informática"). A consulta precisa dos registros quando APONTA para eles
+  // (primeira pessoa, posse, cadastro, empresa citada) ou quando a recuperação trouxe registros que
+  // respondem a ela. Sem isso é uma pergunta pública/geral: sem regras de negócio e sem "nada encontrado".
+  const temRegistros = !!recuperacao?.entidades.length;
   const consultaDeDominio = analise.frases.filter(
     (f) =>
       f.intencao === "consulta" &&
       !pedeConselhoOuOpiniao(f.frase) &&
       // Explicação geral ("qual a diferença entre um distribuidor e um fabricante?") não é consulta a registros.
       !pedeExplicacaoGeral(f.frase) &&
-      dominiosDaMensagem(f.frase).length > 0,
+      dominiosDaMensagem(f.frase).length > 0 &&
+      (temRegistros ||
+        apontaParaRegistrosProprios(f.frase) ||
+        contextosMencionados(f.frase, empresasCtx).length > 0 ||
+        // Condição comercial (prazo de entrega, pedido mínimo, pagamento, vencimento) só existe nos
+        // registros da relação da empresa com terceiros: "qual o prazo de entrega do óleo 10W30?".
+        atributosCitados(f.frase).some((a) => CONDICOES_COMERCIAIS.has(a))),
   );
   const precisaDeDados =
     consultaDeDominio.length > 0 ||
@@ -582,9 +603,12 @@ export async function prepararConhecimento(
       preferencias: preferencias.length,
       historicoEnviado: historico.length - 1,
       intencoes: analise.frases.map((f) => f.intencao),
+      // Só as empresas de fato envolvidas na resposta (pergunta pública não "envolve" a Nooo nem a Netviu).
       contextosEnvolvidos:
-        interpretacao?.empresas ??
-        (acesso.contexto ? [acesso.contexto.nome] : []),
+        empresarial || usarInterpretacao
+          ? (interpretacao?.empresas ??
+            (acesso.contexto ? [acesso.contexto.nome] : []))
+          : [],
       diagnostico: recuperacao?.diagnostico,
       aprendizadoMs: tAprendizado,
       preparoMs: Date.now() - t0,

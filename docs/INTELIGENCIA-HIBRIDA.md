@@ -452,3 +452,62 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
   - `testes/unidade/conversa-pesquisa.testes.ts` (10): quando pesquisar, consulta, bloco "geral", fontes, links seguros,
     `reasoning_effort` no corpo, padrões retrocompatíveis, resposta sobre o modelo sem alternativa;
   - integração `plataforma` ("sem alternativa autorizada": sem Qwen, sem reserva).
+
+## 18. Pergunta pública classificada como empresarial (1º teste real com o Muse, 2026-12-11)
+
+- **Pergunta:** "Quais são os distribuidores de produtos de informática em Belo Horizonte e Contagem? Informe o nome das
+  empresas, telefone, cidade e site, quando disponível."
+- **O que os registros da mensagem mostram:**
+  - `usado: []` e `entidadeIds: []`: nenhum dado de empresa foi usado;
+  - `preferencias: 1`, `contextosEnvolvidos: [Nooo, Netviu]`;
+  - bloqueio `dados "empresarial"` e nenhuma chamada ao Gateway.
+- **Causas comprovadas (reproduzidas no `jardis_testes`):**
+  1. **Recuperação por palavra de categoria.** A única ligação entre a pergunta e os registros era a palavra **"produto"**:
+     - no banco de testes, ela puxava um produto da Nooo pelo BM25;
+     - no banco de desenvolvimento, puxava uma orientação do proprietário ("quando eu perguntar o preço de um produto…"),
+       injetada como preferência.
+
+     Palavras que só nomeiam um tipo de registro (produto, fornecedor, distribuidor, cliente, serviço…) eram tratadas como o
+     assunto da pergunta.
+  2. **Classificação por vocabulário de domínio.** A consulta virava "de domínio" só pelas palavras distribuidores, produtos e
+     informática (`dominiosDaMensagem`). Isso anexava as regras de negócio e o ecossistema. Bastava o bloco interno existir para
+     a política de envio classificar a mensagem como empresarial.
+  3. A atribuição "Nooo e Netviu" vinha da interpretação do ecossistema. Ela era gravada nos metadados mesmo sem ter sido usada.
+- **Por que voltou:**
+  - a correção de §15 (`pedeExplicacaoGeral`) cobriu **uma forma de frase**, a pergunta de explicação. Os dois mecanismos
+    gerais acima continuaram iguais;
+  - antes desta etapa, esses casos eram respondidos em silêncio pelo Qwen local (alternativa automática). Com o Muse,
+    `alternativaLocal = false` e só dados públicos/gerais permitidos, a classificação errada passou a aparecer como bloqueio.
+- **Correção (critérios gerais, sem exceção por palavra ou pergunta):**
+  - `PALAVRAS_DE_CATEGORIA` (vindas de `PALAVRAS_DO_TIPO`) não contam como assunto:
+    - na recuperação lexical, BM25 e tsvector (`recuperar.ts`);
+    - na relevância das preferências (`preferencias.ts`).
+
+    A listagem por tipo ("quais são os fornecedores?") continua pela "consulta por tipo".
+  - Uma consulta de domínio só precisa dos registros quando aponta para eles (`conhecimento-turno.ts`):
+    - registros recuperados que respondem a ela;
+    - primeira pessoa, posse ou cadastro (`apontaParaRegistrosProprios`);
+    - empresa citada;
+    - condição comercial que só existe numa relação registrada (prazo de entrega, pedido mínimo, pagamento, vencimento).
+
+    Sem nada disso, é uma pergunta pública/geral: sem regras de negócio, sem "nada encontrado" e sem bloco interno.
+  - `contextosEnvolvidos` só lista empresas de fato envolvidas na resposta.
+  - Pesquisa: pedido de dados públicos de contato (telefone, site, endereço, e-mail, horário, "onde fica") também pesquisa. Com
+    várias frases, a busca usa a que diz o que procurar; as frases que só pedem o formato da resposta ficam para o modelo.
+    A função saiu da rota para `pesquisa-conversa-servidor.ts`, para ser testada.
+- **Proteção preservada:** continuam empresariais (ou respondidas pelo código):
+  - "Quais são os meus fornecedores cadastrados?";
+  - "Qual é o preço do <produto registrado>?";
+  - "Quais distribuidores a Nooo tem cadastrados em Contagem?";
+  - "Qual o prazo de entrega do óleo 10W30?" (aviso de "nada encontrado").
+- **Comprovação** (`testes/integracao/pesquisa-publica.testes.ts`, só simuladores):
+  - a pergunta exata, com os registros que reproduziam a falha no banco, passa por todo o fluxo:
+    - preparo do turno: sem bloco interno, preferência ou empresa envolvida; classe "geral";
+    - escolha do Muse: sem bloqueio nem substituição, com reserva feita;
+    - central de pesquisa: consulta "Quais são os distribuidores de produtos de informática em Belo Horizonte e Contagem",
+      respondida pelo DuckDuckGo simulado;
+    - corpo enviado ao Gateway simulado: `meta/muse-ember-1.1`, `reasoning_effort: low`, sem `models`, com os resultados e sem
+      dado interno;
+    - fontes com o link, acrescentadas pelo código.
+  - Sem a correção, o mesmo teste falha.
+  - O cache da central para essa consulta (contexto pessoal fictício) é limpo antes e depois.

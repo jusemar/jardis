@@ -30,7 +30,7 @@ export async function pesquisarParaConversa(
   mecanismo: ResultadoPesquisa["mecanismo"] | null;
   metadados: Record<string, unknown>;
 } | null> {
-  const pedido = pedidoDePesquisa(turno.texto);
+  const pedido = pedidoDePesquisa(turno.texto, turno.pesquisaAnterior);
   if (!pedido || !turno.acesso.permissoes.has("tarefas:solicitar")) return null;
   const classe = classificarDados([
     { papel: "usuario", conteudo: pedido.consulta },

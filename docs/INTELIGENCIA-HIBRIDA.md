@@ -511,3 +511,26 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
     - fontes com o link, acrescentadas pelo código.
   - Sem a correção, o mesmo teste falha.
   - O cache da central para essa consulta (contexto pessoal fictício) é limpo antes e depois.
+
+## 19. Conversas com `meta/muse-ember` (1.0), aprovado em 2026-12-12
+
+- **Disponibilidade, por consulta autenticada e sem inferência** (`GET /v1/models?include_availability=true`):
+  - `meta/muse-ember-1.1` e `openai/gpt-6-luna` estão `ineligible / plan_restricted`, o que explica os dois 403;
+  - `meta/muse-ember` está `eligible`;
+  - 267 de 530 modelos estão elegíveis para a equipe.
+  - Saldo (`GET /v1/credits`): US$ 5, uso total US$ 0.
+- **Configuração (auditada, sem mudança de código):**
+  - conversas: `vercel` / `meta/muse-ember`;
+  - preço da própria API do Gateway: 0,10 de entrada, 0,50 de saída, 0,004 de cache por 1M; pesquisa nativa 2,5 (não usada); modalidade `franquia_renovavel`;
+  - mantidos: `alternativaLocal = false`, `esforcoRaciocinio = low`, dados públicos/gerais e os mesmos limites.
+  - O agente Pesquisa de Fornecedores **não foi alterado** e continua com `meta/muse-ember-1.1` (inelegível): os pedidos dele seguem só com o código.
+- **Parâmetros:** pelo catálogo, `meta/muse-ember` aceita `max_tokens`, `temperature` e `reasoning` (esforço `minimal…max`). O
+  Jardis envia `model`, `stream`, `stream_options.include_usage` (Gateway), `temperature`, `max_tokens` (voz) e
+  `reasoning_effort: low` (alias documentado de `reasoning.effort`). O histórico continua seletivo (`dependeDoHistorico`), com no
+  máximo 6 mensagens no envio externo.
+- **Continuação da pesquisa:**
+  - a resposta anterior guarda a consulta usada (`metadados.pesquisa.consulta`), que o turno recebe como `pesquisaAnterior`;
+  - uma continuação ("e em Betim?", "e o telefone dela?") pesquisa de novo com "assunto anterior; complemento";
+  - sem pesquisa anterior, assunto novo comum ou registros próprios, não pesquisa.
+- **Testes (só simuladores):** unidade `conversa-pesquisa` (12) e integração `pesquisa-publica` (3: pergunta exata até o
+  Gateway e a central com `meta/muse-ember`; continuação; conversa comum sem pesquisa; controles de privacidade).

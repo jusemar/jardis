@@ -45,7 +45,8 @@ assert.ok(process.env.DATABASE_URL?.includes("/jardis_testes"));
 
 const PERGUNTA =
   "Quais são os distribuidores de produtos de informática em Belo Horizonte e Contagem? Informe o nome das empresas, telefone, cidade e site, quando disponível.";
-const MUSE = "meta/muse-ember-1.1";
+// Modelo das conversas aprovado em 2026-12-12 (elegível na consulta autenticada do Gateway).
+const MUSE = "meta/muse-ember";
 const CHAVE_GATEWAY = "vercel-gateway-ficticia-0123456789";
 const suf = randomUUID().slice(0, 8);
 const KIT = `Kit Pub${suf} fictício`;
@@ -193,13 +194,13 @@ before(async () => {
         {
           provedor: "vercel",
           modelo: MUSE,
-          entradaPorMilhaoUSD: 0.07,
-          saidaPorMilhaoUSD: 0.35,
-          cacheEntradaPorMilhaoUSD: 0.002,
-          fonte: "https://dev.meta.ai/docs/pricing-rate-limits",
+          entradaPorMilhaoUSD: 0.1,
+          saidaPorMilhaoUSD: 0.5,
+          cacheEntradaPorMilhaoUSD: 0.004,
+          fonte: "https://ai-gateway.vercel.sh/v1/models",
           versao: "teste",
-          atualizadoEm: "2026-12-11",
-          modalidade: "credito_promocional",
+          atualizadoEm: "2026-12-12",
+          modalidade: "franquia_renovavel",
         },
       ],
       dadosPermitidos: ["publico", "geral"],
@@ -351,6 +352,65 @@ describe("pergunta pública exata do proprietário (fluxo completo, simulado)", 
     );
     assert.match(fontes, /\(https:\/\/alfa-ficticia\.invalid\/contato\)/);
     await concluirUsoIA(escolha, { ok: true, latenciaMs: 10 }, app.db);
+  });
+
+  test("continuação pesquisa de novo com o assunto; conversa comum não pesquisa (DuckDuckGo simulado)", async () => {
+    const consultas: string[] = [];
+    const deps = {
+      db: app.db,
+      duckduckgo: async (consulta: string) => {
+        consultas.push(consulta);
+        return {
+          ok: true as const,
+          resultados: [
+            {
+              posicao: 1,
+              titulo: "Distribuidora Fictícia Beta",
+              url: "https://beta-ficticia.invalid/",
+              descricao: "Informática em Betim (MG).",
+              data: null,
+              dominio: "beta-ficticia.invalid",
+              provedor: "duckduckgo" as const,
+              mecanismo: "duckduckgo" as const,
+            },
+          ],
+          injecao: [],
+          ms: 1,
+        };
+      },
+      verificar: async () => ({
+        ok: true as const,
+        permitido: true,
+        categorias: [],
+        injecao: [],
+      }),
+      esperar: async () => {},
+    };
+    const continuacao = {
+      ...turnoDe("E em Betim?", await novaConversa()),
+      pesquisaAnterior: CONSULTA,
+    } as Turno;
+    const r = await pesquisarParaConversa(continuacao, () => undefined, deps);
+    assert.ok(r?.resultados);
+    assert.deepEqual(consultas, [`${CONSULTA}; E em Betim`]);
+    for (const comum of [
+      "Bom dia, Jardis! Tudo bem com você?",
+      "Me explique, em poucas palavras, o que é um atacadista.",
+    ])
+      assert.equal(
+        await pesquisarParaConversa(
+          turnoDe(comum, await novaConversa()),
+          () => undefined,
+          deps,
+        ),
+        null,
+        comum,
+      );
+    assert.equal(consultas.length, 1, "nenhuma pesquisa em conversa comum");
+    // A consulta de continuação também fica no cache: limpa ao final.
+    await admin.db
+      .delete(cachePesquisas)
+      .where(eq(cachePesquisas.consulta, `${CONSULTA}; E em Betim`));
   });
 
   test("controles: perguntas que apontam para os registros continuam protegidas", async () => {

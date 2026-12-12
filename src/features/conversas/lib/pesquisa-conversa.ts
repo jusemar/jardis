@@ -6,6 +6,7 @@
 // terceiros) para o modelo; as fontes com links são acrescentadas pelo CÓDIGO, só das páginas
 // realmente devolvidas pela pesquisa (o modelo não inventa endereços).
 // Sem "server-only": funções puras, testadas sem rede.
+import { ehContinuacao } from "@/features/conhecimento/lib/interpretar";
 import { normalizar } from "@/features/conhecimento/lib/texto";
 import type { MensagemMotor } from "@/features/motores/types/motor";
 import type { ResultadoPesquisa } from "@/features/pesquisa/lib/tipos";
@@ -38,9 +39,25 @@ const APONTA_PARA_REGISTROS =
   /\b(meu|minha|meus|minhas|nosso|nossa|nossos|nossas|temos|tenho|cadastrad\w*|registrad\w*|anotad\w*|memoria|lembra)\b/;
 
 /** A mensagem pede (ou precisa de) pesquisa na internet? Retorna a consulta a enviar, ou null. */
-export function pedidoDePesquisa(texto: string): { consulta: string } | null {
+export function pedidoDePesquisa(
+  texto: string,
+  /** Consulta da pesquisa que fundamentou a resposta anterior, se houve. */
+  anterior?: string,
+): { consulta: string } | null {
   const n = normalizar(texto).replace(/\s+/g, " ").trim();
   if (!n) return null;
+  // Continuação de um assunto pesquisado ("e em Betim?", "e o telefone dele?"): pesquisa de novo,
+  // com o assunto anterior + o complemento (sem isso o modelo responderia sem fontes, ou buscaria
+  // "o telefone dele" sem saber de quem).
+  if (anterior && ehContinuacao(texto) && !APONTA_PARA_REGISTROS.test(n)) {
+    const complemento = consultaDe(texto);
+    if (complemento)
+      return { consulta: `${anterior}; ${complemento}`.slice(0, 200) };
+  }
+  return pedidoDireto(n, texto);
+}
+
+function pedidoDireto(n: string, texto: string): { consulta: string } | null {
   const explicita =
     (VERBO_PESQUISA.test(n) && NA_INTERNET.test(n)) ||
     NA_INTERNET.test(n) ||

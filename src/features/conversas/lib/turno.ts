@@ -59,6 +59,8 @@ export type Turno = {
   historicoMensagens: MensagemMotor[];
   /** Entidades usadas na resposta anterior (continuidade: "e o prazo dela?"). */
   entidadesAnteriores: string[];
+  /** Consulta da pesquisa na internet da resposta anterior (continuação: "e em Betim?"). */
+  pesquisaAnterior?: string;
   anteriores?: {
     registradas: string[];
     fatos: string[];
@@ -169,6 +171,10 @@ export async function iniciarTurno(
     const entidadesAnteriores = Array.isArray(anteriores)
       ? anteriores.filter((x): x is string => typeof x === "string").slice(0, 5)
       : [];
+    const consultaAnterior = (
+      ultimaResposta?.metadados as
+        { pesquisa?: { consulta?: unknown } } | undefined
+    )?.pesquisa?.consulta;
     // O que a última resposta REGISTROU (alvo de "essa informação", "esse valor está errado").
     const registro = (
       ultimaResposta?.metadados as
@@ -202,6 +208,9 @@ export async function iniciarTurno(
         modoVoz,
         historicoMensagens: historico,
         entidadesAnteriores,
+        ...(typeof consultaAnterior === "string" && {
+          pesquisaAnterior: consultaAnterior,
+        }),
         anteriores: {
           registradas: soTextos(registro?.entidadeIds),
           fatos: soTextos(registro?.fatoIds),

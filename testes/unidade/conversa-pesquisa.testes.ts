@@ -73,6 +73,34 @@ describe("quando a conversa pesquisa na internet", () => {
     );
   });
 
+  test("continuação de um assunto pesquisado pesquisa de novo com o assunto anterior", () => {
+    const anterior = "distribuidores de informática em Contagem";
+    assert.deepEqual(pedidoDePesquisa("E em Betim?", anterior), {
+      consulta: "distribuidores de informática em Contagem; E em Betim",
+    });
+    assert.deepEqual(pedidoDePesquisa("E o telefone dela?", anterior), {
+      consulta: "distribuidores de informática em Contagem; E o telefone dela",
+    });
+    assert.equal(
+      pedidoDePesquisa("E em Betim?"),
+      null,
+      "sem pesquisa anterior",
+    );
+    assert.equal(
+      pedidoDePesquisa(
+        "Obrigado, agora me explique o que é um atacadista no Brasil.",
+        anterior,
+      ),
+      null,
+      "assunto novo comum não pesquisa",
+    );
+    assert.equal(
+      pedidoDePesquisa("E os meus fornecedores cadastrados?", anterior),
+      null,
+      "registros próprios ficam com a memória",
+    );
+  });
+
   test("pedido explícito de internet vale mesmo citando 'meu'", () => {
     assert.ok(pedidoDePesquisa("Pesquise na internet sobre o meu signo"));
   });

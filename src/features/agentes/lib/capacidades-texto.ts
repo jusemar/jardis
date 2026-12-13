@@ -102,17 +102,12 @@ const ACOES_FUTURAS =
   "Ações externas — enviar e-mails ou mensagens de WhatsApp, contatar fornecedores, pedir cotações, negociar, comprar, pagar, alterar catálogos ou publicar conteúdo — ainda não estão habilitadas. Estão previstas para as próximas etapas (cotações, negociação e compras, catálogo da Nooo e, depois, marketing) e, quando existirem, cada uma vai exigir a sua aprovação específica.";
 
 function frasePesquisa(pesquisa: DisponibilidadeAgente | undefined) {
-  if (!pesquisa)
-    return "Ainda não tenho um agente de pesquisa na internet. Nas conversas, respondo com o conhecimento do modelo, que pode estar desatualizado.";
-  const escopo =
-    "a pesquisa na internet do Jardis é feita pelo agente Pesquisa de Fornecedores: ele procura fornecedores de um produto em páginas públicas, lê as páginas e registra as fontes, e a Análise Comercial compara os resultados em seguida. Cada pesquisa vira uma tarefa que você acompanha em Tarefas";
-  const inicio =
-    pesquisa.situacao === "disponivel"
-      ? `Sim, com um escopo definido: ${escopo}. Para usar, peça, por exemplo: “pesquise fornecedores de capacetes”.`
-      : pesquisa.situacao === "sem_permissao"
-        ? `Hoje ${escopo}; esse agente existe, mas a sua conta não tem permissão para solicitá-lo.`
-        : `Hoje ${escopo}; no momento ele está temporariamente indisponível.`;
-  return `${inicio} Pesquisa geral na internet (notícias, cotações do dia, outros assuntos) ainda não existe: nas conversas, respondo com o conhecimento do modelo, que pode estar desatualizado.`;
+  const conversa =
+    "Sim: pesquiso informações públicas na internet e respondo aqui na conversa, com as fontes. É só pedir, por exemplo: “distribuidoras de ração em Contagem”.";
+  if (!pesquisa) return conversa;
+  if (pesquisa.situacao === "disponivel")
+    return `${conversa} Para uma busca mais longa de fornecedores, em segundo plano, peça uma tarefa: “crie uma tarefa para pesquisar fornecedores de capacetes”. O agente Pesquisa de Fornecedores lê as páginas, registra as fontes, e você acompanha em Tarefas.`;
+  return `${conversa} O agente Pesquisa de Fornecedores, que trabalha em segundo plano, ${pesquisa.situacao === "sem_permissao" ? "existe, mas a sua conta não tem permissão para solicitá-lo" : "está temporariamente indisponível"}.`;
 }
 
 /** Texto determinístico, só com o que a pergunta tratou. Por voz, mais curto. */
@@ -147,8 +142,8 @@ export function textoDasCapacidades(
   if (quer("geral") || (quer("limites") && !quer("pesquisa")))
     partes.unshift(
       quer("limites")
-        ? "Ainda não faço pesquisas gerais na internet: a pesquisa disponível é a de fornecedores, por agente."
-        : `Converso e explico assuntos em geral, guardo e recupero o que você me conta sobre você e as empresas e, por agente, ${pesquisa?.situacao === "disponivel" ? "pesquiso" : "posso pesquisar"} fornecedores em páginas públicas e analiso os resultados, em tarefas que você acompanha.`,
+        ? "Pesquiso informações públicas na internet aqui na conversa, com as fontes. Não acesso páginas que exigem senha nem garanto que o que elas publicam esteja atualizado."
+        : `Converso e explico assuntos em geral, pesquiso informações públicas na internet aqui na conversa, guardo e recupero o que você me conta sobre você e as empresas${pesquisa?.situacao === "disponivel" ? " e, se você pedir uma tarefa, pesquiso fornecedores em segundo plano, com acompanhamento em Tarefas" : ""}.`,
     );
   if (quer("geral")) partes.push(ACOES_FUTURAS);
   const texto = partes.join(modoVoz ? " " : "\n\n");

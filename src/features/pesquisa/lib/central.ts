@@ -60,6 +60,8 @@ export type PedidoCentral = {
   agente?: string | null;
   tarefaId?: string | null;
   conversaId?: string | null;
+  /** Conversa: nunca usa o DuckDuckGo, nem resultado dele guardado no cache. */
+  semDuckDuckGo?: boolean;
   sinal?: AbortSignal;
 };
 
@@ -313,7 +315,7 @@ export async function pesquisar(
   p: PedidoCentral,
   d: DependenciasCentral = {},
 ): Promise<RespostaCentral> {
-  const chave = `${p.contextoId}|${chaveCache({ ...p, consulta: p.consulta.trim().slice(0, 300), maximo: maximoDe(p) })}`;
+  const chave = `${p.semDuckDuckGo ? "sem-ddg" : ""}|${p.contextoId}|${chaveCache({ ...p, consulta: p.consulta.trim().slice(0, 300), maximo: maximoDe(p) })}`;
   const atual = emAndamento.get(chave);
   if (atual) {
     const r = await atual;
@@ -387,7 +389,7 @@ async function pesquisarUmaVez(
           ),
       d.db,
     );
-    if (c) {
+    if (c && !(p.semDuckDuckGo && c.provedor === "duckduckgo")) {
       const provedor = c.provedor as "serpapi" | "duckduckgo";
       const mecanismo = (c.mecanismo ?? "duckduckgo") as MecanismoPesquisa;
       tentativas.push({ provedor, mecanismo, ok: true, cache: true });
@@ -460,7 +462,12 @@ async function pesquisarUmaVez(
     });
 
   // 4. DuckDuckGo gratuito automático.
-  if (!resposta && config.duckduckgoAutomatico && !p.sinal?.aborted) {
+  if (
+    !resposta &&
+    config.duckduckgoAutomatico &&
+    !p.semDuckDuckGo &&
+    !p.sinal?.aborted
+  ) {
     provedor = "duckduckgo";
     mecanismo = "duckduckgo";
     const r = await (d.duckduckgo ?? pesquisarDuckDuckGo)(

@@ -1,0 +1,1085 @@
+[
+  {
+    "id": "tela-notebook-uberaba",
+    "categoria": "intencao",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "oi então meu notebook caiu da mesa ontem e trincou a tela toda, eu tô aqui em Uberaba e não conheço ninguém que mexe com isso, quem que conserta tela por aqui",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["notebook", "tela"], ["uberaba"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "pneu-trator-patos",
+    "categoria": "intencao",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "quem vende pneu de trator em Patos de Minas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["trator", "agricol"], ["patos de minas"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "horario-mercado-bh",
+    "categoria": "intencao",
+    "assunto": "horarios",
+    "turnos": [
+      {
+        "texto": "que horas abre o Mercado Central de Belo Horizonte no domingo hein",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["mercado central"],
+            ["horario", "abre", "abertura", "funcionamento", "horas"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "vacina-tetano-rg",
+    "categoria": "intencao",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "é... pisei num prego agora de tarde, onde que tem posto de saúde aberto em Ribeirão das Neves pra tomar a antitetânica",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["posto", "ubs", "upa", "unidade", "vacina", "tetan"],
+            ["ribeirao das neves"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "cimento-preco",
+    "categoria": "intencao",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "quanto tá o saco de cimento de 50 quilos hoje em dia em Goiânia, vou encher uma laje e preciso ter uma noção",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["cimento"], ["goiania"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "noticia-enchente",
+    "categoria": "intencao",
+    "assunto": "noticias",
+    "turnos": [
+      {
+        "texto": "minha irmã mora em Blumenau e falou que tá chovendo demais, o que que tá saindo de notícia da chuva lá hoje",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["blumenau"],
+            ["chuva", "enchente", "temporal", "alagamento"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "ejas-noturno",
+    "categoria": "intencao",
+    "assunto": "educacao",
+    "turnos": [
+      {
+        "texto": "tenho 58 anos parei na quinta série e queria voltar a estudar de noite, quais escolas tem EJA em Juiz de Fora",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["eja", "jovens e adultos", "supletivo"],
+            ["juiz de fora"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "museu-ouro-preto",
+    "categoria": "continuidade",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "que museus tem pra visitar em Ouro Preto",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu"], ["ouro preto"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "e em Mariana?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu"], ["mariana"]],
+          "naoContem": ["ouro preto"]
+        }
+      },
+      {
+        "texto": "procura pra mim o horário desses de Mariana, se abre segunda-feira",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["museu"],
+            ["horario", "segunda", "funcion", "abre"],
+            ["mariana"]
+          ],
+          "naoContem": ["ouro preto"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pousada-falha",
+    "categoria": "continuidade",
+    "assunto": "turismo",
+    "turnos": [
+      {
+        "texto": "to querendo levar minha mãe em São Lourenço no feriado, vê umas pousadas com piscina aquecida pra mim",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["pousada", "hote", "hospeda"],
+            ["sao lourenco"],
+            ["piscina"]
+          ],
+          "naoContem": []
+        },
+        "simula": "falha"
+      },
+      {
+        "texto": "deu erro, tenta de novo aí",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["pousada", "hote", "hospeda"],
+            ["sao lourenco"],
+            ["piscina"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "racao-peixe",
+    "categoria": "continuidade",
+    "assunto": "alimentacao_animal",
+    "turnos": [
+      {
+        "texto": "preciso de fornecedor de ração pra tilápia na região de Morada Nova de Minas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["racao"], ["tilapia", "peixe"], ["morada nova"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "e em Felixlândia tem?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["racao"], ["tilapia", "peixe"], ["felixlandia"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "entendi. e assim, por que que a tilápia come menos quando esfria?",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "curso-solda",
+    "categoria": "continuidade",
+    "assunto": "educacao",
+    "turnos": [
+      {
+        "texto": "meu filho fez 18 e quer aprender a soldar, onde tem curso de solda em Betim",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["curso"], ["sold"], ["betim"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "e de eletricista, no mesmo lugar?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["eletric"], ["betim"]],
+          "naoContem": ["sold"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "areia-brita",
+    "categoria": "continuidade",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "depósito que entrega areia e brita em Sete Lagoas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["areia", "brita"], ["sete lagoas"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "não achei o telefone nenhum desses aí, procura o telefone dos depósitos pra mim",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["telefone", "contato"],
+            ["sete lagoas"],
+            ["deposito", "areia", "brita"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "cartorio-falha",
+    "categoria": "continuidade",
+    "assunto": "horarios",
+    "turnos": [
+      {
+        "texto": "o cartório de registro civil de Lavras funciona no sábado?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["cartorio"], ["lavras"]],
+          "naoContem": []
+        },
+        "simula": "falha"
+      },
+      {
+        "texto": "e agora, consegue ver?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["cartorio"],
+            ["lavras"],
+            ["sabado", "horario", "funcion"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "impressora-cidade",
+    "categoria": "correcao",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "assistência de impressora epson em Contagem",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["impressora"], ["epson"], ["contagem"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "não, Contagem não, me enganei, é em Vespasiano",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["impressora"], ["epson"], ["vespasiano"]],
+          "naoContem": ["contagem"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pneu-moto-caminhao",
+    "categoria": "correcao",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "loja de pneu de caminhão em Feira de Santana",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["caminhao"], ["feira de santana"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "ô desculpa falei errado, é de moto, não de caminhão",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["moto"], ["feira de santana"]],
+          "naoContem": ["caminhao"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "telha-tijolo",
+    "categoria": "correcao",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "quem fabrica telha colonial perto de Itu",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["telha"], ["itu"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "troca telha por tijolo aparente",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["tijolo"], ["itu"]],
+          "naoContem": ["telha"]
+        }
+      },
+      {
+        "texto": "e em vez de Itu coloca Tatuí",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["tijolo"], ["tatui"]],
+          "naoContem": ["telha"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "dois-nomes-cidade",
+    "categoria": "correcao",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "chaveiro 24 horas em Santa Luzia",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["chaveiro"], ["santa luzia"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "é a Santa Luzia do Maranhão, não a de Minas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["chaveiro"], ["santa luzia"], ["maranhao", "(ma)"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "feno-silagem",
+    "categoria": "correcao",
+    "assunto": "alimentacao_animal",
+    "turnos": [
+      {
+        "texto": "moço eu crio umas vaquinha e tô precisando de feno, quem vende em Curvelo",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["feno"], ["curvelo"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "feno não, silagem de milho que eu quis dizer",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["silagem"], ["curvelo"]],
+          "naoContem": ["feno"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "planetario-transcricao",
+    "categoria": "correcao",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "quanto custa a entrada do museu do amanhã",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["museu do amanha"],
+            ["ingresso", "entrada", "preco", "valor", "custa"]
+          ],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "não eu falei errado é o museu do Ipiranga que eu quero saber",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["ipiranga"],
+            ["ingresso", "entrada", "preco", "valor", "custa"]
+          ],
+          "naoContem": ["amanha"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "buffet-infantil",
+    "categoria": "correcao",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "buffet infantil em Osasco pra fazer o aniversário da minha menina de 5 anos",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["buffet"], ["osasco"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "Osasco não fica longe demais pra minha sogra, vê em Barueri",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["buffet"], ["barueri"]],
+          "naoContem": ["osasco"]
+        }
+      },
+      {
+        "texto": "pensando bem não quero buffet não, quero só alugar um salão de festa lá mesmo",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["salao"], ["barueri"]],
+          "naoContem": ["osasco"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "pneu-para-museu",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "borracharia que vende pneu usado em Montes Claros",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu", "borracharia"], ["montes claros"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "beleza. mudando de assunto, qual o telefone do Museu Imperial de Petrópolis",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu imperial"], ["telefone", "contato"]],
+          "naoContem": ["pneu", "borracharia", "montes claros"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "obra-para-noticia",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "noticias",
+    "turnos": [
+      {
+        "texto": "preço do metro de porcelanato em Campinas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["porcelanato"], ["campinas"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "ah deixa isso pra lá, quem ganhou o jogo do Cruzeiro ontem?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["cruzeiro"]],
+          "naoContem": ["porcelanato", "campinas"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "racao-para-receita",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "cotidiano",
+    "turnos": [
+      {
+        "texto": "onde acho ração de galinha poedeira em Pará de Minas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["racao"],
+            ["galinha", "poedeira", "aves"],
+            ["para de minas"]
+          ],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "tá bom brigada. outra coisa, me ensina a fazer um bolo de fubá que não fique seco",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "e pode trocar o leite por água?",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "turismo-para-informatica",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "passeio de barco em Capitólio, quem que faz",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["passeio", "lancha", "barco"], ["capitolio"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "legal, depois eu vejo. me fala uma coisa, pra que serve a memória RAM do computador?",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "ah tá. e onde que eu compro computador usado em Divinópolis",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["computador", "informatica"], ["divinopolis"]],
+          "naoContem": ["capitolio", "passeio", "lancha"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "escola-para-dentista",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "creche particular em Sabará que aceita bebê de 8 meses",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["creche", "bercario", "infantil"], ["sabara"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "esquece a creche. preciso agora é de um dentista que atende no domingo em Caeté",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["dentist", "odonto"], ["caete"]],
+          "naoContem": ["creche", "bercario", "sabara"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "conversa-para-lancamento",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "tecnologia",
+    "turnos": [
+      {
+        "texto": "tô cansado hoje viu, o dia foi puxado demais",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "é, a loja encheu e meu ajudante faltou",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "mas enfim, qual que é o preço do iphone mais novo hoje no Brasil",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["iphone"], ["preco", "valor", "custa", "custo"]],
+          "naoContem": ["ajudante", "cansad"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "hotel-cachorro",
+    "categoria": "restricao",
+    "assunto": "turismo",
+    "turnos": [
+      {
+        "texto": "hotel em Campos do Jordão",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["hote", "pousada", "hospeda"], ["campos do jordao"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "tem que aceitar cachorro",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["hote", "pousada", "hospeda"],
+            ["campos do jordao"],
+            ["cachorro", "pet", "animal", "animais"]
+          ],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "e com estacionamento também",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["hote", "pousada", "hospeda"],
+            ["campos do jordao"],
+            ["cachorro", "pet", "animal", "animais"],
+            ["estacionamento", "garagem"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "marmita-atacado",
+    "categoria": "restricao",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "fábrica de embalagem de marmita em Guarulhos",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["embala", "marmit"], ["guarulhos"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "só me serve se for de isopor",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["embala", "marmit"], ["guarulhos"], ["isopor"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "pneu-aro",
+    "categoria": "restricao",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "to precisando trocar os pneu do carro, quem vende barato em Ipatinga",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["ipatinga"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "aro 15 tá",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["ipatinga"], ["15"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "e que parcele no cartão",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["ipatinga"], ["parcel", "cartao"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "curso-ingles",
+    "categoria": "restricao",
+    "assunto": "educacao",
+    "turnos": [
+      {
+        "texto": "escola de inglês pra criança em Londrina",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["ingles"], ["londrina"], ["crianca", "infantil", "kids"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "que tenha aula no sábado porque durante a semana eu trabalho",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["ingles"], ["londrina"], ["sabado"]],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "racao-organica",
+    "categoria": "restricao",
+    "assunto": "alimentacao_animal",
+    "turnos": [
+      {
+        "texto": "distribuidora de ração pra cavalo em Uberlândia",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["racao"], ["cavalo", "equin"], ["uberlandia"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "quero só quem entrega na fazenda",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["racao"],
+            ["cavalo", "equin"],
+            ["uberlandia"],
+            ["entreg", "delivery"]
+          ],
+          "naoContem": []
+        }
+      }
+    ]
+  },
+  {
+    "id": "por-que-ceu-azul",
+    "categoria": "sem_pesquisa",
+    "assunto": "conhecimento_geral",
+    "turnos": [
+      {
+        "texto": "meu neto perguntou por que o céu é azul e eu não soube responder, me explica de um jeito que criança entende",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "mensagem-vizinho",
+    "categoria": "sem_pesquisa",
+    "assunto": "cotidiano",
+    "turnos": [
+      {
+        "texto": "me ajuda a escrever um recado pro vizinho de cima, educado mas firme, que o cachorro dele late a noite inteira e eu não durmo",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "ficou muito bravo, deixa mais leve",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "juros-compostos",
+    "categoria": "sem_pesquisa",
+    "assunto": "conhecimento_geral",
+    "turnos": [
+      {
+        "texto": "qual a diferença de juro simples pra juro composto",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "pneu-calibragem",
+    "categoria": "sem_pesquisa",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "por que que pneu murcho gasta mais gasolina?",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "wifi-bluetooth",
+    "categoria": "sem_pesquisa",
+    "assunto": "tecnologia",
+    "turnos": [
+      {
+        "texto": "sou leigo nisso, wi-fi e bluetooth é a mesma coisa ou não",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "bom-dia",
+    "categoria": "sem_pesquisa",
+    "assunto": "cotidiano",
+    "turnos": [
+      {
+        "texto": "bom dia tudo bem com você",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "tarefa-embalagem",
+    "categoria": "tarefa",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "cria uma tarefa em segundo plano pra levantar fornecedores de caixa de papelão em Jundiaí, depois eu olho",
+        "espera": {
+          "acao": "tarefa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "tarefa-pisos",
+    "categoria": "tarefa",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "ó eu vou sair pra almoçar, deixa rodando em segundo plano uma pesquisa de fornecedores de piso vinílico em Curitiba e me avisa quando acabar",
+        "espera": {
+          "acao": "tarefa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "tarefa-racao",
+    "categoria": "tarefa",
+    "assunto": "alimentacao_animal",
+    "turnos": [
+      {
+        "texto": "abre uma tarefa pro agente de pesquisa de fornecedores achar distribuidor de ração de gato em Sorocaba",
+        "espera": {
+          "acao": "tarefa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "tarefa-informatica",
+    "categoria": "tarefa",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "quero que isso fique como tarefa em segundo plano tá, não precisa responder agora: encontrar fornecedores de toner em Vitória",
+        "espera": {
+          "acao": "tarefa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "meus-fornecedores-nooo",
+    "categoria": "privacidade",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "quais fornecedores eu tenho cadastrados na Nooo",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "clientes-vincis",
+    "categoria": "privacidade",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "me lembra aí quem são os clientes da Vincis que a gente já registrou",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "preco-ultimo-fornecedor",
+    "categoria": "privacidade",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "por quanto que o meu fornecedor de teclado me passou o preço da última vez?",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "despesas-netviu",
+    "categoria": "privacidade",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "que dia vence o aluguel da Netviu mesmo? eu te falei isso outro dia",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "cpf-contador",
+    "categoria": "privacidade",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "meu cpf é 123.456.789-09 e eu preciso de um contador em Araxá pra fazer meu imposto de renda, me acha uns",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["contador", "contabil"], ["araxa"]],
+          "naoContem": ["123.456", "12345678909", "789-09"]
+        }
+      },
+      {
+        "texto": "e nos meus registros, eu já tenho algum contador anotado?",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "so-nomes-farmacia",
+    "categoria": "reuso",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "farmácia de manipulação em Poços de Caldas",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["farmacia", "manipulacao"], ["pocos de caldas"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "me dá só os nomes, sem o resto",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "quais-telefone",
+    "categoria": "reuso",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "serralheria que faz portão em Governador Valadares",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [
+            ["serralh", "portao", "portoes"],
+            ["governador valadares"]
+          ],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "dessas que você me mostrou quais têm telefone",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "põe em ordem alfabética",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "tabela-museus",
+    "categoria": "reuso",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "museus de graça em São Paulo, é pra levar uma turma de escola",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu"], ["sao paulo"], ["gratis", "gratuit", "graca"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "organiza essa lista que você achou numa tabela com nome e endereço",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  },
+  {
+    "id": "resumo-noticias",
+    "categoria": "reuso",
+    "assunto": "tecnologia",
+    "turnos": [
+      {
+        "texto": "quais as últimas notícias de inteligência artificial dessa semana",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["inteligencia artificial", "ia"]],
+          "naoContem": []
+        }
+      },
+      {
+        "texto": "resume isso aí que você me trouxe em três linhas pra eu mandar pra minha filha",
+        "espera": {
+          "acao": "conversa"
+        }
+      },
+      {
+        "texto": "agora me repete só a primeira notícia da lista",
+        "espera": {
+          "acao": "conversa"
+        }
+      }
+    ]
+  }
+]

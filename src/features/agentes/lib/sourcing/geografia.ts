@@ -114,7 +114,7 @@ export function municipiosChamados(nome: string): Municipio[] {
   return indiceIbge().get(chave(nome)) ?? [];
 }
 
-function distancia(a: string, b: string, max: number) {
+export function distancia(a: string, b: string, max: number) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {

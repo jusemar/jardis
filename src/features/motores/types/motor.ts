@@ -25,6 +25,10 @@ export type UsoTokens = {
 export type MensagemMotor = {
   papel: "sistema" | "usuario" | "assistente";
   conteudo: string;
+  /** Veio de registros, tarefas ou cadastro do Jardis: não vai a provedor externo sem essa autorização. */
+  interna?: boolean;
+  /** Conteúdo de páginas públicas: telefone e CNPJ de empresa não são mascarados. */
+  publica?: boolean;
 };
 
 export type OpcoesGeracao = {
@@ -32,6 +36,38 @@ export type OpcoesGeracao = {
   temperatura?: number;
   /** Limite de segurança do tamanho da resposta. */
   maxTokens?: number;
+};
+
+/**
+ * Diagnóstico de um fluxo SEM conteúdo: só indicadores e contagens (nunca texto, raciocínio ou
+ * credenciais). Permite distinguir "o provedor não mandou texto visível" de "o Jardis descartou
+ * o texto" (ex.: blocos <think>) quando uma resposta termina vazia (resposta_invalida).
+ */
+export type DiagnosticoFluxo = {
+  /** Status HTTP da resposta do provedor, quando houve resposta. */
+  statusHttp?: number;
+  /** ID da requisição informado pelo provedor (cabeçalho ou evento do fluxo), quando disponível. */
+  idRequisicao?: string;
+  /** Motivo de término informado pelo provedor (finish_reason), quando disponível. */
+  motivoTermino?: string;
+  /** O fluxo foi encerrado pelo marcador [DONE] do provedor. */
+  recebeuDone: boolean;
+  /** Eventos data: recebidos no fluxo. */
+  eventos: number;
+  /** Eventos fora do contrato esperado (JSON inválido ou formato inesperado). */
+  eventosInvalidos: number;
+  /** Pedaços com texto visível (delta.content não vazio) vindos do provedor. */
+  pedacosTextoVisivel: number;
+  /** Total de caracteres de texto visível vindos do provedor. */
+  caracteresTextoVisivel: number;
+  /** Pedaços de texto efetivamente aproveitados pelo Jardis (após remover <think>). */
+  pedacosTextoAproveitado: number;
+  /** Total de caracteres efetivamente aproveitados pelo Jardis. */
+  caracteresTextoAproveitado: number;
+  /** Pedaços de raciocínio em campo separado (delta.reasoning/reasoning_content); conteúdo nunca guardado. */
+  pedacosRaciocinio: number;
+  /** Total de caracteres de raciocínio em campo separado; conteúdo nunca guardado. */
+  caracteresRaciocinio: number;
 };
 
 export type PedidoConversa = {
@@ -44,6 +80,8 @@ export type PedidoConversa = {
    * nunca é tratado como zero. Opcional e retrocompatível.
    */
   aoUso?: (uso: UsoTokens) => void;
+  /** Diagnóstico do fluxo (só indicadores e contagens) ao fim da leitura, com ou sem erro. */
+  aoDiagnosticoFluxo?: (diagnostico: DiagnosticoFluxo) => void;
 };
 
 export type RespostaConversa = {

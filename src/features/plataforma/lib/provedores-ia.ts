@@ -257,6 +257,11 @@ type PedidoEscolha = {
   agente?: string | null;
   mensagens: MensagemMotor[];
   maxSaida?: number;
+  /**
+   * Caracteres reservados para o que ainda vai entrar no pedido (resultados da pesquisa). A reserva é feita
+   * UMA vez, antes da pesquisa, já com eles: sem orçamento para responder, nenhuma busca é gasta.
+   */
+  folgaCaracteres?: number;
   db?: BancoJardis;
   /** Simulador nos testes (nenhuma chamada real a provedor pago). */
   buscar?: typeof fetch;
@@ -308,7 +313,12 @@ export async function escolherMotorConversa(
   const falta = faltaParaExterno(item, cfg, !!chave);
   if (falta || !chave) return local(falta ?? "sem credencial");
 
-  const dados = classificarDados(p.mensagens);
+  // O que é interno e não está autorizado é retirado em prepararEnvioExterno: não sai, logo não classifica.
+  const dados = classificarDados(
+    p.mensagens.filter(
+      (m) => !m.interna || cfg.dadosPermitidos.includes("empresarial"),
+    ),
+  );
   if (dados === "sensivel" || !cfg.dadosPermitidos.includes(dados))
     return local(`dados "${dados}" não podem sair do servidor`);
   const envio = prepararEnvioExterno(p.mensagens, {
@@ -317,7 +327,16 @@ export async function escolherMotorConversa(
   const modelo = cfg.modelos[id];
   const preco = precoDe(cfg, id, modelo)!;
   const maxSaida = p.maxSaida ?? MAX_SAIDA_PADRAO;
-  const valor = estimarCustoUSD(envio.mensagens, maxSaida, preco);
+  const valor = estimarCustoUSD(
+    p.folgaCaracteres
+      ? [
+          ...envio.mensagens,
+          { papel: "sistema", conteudo: "x".repeat(p.folgaCaracteres) },
+        ]
+      : envio.mensagens,
+    maxSaida,
+    preco,
+  );
 
   const r = await comEscopo(
     escopoPlataforma(p.usuarioId),

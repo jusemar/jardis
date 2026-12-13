@@ -151,6 +151,12 @@ export function contextosParaTipo<T extends ContextoBasico>(
  */
 export function ehContinuacao(texto: string): boolean {
   const t = normalizar(texto).trim();
+  // Com acento, "É verdade que…" é pergunta nova; só a conjunção "e" continua o assunto.
+  const conjuncao =
+    /^[\s,]*e[\s,]/i.test(texto) &&
+    !/^e (?:verdade|possivel|certo|normal|facil|dificil|preciso|necessario|permitido|melhor|bom|ruim)\b/.test(
+      t,
+    );
   if (
     /\b(mudando de assunto|outro assunto|outra coisa|esquece|deixa pra la)\b/.test(
       t,
@@ -158,8 +164,9 @@ export function ehContinuacao(texto: string): boolean {
   )
     return false;
   const palavrasT = t.split(/\s+/).filter(Boolean);
-  if (palavrasT.length > 12) return false;
-  if (/^e\s/.test(t)) return true;
+  // Pela fala, a continuação vem em frases longas.
+  if (palavrasT.length > (conjuncao ? 25 : 12)) return false;
+  if (conjuncao) return true;
   if (
     /\b(dele|dela|deles|delas|desse|dessa|desses|dessas|disso|nele|nela|esse|essa|este|esta|mesmo|mesma)\b/.test(
       t,
@@ -292,6 +299,8 @@ export function intencaoDaFrase(frase: string): Intencao {
   if (PEDIDO_DE_CONTEUDO.test(n)) return "conversa";
   if (EXECUCAO_RE.test(n)) return "execucao";
   if (CONSULTA_RE.test(n)) return "consulta";
+  // "Eu quero que você me diga…" pede informação: é consulta, nunca registro (mesmo com "cadastrado").
+  if (semMolduraDePedido(frase) !== frase) return "consulta";
   if (CORRECAO_RE.test(n)) return "correcao";
   if (ATUALIZACAO_RE.test(n)) return "atualizacao";
   if (temSinaisDeConhecimento(frase)) return "registro";
@@ -333,6 +342,20 @@ export function pedeAnalise(texto: string): boolean {
   return PEDE_ANALISE.test(normalizar(texto));
 }
 
+/**
+ * MOLDURA do pedido ("eu quero que você me diga…", "gostaria de saber…"): diz QUEM pede, não o assunto.
+ * Causa comprovada (2026-12-12, voz): o "eu" de "Eu quero que você me diga o nome de distribuidores…" fazia
+ * a pergunta pública valer como fato do proprietário e ser bloqueada como dado empresarial. O assunto é o
+ * que vem DEPOIS da moldura; pronome ou posse nele ("…qual é o MEU horário") continua contando.
+ */
+const MOLDURA_DO_PEDIDO =
+  /^\s*(?:(?:ol[aá]|oi|ok|certo)[\s,]+)?(?:jardis[\s,:;!.-]+)?(?:por favor[\s,]+)?(?:eu\s+)?(?:quero|queria|gostaria|preciso|precisava|desejo)\s+(?:de\s+)?(?:(?:que\s+)?(?:(?:voc[eê]|vc|o jardis)\s+)?(?:me\s+)?(?:diga|dissesse|fale|falasse|informe|informasse|mostre|mostrasse|liste|listasse|passe|passasse|traga|trouxesse|indique|indicasse)|(?:que\s+)?(?:(?:voc[eê]|vc|o jardis)\s+)?me\s+(?:d[eê]|desse)|saber|conhecer)(?:\s+(?:para|pra)\s+mim)?(?=[\s,:])[\s,:]*/i;
+
+/** O assunto do pedido, sem a moldura. Sem moldura, devolve o texto como está. */
+export function semMolduraDePedido(texto: string): string {
+  return texto.replace(MOLDURA_DO_PEDIDO, "");
+}
+
 /** Pedido de conselho, opinião, possibilidade ou finalidade ("o que acha?", "como posso…?"). */
 export function pedeConselhoOuOpiniao(frase: string): boolean {
   return CONSELHO_OU_MODAL.test(normalizar(frase));
@@ -357,7 +380,7 @@ const APONTA_PARA_REGISTROS =
 const APONTA_PARA_PROPRIOS =
   /\b(eu|meu|minha|meus|minhas|nosso|nossa|nossos|nossas|temos|tenho|tinha|tivemos|cadastr\w*|registr\w*|anotad\w*|guardad\w*)\b/;
 export function apontaParaRegistrosProprios(frase: string): boolean {
-  return APONTA_PARA_PROPRIOS.test(normalizar(frase));
+  return APONTA_PARA_PROPRIOS.test(normalizar(semMolduraDePedido(frase)));
 }
 
 export function pedeExplicacaoGeral(frase: string): boolean {
@@ -376,12 +399,20 @@ export function pedeExplicacaoGeral(frase: string): boolean {
  */
 export function perguntaSobreFatoDoProprietario(frase: string): boolean {
   if (!ehPergunta(frase)) return false;
-  const n = normalizar(frase).replace(
+  const assunto = semMolduraDePedido(frase);
+  const n = normalizar(assunto).replace(
     /^\s*(ola|oi)?[\s,]*jardis[\s,:;!.-]*/,
     "",
   );
   if (/^(como|por que|porque|e se)\b/.test(n)) return false;
-  return PRONOME_DO_PROPRIETARIO.test(n) && !CONSELHO_OU_MODAL.test(n);
+  if (CONSELHO_OU_MODAL.test(n)) return false;
+  return (
+    PRONOME_DO_PROPRIETARIO.test(n) ||
+    // Pedido com moldura que aponta para cadastro, registro ou memória ("quero que você me diga o telefone
+    // do fornecedor cadastrado…"): segue protegido, mesmo sem registro encontrado.
+    (assunto !== frase &&
+      (APONTA_PARA_PROPRIOS.test(n) || /\bmemoria\b/.test(n)))
+  );
 }
 
 const TERMOS_DAS_EMPRESAS = new Set(

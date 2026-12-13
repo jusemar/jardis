@@ -288,17 +288,23 @@ describe("capacidades: pelo registro de agentes, sem criar tarefa", () => {
       .where(eq(tarefas.solicitanteId, proprietario.usuarioId));
     for (const t of [
       "Você tem acesso à internet?",
-      "Você consegue pesquisar fornecedores de baterias?",
+      "O que você consegue fazer?",
     ]) {
       const p = await turno(proprietario, t);
       assert.equal((p.metadados as { modo?: string }).modo, "capacidades", t);
-      assert.match(p.respostaDeterministica ?? "", /Pesquisa de Fornecedores/);
+      assert.match(p.respostaDeterministica ?? "", /pesquiso .*na internet/);
       assert.doesNotMatch(
         p.respostaDeterministica ?? "",
         /virá com os agentes/,
       );
       assert.equal(p.mensagens.length, 0, "não vai ao modelo");
     }
+    // Com assunto, a pergunta é um pedido educado: pesquisa na conversa, sem tarefa.
+    const pedido = await turno(
+      proprietario,
+      "Você consegue pesquisar fornecedores de baterias?",
+    );
+    assert.equal(pedido.pesquisar?.busca.produto, "baterias");
     const depois = await admin.db
       .select({ id: tarefas.id })
       .from(tarefas)
@@ -306,10 +312,15 @@ describe("capacidades: pelo registro de agentes, sem criar tarefa", () => {
     assert.equal(depois.length, antes.length, "nenhuma tarefa criada");
   });
 
-  test("pedido educado com agente reconhecido continua criando a tarefa", async () => {
-    const p = await turno(
+  test("pedido educado só vira tarefa quando a tarefa é pedida", async () => {
+    const semTarefa = await turno(
       proprietario,
       "Você pode levantar distribuidores de velas de ignição?",
+    );
+    assert.equal(semTarefa.respostaDeterministica, null, "segue na conversa");
+    const p = await turno(
+      proprietario,
+      "Você pode criar uma tarefa para levantar distribuidores de velas de ignição?",
     );
     assert.equal((p.metadados as { modo?: string }).modo, "tarefa");
     const [t] = await admin.db
@@ -328,7 +339,7 @@ describe("capacidades: pelo registro de agentes, sem criar tarefa", () => {
     const p = await turno(proprietario, "Envie um WhatsApp para o fornecedor.");
     const texto = `${p.respostaDeterministica ?? ""}${p.nota ?? ""}`;
     assert.match(texto, /Ainda não executo ações externas/);
-    assert.match(texto, /pesquisar fornecedores/);
+    assert.match(texto, /pesquisar informações públicas/);
   });
 });
 

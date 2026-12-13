@@ -1,8 +1,10 @@
 import { agendarProjecao } from "@/features/conhecimento/obsidian/laco";
+import {
+  type Andamento,
+  conduzirResposta,
+  novoAndamento,
+} from "@/features/conversas/lib/conduzir-resposta";
 import { prepararConhecimento } from "@/features/conversas/lib/conhecimento-turno";
-import { filtroDoTurno } from "@/features/conversas/lib/higiene-resposta";
-import { fontesMarkdown } from "@/features/conversas/lib/pesquisa-conversa";
-import { pesquisarParaConversa } from "@/features/conversas/lib/pesquisa-conversa-servidor";
 import {
   concluirTurno,
   iniciarTurno,
@@ -11,15 +13,10 @@ import {
 import { iniciarTurnoDeConversa } from "@/features/motores/lib/fila-modelo";
 import { interromperExecucao } from "@/features/motores/lib/limites";
 import { limparResposta } from "@/features/motores/lib/motor-openjarvis";
-import type {
-  DetalheErroProvedor,
-  UsoTokens,
-} from "@/features/motores/types/motor";
+import type { DetalheErroProvedor } from "@/features/motores/types/motor";
 import {
   concluirUsoIA,
   type EscolhaMotor,
-  escolherMotorConversa,
-  textoSemAlternativa,
 } from "@/features/plataforma/lib/provedores-ia";
 import {
   FilaDeFala,
@@ -55,13 +52,9 @@ export async function POST(request: Request) {
   return respostaNdjson(async (enviar) => {
     // Coordenação do modelo local: a conversa (texto e voz) tem prioridade sobre os agentes.
     const encerrarTurnoModelo = iniciarTurnoDeConversa();
-    // Motor do turno: o local por padrão; um provedor externo só com autorização, credencial,
-    // preço com fonte, dados permitidos e reserva de orçamento (provedores-ia.ts).
-    let escolha: EscolhaMotor | null = null;
-    let uso: UsoTokens | undefined;
+    // O que acontece no turno (motor, pesquisa, consumo, estado): conduzir-resposta.ts preenche.
+    let a: Andamento | null = null;
     let erroProvedor: DetalheErroProvedor | undefined;
-    let pesquisaFeita: Record<string, unknown> | undefined;
-    let tGeracao = 0;
     const t0 = Date.now();
     const fila = falar
       ? new FilaDeFala(
@@ -87,6 +80,7 @@ export async function POST(request: Request) {
         const preparo = await prepararConhecimento(turno);
         aprendeu = preparo.aprendeu;
         extras = preparo.metadados;
+        a = novoAndamento(preparo.decisao, turno.buscaAnterior);
         const emitir = (delta: string) => {
           primeiroTokenMs ??= Date.now() - t0;
           texto += delta;
@@ -99,59 +93,20 @@ export async function POST(request: Request) {
         } else {
           if (preparo.nota) emitir(`${preparo.nota}\n\n`);
           enviar({ tipo: "etapa", detalhe: "Pensando…" });
-          const filtro = filtroDoTurno(emitir, preparo);
-          escolha = await escolherMotorConversa({
-            usuarioId: turno.escopo.usuarioId,
-            contextoId: turno.escopo.contextoId,
-            conversaId: turno.conversaId,
-            mensagens: preparo.mensagens,
-            maxSaida: turno.opcoes.maxTokens,
-          });
-          if (escolha.semAlternativa) {
-            // Provedor selecionado bloqueado e nenhuma alternativa autorizada: nenhum modelo responde.
-            emitir(textoSemAlternativa(escolha));
-          } else {
-            const pesquisa = await pesquisarParaConversa(turno, (detalhe) =>
-              enviar({ tipo: "etapa", detalhe }),
-            );
-            pesquisaFeita = pesquisa?.metadados;
-            if (pesquisa) {
-              // Antes da mensagem atual do usuário (a última), depois das instruções e do histórico.
-              const m = escolha.mensagens;
-              escolha.mensagens = [
-                ...m.slice(0, -1),
-                pesquisa.bloco,
-                ...m.slice(-1),
-              ];
-            }
-            tGeracao = Date.now();
-            for await (const delta of escolha.motor.conversarEmFluxo({
-              mensagens: escolha.mensagens,
-              sinal: turno.sinal,
-              opcoes: turno.opcoes,
-              aoUso: (u) => {
-                uso = u;
-              },
-            }))
-              filtro.adicionar(delta);
-            filtro.concluir();
-            if (preparo.complemento)
-              emitir(
-                `${texto.trim() && !/\s$/.test(texto) ? " " : ""}${preparo.complemento}`,
-              );
-            // Fontes e aviso de falha: do CÓDIGO, só na tela (não vão para a fala).
-            const anexo = pesquisa?.resultados
-              ? fontesMarkdown(texto, pesquisa.resultados, pesquisa.mecanismo!)
-              : pesquisa
-                ? "_Não consegui pesquisar na internet agora; a resposta acima não foi verificada em fontes atualizadas._"
-                : "";
-            if (anexo) {
-              const delta = `\n\n${anexo}`;
+          await conduzirResposta({
+            turno,
+            preparo,
+            emitir,
+            anexar: (delta) => {
               texto += delta;
               enviar({ tipo: "texto", delta });
-            }
-          }
+            },
+            etapa: (detalhe) => enviar({ tipo: "etapa", detalhe }),
+            andamento: a,
+          });
         }
+        if (a.erroDoModelo !== undefined)
+          erroProvedor = respostaDeErro(a.erroDoModelo).detalhe;
         const geracaoMs = Date.now() - t0;
         await fila?.concluir();
         const final = limparResposta(texto);
@@ -160,10 +115,16 @@ export async function POST(request: Request) {
               conteudo: final,
               estado: "concluida",
               metadados: {
-                ...metadadosMotor(escolha),
+                ...metadadosMotor(a.respostaCodigo ? null : a.escolha),
+                // O provedor falhou: quem respondeu, pelas fontes, foi o código.
+                ...(a.erroDoModelo !== undefined && {
+                  motor: "codigo",
+                  erroProvedor:
+                    respostaDeErro(a.erroDoModelo).detalhe ?? "falha",
+                }),
                 modo: "fluxo",
                 ...extras,
-                ...(pesquisaFeita && { pesquisa: pesquisaFeita }),
+                ...metadadosDoTurno(a),
                 duracaoMs: geracaoMs,
                 primeiroTokenMs,
                 primeiroAudioMs: fila?.primeiroAudioMs,
@@ -175,7 +136,8 @@ export async function POST(request: Request) {
               conteudo: respostaDeErro(null).conteudo,
               estado: "erro",
               metadados: {
-                ...metadadosMotor(escolha),
+                ...metadadosMotor(a.escolha),
+                ...metadadosDoTurno(a),
                 erro: "resposta_invalida",
               },
             };
@@ -185,34 +147,39 @@ export async function POST(request: Request) {
         if (e.detalhe)
           console.error(
             "[conversas] provedor",
-            escolha?.provedor,
-            escolha?.motor.modelo,
+            a?.escolha?.provedor,
+            a?.escolha?.motor.modelo,
             JSON.stringify(e.detalhe),
           );
         const parcial = limparResposta(texto);
         // Interrompida: guarda o que já tinha sido dito (fiel ao que o usuário viu/ouviu).
         resultado = {
           conteudo:
-            e.estado === "interrompida" && parcial ? parcial : e.conteudo,
+            (e.estado === "interrompida" || e.codigo === "resposta_invalida") &&
+            parcial
+              ? parcial
+              : e.conteudo,
           estado: e.estado,
           metadados: {
-            ...metadadosMotor(escolha),
+            ...metadadosMotor(a?.escolha ?? null),
             modo: "fluxo",
             erro: e.codigo,
             ...(e.detalhe && { erroProvedor: e.detalhe }),
+            ...(a && metadadosDoTurno(a)),
             primeiroTokenMs,
             ...extras,
           },
         };
         if (e.estado === "erro") enviar({ tipo: "erro", erro: e.conteudo });
       }
-      if (escolha && !escolha.semAlternativa)
-        await concluirUsoIA(escolha, {
-          ok: resultado.estado === "concluida",
-          latenciaMs: Date.now() - tGeracao,
-          uso,
+      if (a?.escolha && !a.escolha.semAlternativa)
+        await concluirUsoIA(a.escolha, {
+          ok: resultado.estado === "concluida" && a.erroDoModelo === undefined,
+          latenciaMs: Date.now() - a.inicioGeracao,
+          uso: a.uso,
           detalhe: {
             estadoTurno: resultado.estado,
+            ...(a.respostaCodigo && { semChamada: true }),
             ...(erroProvedor && { erroProvedor }),
           },
         }).catch((erro) =>
@@ -259,5 +226,18 @@ function metadadosMotor(escolha: EscolhaMotor | null) {
       modeloSolicitado: escolha.modeloSolicitado,
       bloqueioProvedor: escolha.bloqueio,
     }),
+  };
+}
+
+/** O que foi feito neste turno (diagnóstico, sem conteúdo) e o estado para a próxima mensagem. */
+function metadadosDoTurno(a: Andamento) {
+  return {
+    estadoConversa: a.estadoConversa,
+    ...(a.pesquisa && { pesquisa: a.pesquisa }),
+    ...(a.diagnosticoFluxo && { diagnosticoFluxo: a.diagnosticoFluxo }),
+    ...(a.contingencia && { contingencia: a.contingencia }),
+    ...(a.promessasRetiradas && { promessasRetiradas: a.promessasRetiradas }),
+    ...(a.pedidoDoModelo && { pedidoDoModelo: true }),
+    ...(a.chamadas > 1 && { chamadas: a.chamadas }),
   };
 }

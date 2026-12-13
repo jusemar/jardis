@@ -26,6 +26,8 @@ import {
 
 import { esquemaEnviarMensagem } from "../schemas/mensagem";
 import type { MensagemConversa } from "../types/conversa";
+import { type BuscaAnterior, buscaEmAndamento } from "./busca-conversa";
+import { historicoDaConversa } from "./historico";
 import { mapearMensagem } from "./mapear";
 
 // Regras de UM turno de conversa, compartilhadas pela ação de texto e pela rota de
@@ -59,8 +61,8 @@ export type Turno = {
   historicoMensagens: MensagemMotor[];
   /** Entidades usadas na resposta anterior (continuidade: "e o prazo dela?"). */
   entidadesAnteriores: string[];
-  /** Consulta da pesquisa na internet da resposta anterior (continuação: "e em Betim?"). */
-  pesquisaAnterior?: string;
+  /** Busca em andamento nesta conversa: assunto, cidade, produtos e finalidade já ditos. */
+  buscaAnterior?: BuscaAnterior;
   anteriores?: {
     registradas: string[];
     fatos: string[];
@@ -171,10 +173,6 @@ export async function iniciarTurno(
     const entidadesAnteriores = Array.isArray(anteriores)
       ? anteriores.filter((x): x is string => typeof x === "string").slice(0, 5)
       : [];
-    const consultaAnterior = (
-      ultimaResposta?.metadados as
-        { pesquisa?: { consulta?: unknown } } | undefined
-    )?.pesquisa?.consulta;
     // O que a última resposta REGISTROU (alvo de "essa informação", "esse valor está errado").
     const registro = (
       ultimaResposta?.metadados as
@@ -190,14 +188,10 @@ export async function iniciarTurno(
         ? v.filter((x): x is string => typeof x === "string").slice(0, 20)
         : [];
     // Histórico autorizado: só desta conversa, só concluídas, das mais novas para trás até o limite.
-    const historico: MensagemMotor[] = [];
-    let total = 0;
-    for (const m of preparo.recentes) {
-      if (m.estado !== "concluida") continue;
-      total += m.conteudo.length;
-      if (total > LIMITES.caracteresDeHistorico) break;
-      historico.unshift({ papel: m.papel, conteudo: m.conteudo });
-    }
+    const historico = historicoDaConversa(
+      preparo.recentes,
+      LIMITES.caracteresDeHistorico,
+    );
     return {
       ok: true,
       turno: {
@@ -208,9 +202,7 @@ export async function iniciarTurno(
         modoVoz,
         historicoMensagens: historico,
         entidadesAnteriores,
-        ...(typeof consultaAnterior === "string" && {
-          pesquisaAnterior: consultaAnterior,
-        }),
+        buscaAnterior: buscaEmAndamento(preparo.recentes),
         anteriores: {
           registradas: soTextos(registro?.entidadeIds),
           fatos: soTextos(registro?.fatoIds),
@@ -239,6 +231,9 @@ export async function concluirTurno(
     metadados: Record<string, unknown>;
   },
 ): Promise<MensagemConversa> {
+  // O estado da conversa serve ao próximo turno; na auditoria basta a pesquisa feita.
+  const auditados = { ...resultado.metadados };
+  delete auditados.estadoConversa;
   const linha = await comEscopo(turno.escopo, async (tx) => {
     const [nova] = await tx
       .insert(mensagens)
@@ -264,7 +259,7 @@ export async function concluirTurno(
     recurso: turno.conversaId,
     resultado: resultado.estado === "erro" ? "erro" : "permitido",
     detalhes: {
-      ...resultado.metadados,
+      ...auditados,
       origem: turno.origem,
       caracteres: turno.caracteres,
       estado: resultado.estado,

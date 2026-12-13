@@ -32,7 +32,7 @@ export default async function PaginaTarefas() {
           <Link className="underline" href="/admin/conversas">
             conversa
           </Link>{" "}
-          (por exemplo: “pesquise fornecedores de …”).
+          (por exemplo: “crie uma tarefa para pesquisar fornecedores de …”).
         </p>
       </header>
       {tarefas.length ? (

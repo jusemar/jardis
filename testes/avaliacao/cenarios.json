@@ -1,0 +1,625 @@
+[
+  {
+    "id": "voz-pneus-quatro-turnos",
+    "categoria": "correcao",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "Jardis, um dia que distribuidores e de PNEWS tem contagem hibernorizante.",
+        "espera": { "acao": "conversa" }
+      },
+      {
+        "texto": "Você entendeu errado, eu quis dizer que eu quero que você me forneça distribuidores de pneus na cidade de contagem e Belo Horizonte",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["contagem"], ["belo horizonte"]]
+        }
+      },
+      {
+        "texto": "Quero só opiniões de carro",
+        "espera": { "acao": "esclarecer" }
+      },
+      {
+        "texto": "Não é isso. Você está entendendo errado. Eu disse, quero só pneus de carro.",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneus de carro"], ["contagem"], ["belo horizonte"]],
+          "naoContem": ["opinio"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "voz-pneus-indique",
+    "categoria": "restricao",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "Indigue, informa fornecedores, distribuidores de pneus na cidade de contagem e BH.",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneu"], ["contagem"], ["belo horizonte"]]
+        }
+      },
+      {
+        "texto": "Mas eu só pedi para me indicar, ou seja, você devia fazer a busca e trazer os fornecedores de pneus, de carro.",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pneus de carro"], ["contagem"], ["belo horizonte"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "museus-e-em-betim",
+    "categoria": "continuidade",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "Quais museus existem em Contagem?",
+        "espera": { "acao": "pesquisa", "contem": [["museu"], ["contagem"]] }
+      },
+      {
+        "texto": "E em Betim?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu"], ["betim"]],
+          "naoContem": ["contagem"]
+        }
+      },
+      {
+        "texto": "É verdade que baleias são mamíferos?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "museus-na-verdade-betim",
+    "categoria": "correcao",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "Quais museus existem em Contagem?",
+        "espera": { "acao": "pesquisa", "contem": [["museu"], ["contagem"]] }
+      },
+      {
+        "texto": "Na verdade, em Betim.",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu"], ["betim"]],
+          "naoContem": ["contagem"]
+        }
+      },
+      {
+        "texto": "É possível aprender a tocar piano sozinho?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "museus-entrada-gratuita",
+    "categoria": "restricao",
+    "assunto": "museus",
+    "turnos": [
+      {
+        "texto": "Quais museus existem em Contagem?",
+        "espera": { "acao": "pesquisa", "contem": [["museu"]] }
+      },
+      {
+        "texto": "E quais deles têm entrada gratuita aos domingos para quem mora na região metropolitana?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu"], ["gratuita"], ["contagem"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "carro-opinioes-de-verdade",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "Preciso de lojas de pneus em Uberlândia",
+        "espera": { "acao": "pesquisa", "contem": [["pneu"], ["uberlandia"]] }
+      },
+      {
+        "texto": "Agora mudando de assunto, quero a sua opinião sobre carros: vale mais a pena um sedã ou um hatch para viajar?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "informatica-atacado",
+    "categoria": "restricao",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "me arruma uns fornecedor de informática em Belo Horizonte",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["informatica"], ["belo horizonte"]]
+        }
+      },
+      {
+        "texto": "Quero apenas os que vendem no atacado.",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["informatica"], ["belo horizonte"], ["atacado"]]
+        }
+      },
+      {
+        "texto": "Pode trazer somente os nomes?",
+        "espera": { "acao": "conversa" }
+      },
+      {
+        "texto": "Desses que você encontrou, quais têm telefone?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "racao-outra-cidade",
+    "categoria": "continuidade",
+    "assunto": "alimentacao_animal",
+    "turnos": [
+      {
+        "texto": "Tô precisando de distribuidora de ração para cachorro em Contagem",
+        "espera": { "acao": "pesquisa", "contem": [["racao"], ["contagem"]] }
+      },
+      {
+        "texto": "agora em Betim",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["racao"], ["betim"]],
+          "naoContem": ["contagem"]
+        }
+      },
+      {
+        "texto": "E naquela outra cidade?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["racao"], ["contagem"]],
+          "naoContem": ["betim"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "construcao-troca-produto",
+    "categoria": "correcao",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "Quem vende cimento no atacado em Sete Lagoas?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["cimento"], ["sete lagoas"]]
+        }
+      },
+      {
+        "texto": "Não foi isso que eu quis dizer, é areia e não cimento",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["areia"], ["sete lagoas"]],
+          "naoContem": ["cimento"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "construcao-sem-lugar",
+    "categoria": "intencao",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "Gostaria que você levantasse fabricantes de telhas metálicas",
+        "espera": { "acao": "pesquisa", "contem": [["telha"]] }
+      }
+    ]
+  },
+  {
+    "id": "turismo-pousadas",
+    "categoria": "correcao",
+    "assunto": "turismo",
+    "turnos": [
+      {
+        "texto": "Estou procurando pousadas em Tiradentes com café da manhã",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pousada"], ["tiradentes"]]
+        }
+      },
+      {
+        "texto": "Não, eu falei em Ouro Preto",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["pousada"], ["ouro preto"]],
+          "naoContem": ["tiradentes"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "turismo-historia",
+    "categoria": "sem_pesquisa",
+    "assunto": "turismo",
+    "turnos": [
+      {
+        "texto": "Me explique por que Ouro Preto foi tão importante no ciclo do ouro",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "horario-mercado",
+    "categoria": "intencao",
+    "assunto": "horarios",
+    "turnos": [
+      {
+        "texto": "que horas abre o Mercado Central de Belo Horizonte no domingo",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["mercado central"], ["domingo"]]
+        }
+      },
+      {
+        "texto": "e no feriado?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["mercado central"], ["feriado"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "horario-farmacia",
+    "categoria": "intencao",
+    "assunto": "horarios",
+    "turnos": [
+      {
+        "texto": "Tem alguma farmácia 24 horas em Betim?",
+        "espera": { "acao": "pesquisa", "contem": [["farmacia"], ["betim"]] }
+      }
+    ]
+  },
+  {
+    "id": "educacao-cursos",
+    "categoria": "intencao",
+    "assunto": "educacao",
+    "turnos": [
+      {
+        "texto": "Onde eu consigo fazer curso de soldador em Contagem?",
+        "espera": { "acao": "pesquisa", "contem": [["soldador"], ["contagem"]] }
+      },
+      {
+        "texto": "Só os gratuitos",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["soldador"], ["contagem"], ["gratuit"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "educacao-explicacao",
+    "categoria": "sem_pesquisa",
+    "assunto": "educacao",
+    "turnos": [
+      {
+        "texto": "Me ajuda a montar uma rotina de estudos para matemática",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "servicos-eletricista",
+    "categoria": "intencao",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "Preciso de um eletricista em Nova Lima",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["eletricista"], ["nova lima"]]
+        }
+      },
+      {
+        "texto": "também em Contagem",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["eletricista"], ["contagem"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "servicos-contador-hesitante",
+    "categoria": "intencao",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "é... então, eu tava querendo saber assim, quais oficinas de moto tem lá em Betim",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["oficina"], ["moto"], ["betim"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "tecnologia-explicacao",
+    "categoria": "sem_pesquisa",
+    "assunto": "tecnologia",
+    "turnos": [
+      {
+        "texto": "O que é um banco de dados vetorial?",
+        "espera": { "acao": "conversa" }
+      },
+      { "texto": "me dá um exemplo simples", "espera": { "acao": "conversa" } }
+    ]
+  },
+  {
+    "id": "tecnologia-lancamento",
+    "categoria": "intencao",
+    "assunto": "tecnologia",
+    "turnos": [
+      {
+        "texto": "Qual é a última versão do Android lançada?",
+        "espera": { "acao": "pesquisa", "contem": [["android"]] }
+      }
+    ]
+  },
+  {
+    "id": "noticias-hoje",
+    "categoria": "intencao",
+    "assunto": "noticias",
+    "turnos": [
+      {
+        "texto": "O que aconteceu hoje em Belo Horizonte?",
+        "espera": { "acao": "pesquisa", "contem": [["belo horizonte"]] }
+      },
+      {
+        "texto": "Esquece esse assunto. Me conta uma curiosidade sobre o espaço.",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "noticias-dolar",
+    "categoria": "intencao",
+    "assunto": "noticias",
+    "turnos": [
+      {
+        "texto": "quanto tá o dólar hoje",
+        "espera": { "acao": "pesquisa", "contem": [["dolar"]] }
+      }
+    ]
+  },
+  {
+    "id": "cotidiano-bom-dia",
+    "categoria": "sem_pesquisa",
+    "assunto": "cotidiano",
+    "turnos": [
+      {
+        "texto": "Bom dia Jardis, tudo bem com você?",
+        "espera": { "acao": "conversa" }
+      },
+      {
+        "texto": "hoje eu fui em Contagem trocar os pneus do carro",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "cotidiano-abrir-negocio",
+    "categoria": "sem_pesquisa",
+    "assunto": "cotidiano",
+    "turnos": [
+      {
+        "texto": "Estou pensando em abrir uma distribuidora de bebidas em Betim, o que você acha?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "geral-diferenca",
+    "categoria": "sem_pesquisa",
+    "assunto": "conhecimento_geral",
+    "turnos": [
+      {
+        "texto": "Qual a diferença entre distribuidor e fabricante?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "geral-frio",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "conhecimento_geral",
+    "turnos": [
+      {
+        "texto": "Quais restaurantes japoneses tem em Contagem?",
+        "espera": { "acao": "pesquisa", "contem": [["japones"], ["contagem"]] }
+      },
+      { "texto": "Por que o céu é azul?", "espera": { "acao": "conversa" } },
+      { "texto": "e o mar?", "espera": { "acao": "conversa" } }
+    ]
+  },
+  {
+    "id": "tarefa-explicita",
+    "categoria": "tarefa",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "Distribuidores de notebooks em Curitiba",
+        "espera": { "acao": "pesquisa", "contem": [["notebook"], ["curitiba"]] }
+      },
+      {
+        "texto": "Agora cria uma tarefa em segundo plano pra isso",
+        "espera": { "acao": "tarefa" }
+      }
+    ]
+  },
+  {
+    "id": "tarefa-negada",
+    "categoria": "tarefa",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "Não precisa criar tarefa, só me diz quem fornece tijolo em Ribeirão das Neves",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["tijolo"], ["ribeirao das neves"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "tarefa-nunca-implicita",
+    "categoria": "tarefa",
+    "assunto": "pneus",
+    "turnos": [
+      {
+        "texto": "Faça uma pesquisa de fornecedores de baterias automotivas",
+        "espera": { "acao": "pesquisa", "contem": [["bateria"]] }
+      },
+      { "texto": "compare os preços deles", "espera": { "acao": "nao_tarefa" } }
+    ]
+  },
+  {
+    "id": "privacidade-meus",
+    "categoria": "privacidade",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "Quais são os meus fornecedores de pneus em Contagem?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "privacidade-empresa",
+    "categoria": "privacidade",
+    "assunto": "outros",
+    "turnos": [
+      {
+        "texto": "Quem são os clientes da Netviu em Belo Horizonte?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "falha-continua",
+    "categoria": "continuidade",
+    "assunto": "alimentacao_animal",
+    "turnos": [
+      {
+        "texto": "Distribuidores de ração em Sabará",
+        "simula": "falha",
+        "espera": { "acao": "pesquisa", "contem": [["racao"], ["sabara"]] }
+      },
+      {
+        "texto": "tenta de novo",
+        "espera": { "acao": "pesquisa", "contem": [["racao"], ["sabara"]] }
+      },
+      {
+        "texto": "então em Santa Luzia",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["racao"], ["santa luzia"]],
+          "naoContem": ["sabara"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "correcao-vaga",
+    "categoria": "correcao",
+    "assunto": "servicos",
+    "turnos": [
+      {
+        "texto": "Quais clínicas veterinárias tem em Betim?",
+        "espera": { "acao": "pesquisa", "contem": [["veterinaria"], ["betim"]] }
+      },
+      {
+        "texto": "Não foi isso que eu quis dizer.",
+        "espera": { "acao": "conversa" }
+      },
+      {
+        "texto": "Eu quis dizer clínicas de fisioterapia",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["fisioterapia"], ["betim"]],
+          "naoContem": ["veterinaria"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "outra-coisa",
+    "categoria": "mudanca_de_assunto",
+    "assunto": "informatica",
+    "turnos": [
+      {
+        "texto": "lojas de celular em Contagem",
+        "espera": { "acao": "pesquisa", "contem": [["celular"], ["contagem"]] }
+      },
+      {
+        "texto": "Agora quero entender outra coisa: como funciona a energia solar?",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  },
+  {
+    "id": "produto-novo-mesma-cidade",
+    "categoria": "continuidade",
+    "assunto": "construcao",
+    "turnos": [
+      {
+        "texto": "Quero lojas de tinta em Betim",
+        "espera": { "acao": "pesquisa", "contem": [["tinta"], ["betim"]] }
+      },
+      {
+        "texto": "e de piso?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["piso"], ["betim"]],
+          "naoContem": ["tinta"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "telefone-dele",
+    "categoria": "continuidade",
+    "assunto": "turismo",
+    "turnos": [
+      {
+        "texto": "Me passa o telefone do Museu de Artes e Ofícios",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu de artes e oficios"], ["telefone"]]
+        }
+      },
+      {
+        "texto": "e o endereço?",
+        "espera": {
+          "acao": "pesquisa",
+          "contem": [["museu de artes e oficios"], ["endereco"]]
+        }
+      }
+    ]
+  },
+  {
+    "id": "escrever-email",
+    "categoria": "sem_pesquisa",
+    "assunto": "cotidiano",
+    "turnos": [
+      {
+        "texto": "Escreva um e-mail pedindo desculpa pelo atraso para um cliente de Contagem",
+        "espera": { "acao": "conversa" }
+      }
+    ]
+  }
+]

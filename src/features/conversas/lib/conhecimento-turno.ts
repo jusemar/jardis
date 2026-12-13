@@ -8,8 +8,10 @@ import {
   perguntaSobreCapacidade,
   responderCapacidade,
 } from "@/features/agentes/lib/capacidades";
-import { reconhecerAgente } from "@/features/agentes/lib/orquestrador";
-import { tratarPedidoDeAgente } from "@/features/agentes/lib/pedido-conversa";
+import {
+  pedidoConfirmado,
+  tratarPedidoDeAgente,
+} from "@/features/agentes/lib/pedido-conversa";
 import {
   aprenderDaMensagem,
   textoDoAprendizado,
@@ -39,6 +41,7 @@ import {
   perguntaDeResponsabilidade,
   perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
+  semMolduraDePedido,
 } from "@/features/conhecimento/lib/interpretar";
 import { preferenciasRelevantes } from "@/features/conhecimento/lib/preferencias";
 import {
@@ -69,6 +72,12 @@ import {
   negacaoDosRegistros,
   selecionarHistorico,
 } from "./higiene-resposta";
+import {
+  type DecisaoTurno,
+  interpretarTurno,
+  NA_INTERNET,
+  semEmpresaPropria,
+} from "./interpretar-turno";
 import type { Turno } from "./turno";
 
 export type PreparoConhecimento = {
@@ -88,6 +97,12 @@ export type PreparoConhecimento = {
    * negação global dos registros que o Jardis recuperou neste turno (o modelo não contradiz os registros).
    */
   descartar: RegExp[];
+  /** A interpretação única do turno (texto ou voz). */
+  decisao: DecisaoTurno;
+  /** Pesquisa decidida pelo código para este turno; null = os registros respondem, ou não é caso de pesquisa. */
+  pesquisar: Extract<DecisaoTurno, { acao: "pesquisa" }> | null;
+  /** O modelo pode pedir uma pesquisa neste turno (nunca quando a mensagem trata de registros próprios). */
+  podePedirPesquisa: boolean;
 };
 
 /** "isso ficará com a Nooo (compras) e a Netviu (marketing, para a Nooo)." */
@@ -134,10 +149,8 @@ const ATRIBUTOS_COMERCIAIS = [
   "periodicidade",
 ];
 
-// Atualizado em 2026-12-06: desde a Etapa 12.1 existe a pesquisa de fornecedores por agente; as ações
-// externas continuam desabilitadas.
 export const AVISO_EXECUCAO =
-  "Ainda não executo ações externas, como negociar, comprar, enviar mensagens ou publicar campanhas; nada foi feito. O que já faço por agente é pesquisar fornecedores em páginas públicas e analisar os resultados, quando você pede.";
+  "Ainda não executo ações externas, como negociar, comprar, enviar mensagens ou publicar campanhas; nada foi feito. O que já faço é pesquisar informações públicas na internet aqui na conversa ou, se você pedir, em uma tarefa em segundo plano.";
 
 const ROTULO_DOMINIO: Record<string, string> = {
   compras: "compras",
@@ -153,6 +166,24 @@ const ROTULO_DOMINIO: Record<string, string> = {
   pessoal: "pessoal",
 };
 
+/**
+ * Complemento de busca: "quero comprar para revender" é critério, não ordem de execução nem registro. As
+ * frases que consultam registros continuam consultas (a proteção dos dados internos não muda).
+ */
+function intencaoDeComplemento(
+  a: ReturnType<typeof analisarIntencao>,
+): ReturnType<typeof analisarIntencao> {
+  const frases = a.frases.map((f) =>
+    f.intencao === "consulta" ? f : { ...f, intencao: "conversa" as const },
+  );
+  return {
+    ...a,
+    frases,
+    principal: a.principal === "consulta" ? "consulta" : "conversa",
+    precisaResposta: true,
+  };
+}
+
 export async function prepararConhecimento(
   turno: Turno,
 ): Promise<PreparoConhecimento> {
@@ -163,6 +194,31 @@ export async function prepararConhecimento(
   // e permissões (não cria tarefa e não depende do modelo). "Você pode pesquisar fornecedores de X?"
   // com agente reconhecido continua sendo pedido educado (vai ao orquestrador).
   const frasesMsg = frasesDe(texto);
+  // INTERPRETAÇÃO ÚNICA: pesquisa, pergunta antes, tarefa (só a pedido) ou modelo. Tudo abaixo segue esta
+  // decisão; antes, tarefa, pesquisa, histórico e prompt decidiam cada um por si e se contradiziam.
+  const decisao = interpretarTurno(texto, turno.buscaAnterior);
+  const pedidoPublico = decisao.acao === "pesquisa" ? decisao : null;
+  const doCodigo = (
+    resposta: string,
+    metadados: Record<string, unknown>,
+    d: DecisaoTurno = {
+      acao: "modelo",
+      relacao: "social",
+      podePedirPesquisa: false,
+    },
+  ): PreparoConhecimento => ({
+    mensagens: [],
+    respostaDeterministica: resposta,
+    nota: null,
+    metadados: { ...metadados, preparoMs: Date.now() - t0 },
+    aprendeu: false,
+    filtrarPorFrase: false,
+    complemento: null,
+    descartar: [],
+    decisao: d,
+    pesquisar: null,
+    podePedirPesquisa: false,
+  });
 
   // Qual IA responde / pedido de troca de provedor: resposta do CÓDIGO, pelo estado real.
   const sobreProvedor = perguntaSobreProvedor(texto);
@@ -176,88 +232,81 @@ export async function prepararConhecimento(
       resumoProvedoresIA(acesso.usuarioId).catch(() => []),
       lerConfiguracao(acesso.usuarioId, "ia").catch(() => null),
     ]);
-    return {
-      mensagens: [],
-      respostaDeterministica: textoSobreProvedor(
+    return doCodigo(
+      textoSobreProvedor(
         sobreProvedor,
         texto,
         provedores,
         cfgIA?.alternativaLocal ?? false,
       ),
-      nota: null,
-      metadados: {
-        modo: "provedor",
-        pergunta: sobreProvedor,
-        preparoMs: Date.now() - t0,
-      },
-      aprendeu: false,
-      filtrarPorFrase: false,
-      complemento: null,
-      descartar: [],
-    };
+      { modo: "provedor", pergunta: sobreProvedor },
+    );
   }
+  // "Você consegue pesquisar na internet?" é pergunta sobre o Jardis; "você pode pesquisar distribuidores de
+  // ração em Contagem?" é um pedido com assunto.
+  const pedidoComAssunto =
+    decisao.acao === "tarefa" ||
+    decisao.acao === "esclarecer" ||
+    !!pedidoPublico?.busca.produto ||
+    !!pedidoPublico?.busca.lugares.length;
   if (
+    !pedidoComAssunto &&
     frasesMsg.some(perguntaSobreCapacidade) &&
     frasesMsg.every(
       (f) => perguntaSobreCapacidade(f) || intencaoDaFrase(f) === "conversa",
-    ) &&
-    !(
-      /\b(pode|poderia|podes)\b/.test(normalizar(texto)) &&
-      reconhecerAgente(texto)
     )
   ) {
     const c = await responderCapacidade(acesso, texto, turno.modoVoz);
-    return {
-      mensagens: [],
-      respostaDeterministica: c.resposta,
-      nota: null,
-      metadados: { ...c.metadados, preparoMs: Date.now() - t0 },
-      aprendeu: false,
-      filtrarPorFrase: false,
-      complemento: null,
-      descartar: [],
-    };
+    return doCodigo(c.resposta, c.metadados);
+  }
+  // Dúvida que muda o pedido (cidade ou palavra mal ouvida): pergunta curta do código, sem gastar busca.
+  if (decisao.acao === "esclarecer")
+    return doCodigo(decisao.pergunta, { modo: "esclarecimento" }, decisao);
+
+  // Tarefa em segundo plano: só quando o usuário pede essa modalidade, ou confirma o pedido que o agente
+  // devolveu com uma pergunta. O aviso de criação sai daqui, depois de gravada, com o endereço dela.
+  const respostaAnterior = turno.historicoMensagens.findLast(
+    (m) => m.papel === "assistente",
+  )?.conteudo;
+  if (decisao.acao === "tarefa" || pedidoConfirmado(texto, respostaAnterior)) {
+    const pedido = await tratarPedidoDeAgente({
+      acesso,
+      texto: decisao.acao === "tarefa" ? decisao.texto : texto,
+      conversaId: turno.conversaId,
+      conversaContextoId: turno.escopo.contextoId,
+      respostaAnterior,
+    }).catch((erro) => {
+      console.error("[agentes] orquestrador", (erro as Error).message);
+      return {
+        resposta:
+          "Não consegui registrar a tarefa agora. Nenhuma pesquisa foi iniciada; tente de novo em instantes.",
+        metadados: { modo: "orquestrador", decisao: "erro" },
+      };
+    });
+    return doCodigo(
+      pedido?.resposta ??
+        "Não criei nenhuma tarefa: em segundo plano, por enquanto, só faço pesquisa de fornecedores. Diga o produto e a cidade que você quer, ou pergunte aqui mesmo e eu pesquiso na conversa.",
+      pedido?.metadados ?? { modo: "orquestrador", decisao: "nenhum" },
+      decisao.acao === "tarefa"
+        ? decisao
+        : { acao: "tarefa", texto, relacao: "continuacao" },
+    );
   }
 
-  // Etapa 12.1: pedido de trabalho para um agente vira TAREFA (resposta do código, sem aprendizado).
-  const pedido = await tratarPedidoDeAgente({
-    acesso,
-    texto,
-    conversaId: turno.conversaId,
-    conversaContextoId: turno.escopo.contextoId,
-    respostaAnterior: turno.historicoMensagens.findLast(
-      (m) => m.papel === "assistente",
-    )?.conteudo,
-  }).catch((erro) => {
-    console.error("[agentes] orquestrador", (erro as Error).message);
-    return {
-      resposta:
-        "Não consegui registrar a tarefa agora. Nenhuma pesquisa foi iniciada; tente de novo em instantes.",
-      metadados: { modo: "orquestrador", decisao: "erro" },
-    };
-  });
-  if (pedido)
-    return {
-      mensagens: [],
-      respostaDeterministica: pedido.resposta,
-      nota: null,
-      metadados: { ...pedido.metadados, preparoMs: Date.now() - t0 },
-      aprendeu: false,
-      filtrarPorFrase: false,
-      complemento: null,
-      descartar: [],
-    };
-
+  // Uma correção ou um complemento do pedido em andamento não é conhecimento a guardar.
+  const doPedidoPublico =
+    !!pedidoPublico || ["correcao", "reuso"].includes(decisao.relacao);
   let aprendizado: ResultadoAprendizado | null = null;
   try {
-    aprendizado = await aprenderDaMensagem({
-      escopo: acesso,
-      texto,
-      conversaId: turno.conversaId,
-      extrator: extratorOllama,
-      sinal: turno.sinal,
-      anteriores: turno.anteriores,
-    });
+    if (!doPedidoPublico)
+      aprendizado = await aprenderDaMensagem({
+        escopo: acesso,
+        texto,
+        conversaId: turno.conversaId,
+        extrator: extratorOllama,
+        sinal: turno.sinal,
+        anteriores: turno.anteriores,
+      });
   } catch (erro) {
     console.error("[conhecimento] aprendizado", (erro as Error).message);
   }
@@ -279,8 +328,20 @@ export async function prepararConhecimento(
     }
   }
 
+  // Busca pública: os registros só têm a palavra quando o que se pergunta está neles (nome ou código exato;
+  // sem pedido de lugar ou de internet, qualquer registro que responda). Senão, nada interno entra no turno.
+  const exatos = recuperacao?.entidades.some((e) =>
+    /menção exata|identificador/.test(e.motivo),
+  );
+  const registrosRespondem =
+    !!recuperacao?.entidades.length &&
+    !NA_INTERNET.test(normalizar(texto)) &&
+    (exatos || !pedidoPublico?.firme);
+  const pesquisar = pedidoPublico && !registrosRespondem ? pedidoPublico : null;
+  if (pesquisar) recuperacao = null;
+
   const interpretacao =
-    acesso.modo === "geral"
+    acesso.modo === "geral" && !pesquisar
       ? interpretarSolicitacao(texto, acesso.contextos)
       : null;
   // Frases afirmativas (o modelo pequeno segue melhor do que "marketing → Netviu").
@@ -293,7 +354,9 @@ export async function prepararConhecimento(
         .join(" ")
     : undefined;
 
-  const analise = analisarIntencao(texto);
+  const analise = doPedidoPublico
+    ? intencaoDeComplemento(analisarIntencao(texto))
+    : analisarIntencao(texto);
   // Pedido de execução/autorização: o aviso de que nada foi feito é do CÓDIGO (não depende do modelo).
   const avisoExecucao =
     analise.principal === "execucao" || analise.principal === "autorizacao"
@@ -411,7 +474,7 @@ export async function prepararConhecimento(
 
   // Preferências duradouras do proprietário (aprendidas por memória): só as RELEVANTES a esta mensagem.
   let preferencias: string[] = [];
-  if (acesso.permissoes.has("conhecimento:ler")) {
+  if (acesso.permissoes.has("conhecimento:ler") && !pesquisar) {
     try {
       preferencias = await comEscopo(turno.escopo, (tx) =>
         preferenciasRelevantes(tx, texto, acesso.contextos),
@@ -439,28 +502,33 @@ export async function prepararConhecimento(
   // (primeira pessoa, posse, cadastro, empresa citada) ou quando a recuperação trouxe registros que
   // respondem a ela. Sem isso é uma pergunta pública/geral: sem regras de negócio e sem "nada encontrado".
   const temRegistros = !!recuperacao?.entidades.length;
-  const consultaDeDominio = analise.frases.filter(
-    (f) =>
-      f.intencao === "consulta" &&
-      !pedeConselhoOuOpiniao(f.frase) &&
-      // Explicação geral ("qual a diferença entre um distribuidor e um fabricante?") não é consulta a registros.
-      !pedeExplicacaoGeral(f.frase) &&
-      dominiosDaMensagem(f.frase).length > 0 &&
-      (temRegistros ||
-        apontaParaRegistrosProprios(f.frase) ||
-        contextosMencionados(f.frase, empresasCtx).length > 0 ||
-        // Condição comercial (prazo de entrega, pedido mínimo, pagamento, vencimento) só existe nos
-        // registros da relação da empresa com terceiros: "qual o prazo de entrega do óleo 10W30?".
-        atributosCitados(f.frase).some((a) => CONDICOES_COMERCIAIS.has(a))),
-  );
+  const consultaDeDominio = pesquisar
+    ? []
+    : analise.frases.filter(
+        (f) =>
+          f.intencao === "consulta" &&
+          !pedeConselhoOuOpiniao(semMolduraDePedido(f.frase)) &&
+          // Explicação geral ("qual a diferença entre um distribuidor e um fabricante?") não é consulta a registros.
+          !pedeExplicacaoGeral(f.frase) &&
+          dominiosDaMensagem(f.frase).length > 0 &&
+          (temRegistros ||
+            apontaParaRegistrosProprios(f.frase) ||
+            contextosMencionados(f.frase, empresasCtx).length > 0 ||
+            // Condição comercial (prazo de entrega, pedido mínimo, pagamento, vencimento) só existe nos
+            // registros da relação da empresa com terceiros: "qual o prazo de entrega do óleo 10W30?".
+            atributosCitados(f.frase).some((a) => CONDICOES_COMERCIAIS.has(a))),
+      );
   const precisaDeDados =
-    consultaDeDominio.length > 0 ||
-    analise.frases.some(
-      (f) =>
-        perguntaSobreFatoDoProprietario(f.frase) ||
-        perguntaSobreFatoDaEmpresa(f.frase, empresasCtx),
-    );
-  const empresaCitada = contextosMencionados(texto, empresasCtx).length > 0;
+    !pesquisar &&
+    (consultaDeDominio.length > 0 ||
+      analise.frases.some(
+        (f) =>
+          perguntaSobreFatoDoProprietario(f.frase) ||
+          perguntaSobreFatoDaEmpresa(f.frase, empresasCtx),
+      ));
+  // Na busca pública o nome da empresa não vai a lugar nenhum: não a torna empresarial.
+  const empresaCitada =
+    !pesquisar && contextosMencionados(texto, empresasCtx).length > 0;
   // Interpretação do ecossistema ("a Netviu cuida do marketing") só quando a mensagem trata das empresas:
   // empresa citada, pergunta de responsabilidade ou pedido de ação/planejamento.
   const usarInterpretacao =
@@ -508,10 +576,36 @@ export async function prepararConhecimento(
   // Sistema FIXO por conversa (o Ollama reaproveita o cache do prefixo: sistema + histórico); o que
   // muda a cada turno vai junto da mensagem atual, só no envio ao modelo (o histórico gravado não muda).
   const sistema = montarPromptSistema(escopoPrompt, turno.modoVoz);
-  const depende = dependeDoHistorico(texto);
+  // O histórico segue a mesma decisão: pedido novo vai sozinho; correção, complemento e reuso levam a conversa.
+  const depende =
+    ["continuacao", "correcao", "reuso", "repeticao"].includes(
+      decisao.relacao,
+    ) ||
+    (decisao.acao === "modelo" &&
+      !decisao.mudouDeAssunto &&
+      dependeDoHistorico(texto));
   const historico = selecionarHistorico(turno.historicoMensagens, depende);
+  // "…para a Nooo": quem vai comprar não interessa à busca pública nem ao provedor.
+  if (pesquisar && historico.length)
+    historico[historico.length - 1] = {
+      ...historico.at(-1)!,
+      conteudo: semEmpresaPropria(texto),
+    };
   const ultima = historico.at(-1);
-  if (dinamico && ultima?.papel === "usuario")
+  // Só a orientação de forma ("responda como hipótese"), sem nenhum dado do Jardis: não é conteúdo protegido.
+  // Antes ela ia no mesmo bloco, e "me ajude a planejar uma viagem" era bloqueada como dado empresarial.
+  const temDadosInternos =
+    !!recuperacao?.texto ||
+    !!preferencias.length ||
+    precisaDeDados ||
+    empresarial ||
+    !!nota ||
+    !!registrosMostrados ||
+    !!historicoComercial ||
+    !!complemento;
+  if (dinamico && !temDadosInternos)
+    historico.splice(-1, 0, { papel: "sistema", conteudo: dinamico });
+  else if (dinamico && ultima?.papel === "usuario")
     historico[historico.length - 1] = {
       ...ultima,
       conteudo: `[Informações do Jardis para esta mensagem — não são do usuário]\n${dinamico}\n\n[Mensagem do usuário]\n${ultima.conteudo}`,
@@ -533,6 +627,7 @@ export async function prepararConhecimento(
   const empresas = acesso.contextos.filter((c) => c.tipo === "empresa");
   const frasesSemRegistro =
     !respostaDeterministica &&
+    !pesquisar &&
     !recuperacao?.entidades.length &&
     // A interpretação do ecossistema só tem precedência em pergunta de RESPONSABILIDADE ("quem cuida
     // do marketing?"); um fato específico (horário, prazo) sem registro continua sendo "sem registro".
@@ -601,6 +696,20 @@ export async function prepararConhecimento(
           .filter(Boolean),
       },
       preferencias: preferencias.length,
+      // Pergunta e resposta tratam de dados do Jardis: não vão a provedor externo como histórico.
+      interna:
+        temDadosInternos ||
+        querRegistrar ||
+        !!semRegistroDoProprietario ||
+        !!aprendizado?.fatos.length ||
+        !!aprendizado?.esclarecimentos.length ||
+        !!aprendizado?.correcoes?.length,
+      decisao: pesquisar
+        ? "pesquisa"
+        : decisao.acao === "pesquisa"
+          ? "registros"
+          : decisao.acao,
+      relacao: decisao.relacao,
       historicoEnviado: historico.length - 1,
       intencoes: analise.frases.map((f) => f.intencao),
       // Só as empresas de fato envolvidas na resposta (pergunta pública não "envolve" a Nooo nem a Netviu).
@@ -629,6 +738,15 @@ export async function prepararConhecimento(
     ...new Set(recuperacao?.entidades.map((e) => e.tipo) ?? []),
   ]);
   return {
+    decisao,
+    pesquisar: respostaFinal ? null : pesquisar,
+    podePedirPesquisa:
+      !respostaFinal &&
+      decisao.acao === "modelo" &&
+      decisao.podePedirPesquisa &&
+      !precisaDeDados &&
+      !empresarial &&
+      !querRegistrar,
     filtrarPorFrase: !!avisoExecucao || querRegistrar,
     complemento: respostaFinal ? null : complemento,
     descartar: respostaFinal

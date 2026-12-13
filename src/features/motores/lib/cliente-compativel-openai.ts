@@ -8,6 +8,7 @@ import { z, type ZodType } from "zod";
 import {
   type CapacidadeMotor,
   detalheDoErro,
+  type DiagnosticoFluxo,
   ErroMotor,
   type MotorInteligencia,
   type PedidoConversa,
@@ -59,9 +60,18 @@ const esquemaResposta = z.object({
     .optional(),
 });
 const esquemaPedaco = z.object({
+  id: z.string().optional(),
   choices: z.array(
     z.object({
-      delta: z.object({ content: z.string().nullable().optional() }).optional(),
+      delta: z
+        .object({
+          content: z.string().nullable().optional(),
+          // Raciocínio em campo separado: só contamos tamanho, nunca guardamos o conteúdo.
+          reasoning: z.string().nullable().optional(),
+          reasoning_content: z.string().nullable().optional(),
+        })
+        .optional(),
+      finish_reason: z.string().nullable().optional(),
     }),
   ),
   usage: esquemaResposta.shape.usage,
@@ -88,6 +98,49 @@ const PAPEIS = {
 /** Remove raciocínio interno que alguns modelos devolvem (<think>…</think>). */
 export function limparResposta(texto: string) {
   return texto.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+}
+
+/**
+ * Filtro de blocos <think>…</think> no fluxo: preserva o texto ANTES e DEPOIS do bloco e
+ * reconhece as tags mesmo divididas entre trechos (ex.: "<thi" + "nk>"). Um sufixo que pode
+ * ser o começo de uma tag fica retido até o próximo trecho; no fim do fluxo, fora de um bloco,
+ * ele é texto visível e é entregue.
+ */
+export function criarFiltroThink() {
+  let dentro = false;
+  let retido = "";
+  const ABRE = "<think>";
+  const FECHA = "</think>";
+  function processar(trecho: string, fim = false): string {
+    let dados = retido + trecho;
+    retido = "";
+    let saida = "";
+    for (;;) {
+      const tag = dentro ? FECHA : ABRE;
+      const i = dados.indexOf(tag);
+      if (i >= 0) {
+        if (!dentro) saida += dados.slice(0, i);
+        dados = dados.slice(i + tag.length);
+        dentro = !dentro;
+        continue;
+      }
+      // Sem tag completa: retém o maior sufixo que pode ser o início da tag.
+      let reter = 0;
+      if (!fim)
+        for (let n = Math.min(tag.length - 1, dados.length); n > 0; n--)
+          if (tag.startsWith(dados.slice(-n))) {
+            reter = n;
+            break;
+          }
+      if (!dentro) saida += dados.slice(0, dados.length - reter);
+      retido = reter ? dados.slice(-reter) : "";
+      return saida;
+    }
+  }
+  return {
+    adicionar: (trecho: string) => processar(trecho),
+    concluir: () => processar("", true),
+  };
 }
 
 export function criarMotorCompativelOpenAI(
@@ -241,18 +294,38 @@ export function criarMotorCompativelOpenAI(
     },
 
     async *conversarEmFluxo(pedido) {
-      const resposta = await chamar(pedido, true);
-      if (!resposta.body)
-        throw new ErroMotor(
-          "resposta_invalida",
-          "O motor não devolveu um fluxo.",
-        );
-      const leitor = resposta.body.getReader();
-      const decodificador = new TextDecoder();
-      let pendente = "";
-      let dentroDePensamento = false;
+      // Diagnóstico sem conteúdo: só indicadores e contagens (ver DiagnosticoFluxo).
+      const diagnostico: DiagnosticoFluxo = {
+        recebeuDone: false,
+        eventos: 0,
+        eventosInvalidos: 0,
+        pedacosTextoVisivel: 0,
+        caracteresTextoVisivel: 0,
+        pedacosTextoAproveitado: 0,
+        caracteresTextoAproveitado: 0,
+        pedacosRaciocinio: 0,
+        caracteresRaciocinio: 0,
+      };
+      let leitor: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
-        for (;;) {
+        const resposta = await chamar(pedido, true);
+        diagnostico.statusHttp = resposta.status;
+        const idCabecalho =
+          resposta.headers.get("x-request-id") ??
+          resposta.headers.get("x-vercel-id");
+        if (idCabecalho) diagnostico.idRequisicao = idCabecalho.slice(0, 120);
+        if (!resposta.body)
+          throw new ErroMotor(
+            "resposta_invalida",
+            "O motor não devolveu um fluxo.",
+          );
+        leitor = resposta.body.getReader();
+        const decodificador = new TextDecoder();
+        let pendente = "";
+        const filtroThink = criarFiltroThink();
+        let fluxoEncerrado = false;
+        // [DONE] encerra na hora: não espera o provedor fechar a conexão.
+        while (!fluxoEncerrado) {
           const { done, value } = await leitor.read();
           if (done) break;
           pendente += decodificador.decode(value, { stream: true });
@@ -262,27 +335,68 @@ export function criarMotorCompativelOpenAI(
             const dado = linha.trim();
             if (!dado.startsWith("data:")) continue;
             const conteudo = dado.slice(5).trim();
-            if (conteudo === "[DONE]") return;
-            const pedaco = esquemaPedaco.safeParse(JSON.parse(conteudo));
-            const uso = pedaco.success ? usoDe(pedaco.data.usage) : undefined;
-            if (uso) pedido.aoUso?.(uso);
-            let texto = pedaco.success
-              ? (pedaco.data.choices[0]?.delta?.content ?? "")
-              : "";
-            // Descarta raciocínio interno (<think>…</think>) também no fluxo.
-            if (texto.includes("<think>")) dentroDePensamento = true;
-            if (dentroDePensamento) {
-              if (!texto.includes("</think>")) continue;
-              texto = texto.split("</think>").pop() ?? "";
-              dentroDePensamento = false;
+            if (conteudo === "[DONE]") {
+              diagnostico.recebeuDone = true;
+              fluxoEncerrado = true;
+              break;
             }
-            if (texto) yield texto;
+            diagnostico.eventos++;
+            let bruto: unknown;
+            try {
+              bruto = JSON.parse(conteudo);
+            } catch {
+              diagnostico.eventosInvalidos++;
+              continue;
+            }
+            const pedaco = esquemaPedaco.safeParse(bruto);
+            if (!pedaco.success) {
+              diagnostico.eventosInvalidos++;
+              continue;
+            }
+            if (pedaco.data.id && !diagnostico.idRequisicao)
+              diagnostico.idRequisicao = pedaco.data.id.slice(0, 120);
+            const escolha = pedaco.data.choices[0];
+            if (escolha?.finish_reason)
+              diagnostico.motivoTermino = escolha.finish_reason.slice(0, 80);
+            const uso = usoDe(pedaco.data.usage);
+            if (uso) pedido.aoUso?.(uso);
+            const raciocinio =
+              escolha?.delta?.reasoning ?? escolha?.delta?.reasoning_content;
+            if (raciocinio) {
+              diagnostico.pedacosRaciocinio++;
+              diagnostico.caracteresRaciocinio += raciocinio.length;
+            }
+            const brutoTexto = escolha?.delta?.content ?? "";
+            if (brutoTexto) {
+              diagnostico.pedacosTextoVisivel++;
+              diagnostico.caracteresTextoVisivel += brutoTexto.length;
+            }
+            // Descarta raciocínio interno (<think>…</think>), preservando antes/depois.
+            const texto = filtroThink.adicionar(brutoTexto);
+            if (texto) {
+              diagnostico.pedacosTextoAproveitado++;
+              diagnostico.caracteresTextoAproveitado += texto.length;
+              yield texto;
+            }
           }
         }
+        const resto = filtroThink.concluir();
+        if (resto) {
+          diagnostico.pedacosTextoAproveitado++;
+          diagnostico.caracteresTextoAproveitado += resto.length;
+          yield resto;
+        }
+        // Evento ilegível: a resposta pode estar incompleta; nunca vira "completa".
+        if (diagnostico.eventosInvalidos > 0)
+          throw new ErroMotor(
+            "resposta_invalida",
+            "O fluxo do motor teve eventos ilegíveis; a resposta pode estar incompleta.",
+          );
       } catch (erro) {
         throw traduzirErro(erro, pedido.sinal);
       } finally {
-        leitor.releaseLock();
+        leitor?.releaseLock();
+        pedido.aoDiagnosticoFluxo?.(diagnostico);
       }
     },
 

@@ -15,6 +15,7 @@ import {
   perguntaDeResponsabilidade,
   perguntaSobreFatoDaEmpresa,
   perguntaSobreFatoDoProprietario,
+  semMolduraDePedido,
   temSinaisDeConhecimento,
 } from "@/features/conhecimento/lib/interpretar";
 import { contemCredencial } from "@/features/conhecimento/lib/segredos";
@@ -911,6 +912,39 @@ describe("pergunta sobre fato do proprietário × pedido de conselho (critério 
       "Que dia é a reunião de diretoria da Jaaa?",
     ])
       assert.ok(!perguntaSobreFatoDoProprietario(f), f);
+  });
+});
+
+describe("moldura do pedido não é o assunto (voz, 2026-12-12)", () => {
+  test("o 'eu' de quem pede não torna a pergunta um fato do proprietário", () => {
+    for (const f of [
+      "Eu quero que você me diga o nome de Distribuidores de Informática que tem em Bel Horizonte",
+      "Eu gostaria de saber quais são os planetas do sistema solar?",
+      "Eu quero que você me informe como eu faço um bolo",
+    ])
+      assert.ok(!perguntaSobreFatoDoProprietario(f), f);
+  });
+  test("só a moldura sai; vontade comum não é moldura", () => {
+    assert.equal(
+      semMolduraDePedido("Eu quero que você me dê o nome de rios"),
+      "o nome de rios",
+    );
+    for (const f of [
+      "Eu gostaria de entender melhor o mercado de motos.",
+      "Eu quero desse modelo azul",
+    ])
+      assert.equal(semMolduraDePedido(f), f);
+  });
+  test("pronome, posse, cadastro ou memória no assunto continuam protegidos", () => {
+    for (const f of [
+      "Eu quero que você me diga qual é o meu horário de academia",
+      "Eu quero que você me diga que esporte eu pratico às quintas",
+      "Eu quero que você me diga o que sabe sobre mim",
+      "Eu quero que você me diga o telefone do fornecedor cadastrado no Jardis",
+      "Quero que você me diga o que está registrado sobre a reunião",
+      "Eu quero que você me mostre o que tem na memória sobre a viagem",
+    ])
+      assert.ok(perguntaSobreFatoDoProprietario(f), f);
   });
 });
 

@@ -27,6 +27,10 @@ export const EMAILS = {
 
 async function remover() {
   await admin.db.delete(user).where(inArray(user.email, Object.values(EMAILS)));
+  // Sobras de testes de provedores fariam o servidor de testes chamar serviços externos.
+  await admin.db.execute(
+    sql`truncate credenciais_provedores, configuracoes_plataforma`,
+  );
   await admin.db.execute(
     sql`truncate entidades, entidade_apelidos, fatos, relacoes, conflitos_conhecimento, alteracoes_conhecimento, documentos_busca, indice_termos, notas_projetadas cascade`,
   );

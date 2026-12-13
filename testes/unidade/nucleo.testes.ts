@@ -111,8 +111,8 @@ describe("perguntas sobre capacidades", () => {
       false,
     );
     assert.match(disp, /Pesquisa de Fornecedores/);
-    assert.match(disp, /pesquise fornecedores de/);
-    assert.match(disp, /Pesquisa geral na internet .* ainda não existe/);
+    assert.match(disp, /crie uma tarefa para pesquisar fornecedores de/);
+    assert.match(disp, /respondo aqui na conversa, com as fontes/);
     assert.doesNotMatch(disp, /virá com os agentes/);
     const semPerm = textoDasCapacidades(
       ["pesquisa"],
@@ -120,7 +120,7 @@ describe("perguntas sobre capacidades", () => {
       false,
     );
     assert.match(semPerm, /não tem permissão/);
-    assert.doesNotMatch(semPerm, /pesquise fornecedores de/);
+    assert.doesNotMatch(semPerm, /crie uma tarefa/);
     assert.match(
       textoDasCapacidades(["pesquisa"], agentes("indisponivel"), false),
       /temporariamente indisponível/,

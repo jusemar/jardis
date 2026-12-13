@@ -323,6 +323,8 @@ só de compras. Os modos abaixo são **responsabilidades dentro do mesmo fluxo**
 
 - `src/features/pesquisa`: central independente do modelo (SerpApi → DuckDuckGo, cache, franquia, telemetria), usada pelos
   agentes por `ferramentasJardis.paraTarefa()` (a tarefa identifica quem pede, empresa e agente).
+- `src/features/conversas/lib`: uma decisão por turno (`interpretar-turno.ts`) e uma ordem de execução (`conduzir-resposta.ts`),
+  iguais para texto e voz. Na conversa a central nunca usa o DuckDuckGo. Detalhes: `docs/INTELIGENCIA-HIBRIDA.md` §24.
 - `src/features/plataforma`: configurações persistentes (`configuracoes_plataforma`), cofre (`credenciais_provedores`),
   telemetria (`consumo_servicos`), cache de pesquisas (`cache_pesquisas`) — migração `drizzle/0008` com RLS e funções
   SECURITY DEFINER de reserva (`jardis_reservar_pesquisa`, `jardis_reservar_orcamento`).

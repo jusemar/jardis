@@ -286,6 +286,15 @@ Memória e conversa Geral (Etapa 11): `docs/MEMORIA-E-APRENDIZADO.md` §19, `doc
     fontes são listadas pelo código (§17). OpenAI Web Search só aceita URLs ancoradas nas fontes da própria ferramenta; o texto do modelo não é
     evidência. Promoção/crédito gratuito nunca é presumido. Detalhes: `docs/INTELIGENCIA-HIBRIDA.md`.
 
+49. **Uma decisão por turno (2026-12-13):** toda mensagem, digitada ou falada, é interpretada uma vez (`interpretar-turno.ts`) e conduzida numa
+    ordem só (`conduzir-resposta.ts`); pesquisa, histórico, aprendizado e tarefa seguem essa decisão e não decidem de novo. Não acrescente
+    frases nem segmentos: corrija o critério, e o que não for claro vai ao modelo, que pode pedir a pesquisa (`PESQUISAR:`). Correção muda só
+    o que foi corrigido; o estado fica nos metadados da resposta e não é conhecimento. **Tarefa só com pedido explícito. DuckDuckGo
+    nunca na conversa** (`semDuckDuckGo`). Nada promete trabalho futuro: o que é dito corresponde ao que foi executado. Orçamento reservado
+    antes da pesquisa, com espaço para os resultados; resposta com registros do Jardis não vai ao provedor nem como histórico. Mudou a
+    interpretação: rode `npm run avaliar:conversa`; o número que vale é o da primeira passada em conversas inéditas.
+    **Prevalece** sobre o que as regras 33, 42, 45, 46 e 48 dizem da conversa. Detalhes: `docs/INTELIGENCIA-HIBRIDA.md` §24 e §25.
+
 ## 4. Stack obrigatória da plataforma própria (web)
 
 Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, Zod, PostgreSQL, Drizzle ORM,
@@ -351,6 +360,7 @@ Organização por domínio (`src/features/<dominio>`), como na Nooo. Detalhes: `
 | 12.1 (Muse e pesquisa geral) | Luna indisponível na conta (HTTP 403); Muse Ember 1.1 pelo Gateway como inteligência principal (documentação verificada; raciocínio baixo configurável); sem substituição automática pelo Qwen (`alternativaLocal`); pesquisa geral na conversa pela central, com fontes pelo código (`docs/INTELIGENCIA-HIBRIDA.md` §17) | Implementado e testado **só com simuladores**; **aguarda o teste real do proprietário** |
 | 12.1 (pergunta pública) | 1º teste real com o Muse bloqueado por classificação errada: palavras de categoria (produto, distribuidor…) contavam como assunto na recuperação e nas preferências, e vocabulário de domínio sozinho tornava a consulta empresarial; consulta de domínio agora exige âncora (registro recuperado, posse/cadastro, empresa citada, condição comercial); pesquisa também para dados públicos de contato (`docs/INTELIGENCIA-HIBRIDA.md` §18) | Implementado e testado **só com simuladores** (pergunta exata, fluxo completo); **aguarda o teste real do proprietário** |
 | 12.1 (Muse Ember 1.0) | Consulta autenticada de disponibilidade do Gateway: Luna e Muse 1.1 bloqueados pelo plano; `meta/muse-ember` elegível e configurado nas conversas (sem mudança de código); pesquisa de continuação ("e em Betim?") com o assunto anterior (`docs/INTELIGENCIA-HIBRIDA.md` §19) | Implementado e testado **só com simuladores**; **aguarda o teste real do proprietário** |
+| 12.1 (coordenação da conversa) | A correção anterior estava ativa e falhou na conversa real: quatro partes decidiam cada uma por si. Uma decisão por turno, estado da conversa, pesquisa pedida pelo modelo, promessas retiradas, histórico interno protegido, orçamento com os resultados, sem DuckDuckGo; Skills auditadas e descartadas; avaliação offline com 3 conjuntos inéditos; transcrição medida; regra 49 (`docs/INTELIGENCIA-HIBRIDA.md` §24–25) | Implementado e testado **só com simuladores** e áudio sintético; **aguarda o teste real do proprietário** |
 
 Próxima etapa: **somente após a validação manual da Etapa 12.1** e com autorização (Etapa 12.2 sugerida: cotações e análise,
 com aprovação específica — primeira prioridade estratégica; ver `docs/ROADMAP.md`).

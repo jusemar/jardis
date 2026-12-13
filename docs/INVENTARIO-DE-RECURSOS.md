@@ -186,7 +186,7 @@ Números do registro nativo (`jarvis registry list`): 22 agentes, 56 ferramentas
 | Extração automática de fatos (`[memory] enabled`) | 3 | Teste H: fatos **errados** e JSON quebrado com o qwen3.5:2b | Não usar com o 2B |
 | Integração com arquivos (`file_read`/`file_write`, sandbox `allowed_dirs`) | 1 | O modelo às vezes usa caminho relativo e falha | Planilhas de cotação |
 | PDF (`pdf_extract`) | 7 | Não testado | Propostas de fornecedores |
-| Skills (20 modelos nativos: `topic-research`, `web-summarize`, `knowledge-extract`, `data-analyze`, `email-draft`…; `jarvis skill`) | 2 | Arquivos em `skills/data`; `SkillRegistry` vazio até instalar | Rotinas de compras e marketing |
+| Skills (20 modelos nativos: `topic-research`, `web-summarize`, `knowledge-extract`, `data-analyze`, `email-draft`…; `jarvis skill`) | 2 | Arquivos em `skills/data`; `SkillRegistry` vazio até instalar | Rotinas de compras e marketing · **Auditadas em 2026-12-13: nenhuma instalada, integrada ou executada pelo Jardis** (`INTELIGENCIA-HIBRIDA.md` §24) |
 | Operators (`researcher`, `news_digest`, `knowledge_curator`, `system_monitor`) | 2 / 7 | Não executados | Monitoramento contínuo |
 | Workflows (`jarvis workflow`) | 2 / 7 | Não executados | Fluxos de cotação |
 | MCP (cliente/servidor, `jarvis add`) | 2 | Pacote `mcp` não instalado; nenhum servidor configurado | Integrações futuras |

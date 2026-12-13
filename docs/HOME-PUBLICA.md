@@ -153,7 +153,7 @@ As duas interfaces enviam `contexto`, `conversaId`, `texto`, `origem` e
 escopo, persiste a conversa e usa `iniciarTurno` e `prepararConhecimento`
 para selecionar histórico, interpretar a intenção, aprender, recuperar fatos e
 montar o prompt. A origem determina o modo de geração. O modo de voz usa
-temperatura 0,4, limite de 260 tokens e orientação de até 60 palavras. Texto
+temperatura 0,4, limite de 1500 tokens (260 até 2026-12-12) e orientação de até 60 palavras. Texto
 usa temperatura 0,5 e o limite padrão do motor. Solicitar leitura de uma
 resposta de texto no Admin mantém o modo de geração de texto.
 

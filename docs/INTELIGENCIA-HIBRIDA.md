@@ -534,3 +534,177 @@ Mesmos passos, com a chave da OpenAI (platform.openai.com → API keys, num proj
   - sem pesquisa anterior, assunto novo comum ou registros próprios, não pesquisa.
 - **Testes (só simuladores):** unidade `conversa-pesquisa` (12) e integração `pesquisa-publica` (3: pergunta exata até o
   Gateway e a central com `meta/muse-ember`; continuação; conversa comum sem pesquisa; controles de privacidade).
+
+## 20. Voz com o Muse: limite, diagnóstico e pedido público bloqueado (2026-12-12)
+
+- **Resposta vazia por voz:** o modelo gastou os 260 tokens de saída sem enviar texto (`finish_reason: length`). O limite da voz
+  passou a 1.500; a fala continua curta pelo prompt. Cada resposta grava `diagnosticoFluxo` (só status, término e contagens).
+- **Pedido público bloqueado como "empresarial":** "Eu quero que você me diga o nome de Distribuidores de Informática que tem em
+  Bel Horizonte". Nenhum registro, preferência ou histórico entrou. O **"eu" de quem pede** fazia a frase valer como fato do
+  proprietário (`perguntaSobreFatoDoProprietario`), o que acrescentava o bloco interno "nada encontrado" e a classe "empresarial".
+- **Correção:** a moldura do pedido ("eu quero que você me diga…", "gostaria de saber…") sai antes da análise do assunto
+  (`semMolduraDePedido`) e o pedido é **consulta**, nunca registro. Pronome, posse, cadastro ou memória no assunto continuam
+  protegidos. `classificarDados` e `dadosPermitidos` não mudaram.
+- **Busca:** perguntar quem existe num lugar ("quais…", "o nome de… em <município ou estado>") passa pela central. O lugar vem da
+  base local do IBGE e aceita grafia parecida. Registros próprios e empresas do ecossistema ficam fora.
+
+## 21. Busca dita em partes: continuidade por voz (2026-12-12)
+
+- **Caso:** três turnos por voz na conversa Geral sobre distribuidores de informática em Contagem.
+- **Causas comprovadas pelos registros:**
+  1. "…que são **da cidade de** contagem" não pesquisou: o lugar só era reconhecido depois de "em/no/na". O modelo respondeu sem fontes
+     e perguntou pelos produtos.
+  2. "Seria peças de informática, como Placa mãe, HD, memória" foi ao modelo sem histórico (`historicoEnviado: 0`) e sem pesquisa.
+     Só havia continuidade quando a resposta anterior tinha pesquisado **e** a frase tinha forma de continuação ("e em Betim?").
+  3. "Eu quero comprar para revender, por isso eu **preciso** de nomes e **distribuidores**…" casou com verbo × objeto do agente e virou
+     tarefa na Nooo. O orquestrador lê só a frase atual, sem a conversa: a cidade se perdeu ("pesquisa no Brasil, sem filtro").
+- **Correção** (`src/features/conversas/lib/busca-conversa.ts`, funções puras):
+  - o pedido fica em partes nos metadados da resposta (`pesquisa.busca`: quem, produto, itens, finalidade, lugares);
+  - produtos, finalidade, outra cidade ou a repetição do mesmo assunto **completam** o pedido e pesquisam na própria conversa, sem
+    tarefa, aviso de compra nem aprendizado; vale por até 3 respostas e termina com uma tarefa ou outra pesquisa;
+  - o modelo recebe o pedido reunido junto dos resultados, sem precisar do histórico (envio mínimo mantido);
+  - pedido explícito ("pesquise…", "você pode procurar…", "crie uma tarefa…"), outro produto, empresa do ecossistema e registros
+    próprios **não** completam a busca: seguem para o orquestrador e para as proteções de sempre. O agente não foi alterado.
+- **Cidade confirmada pelo código:** vale o resultado que comprova atividade, produto e localização ("Contagem - MG", "em Contagem").
+  Entregar na cidade, "contagem de estoque" e listas de diretórios não valem. Sem nenhum confirmado, a resposta é do código: diz isso,
+  mostra as fontes consultadas e **pergunta antes de ampliar** para o estado. Só um "sim" à pergunta amplia.
+- **Limites:** a conferência usa os resumos do buscador (não abre as páginas) e cobre só busca de fornecimento (distribuidor,
+  atacadista, fabricante…) em municípios do Brasil. Pergunta inicial sem lugar não abre uma busca em andamento.
+
+## 22. Pedido direto de nomes num lugar (2026-12-12)
+
+- **Caso (voz):** "Eu quero distribuidoras de ração para cães, na cidade de Contagem." **Não houve busca** (sem
+  `metadados.pesquisa` e sem linha de pesquisa em `consumo_servicos`); o modelo pediu marca e quantidade.
+- **Causa:** a busca só reconhecia pergunta ou pedido de lista ("quais…", "o nome de…"). "Eu quero <fornecedores> de X em Y" ficava
+  como conversa comum. Não dependia do segmento. O mesmo valeu para "…de ração, é a cidade de contagem e BH".
+- **Correção:** `pedeNomesNoLugar` (quem + lugar, na primeira pessoa ou por tópico, qualquer produto) pesquisa e responde na conversa, sem
+  tarefa, inclusive com "preciso". Continuam no orquestrador "pesquise…" e "crie uma tarefa…". Afirmações, "quero abrir uma…",
+  empresas do ecossistema e registros próprios não são pedido de nomes.
+- **Dados:** nome, endereço e telefone vêm da fonte (`dadosPublicos`); o que falta vai ao modelo como "não informado", com a instrução de
+  sinalizar e de não pedir marca, quantidade ou empresa. Telefone na resposta que nenhuma fonte traz recebe um aviso do código.
+- **Resultados locais:** o bloco local do Google (nome, endereço e telefone, na mesma consulta) era descartado pelo corte nos 6
+  primeiros. Nas buscas por quem existe num lugar ele agora entra, sem consumo extra.
+- **Ampliar:** o "sim" só amplia se a última resposta perguntou sobre outras cidades ou a região.
+
+## 23. Busca na conversa × tarefa, e unidade comprovada por cidade (2026-12-13)
+
+- **Caso (voz):** "Indigue, informa fornecedores, distribuidores de pneus na cidade de contagem e BH." não pesquisou; depois, "…você
+  deveria fazer a busca e trazer os fornecedores de pneus, de carro." criou uma tarefa **sem cidade**, no Brasil todo.
+- **Texto × voz:** a mesma sequência digitada falhava igual (reproduzido com simuladores). A origem só muda o formato da resposta (prompt, tokens,
+  leitura de fontes), nunca a intenção, as cidades, a consulta ou a tarefa. A diferença percebida era de **frase**, não de modo.
+- **Causa:** o pedido direto aceitava uma lista curta de inícios ("quero", "preciso"…), sem imperativos e sem o erro "indigue"; sem busca em
+  andamento, o turno seguinte perdeu as cidades, e "buscar" + "fornecedores" bastava para o orquestrador criar a tarefa.
+- **Regra (`buscaPedida`):** qualquer pedido de nomes de fornecedores ("indique", "pesquise", "faça a busca e traga") é respondido na
+  conversa. Sem lugar dito, vale o Brasil. **Tarefa só com pedido explícito** (`pedeTarefa`: "tarefa", "segundo plano", "agente"), e ela leva o
+  produto e as cidades da conversa (`pedidoDeTarefaReunido`). Seguem no orquestrador: comparação/cotação, empresa do ecossistema citada e
+  lugar não reconhecido (que é esclarecido).
+- **Refinamento:** "pneus, de carro" detalha "pneus" e mantém as cidades. "Faça a busca" repete a busca em andamento.
+- **Unidade por cidade (`evidencia-local.ts`):** separa matriz, filial, central e entrega. Sede fora de MG não descarta; endereço e telefone são os
+  **daquela** cidade; 0800, 400x, "central" ou DDD de outro estado é telefone da central. Atuação nacional ou "filiais" sem cidade = **a
+  verificar**, nunca filial presumida. O aviso de cidade sem unidade e a pergunta antes de ampliar são do código.
+- **Limite:** a conversa usa os resumos e os resultados locais do buscador; não abre as páginas. Filial publicada só dentro do site fica "a verificar".
+
+## 24. Uma decisão por turno: coordenação da conversa (2026-12-13)
+
+Substitui as regras de decisão das seções 17 e 20 a 23 (`pedidoDePesquisa`, `complementarBusca`, `pedeNomesNoLugar` deixaram de existir).
+Os critérios de evidência por cidade da seção 23 continuam.
+
+**Por que mudou.** A correção da seção 23 já estava ativa quando a conversa real seguinte falhou: a pesquisa, o histórico, o aprendizado e o
+orquestrador decidiam **cada um por si**, com regras próprias sobre a mesma frase. Uma correção ia ao modelo sem histórico e sem pesquisa,
+e o próprio prompt ensinava a dizer "tarefa separada". Acrescentar frases reconhecidas não resolveria.
+
+**Fluxo.**
+
+```
+mensagem (digitada ou transcrita) + estado da conversa
+  → interpretarTurno            uma decisão: pesquisa | esclarecer | tarefa | modelo
+  → prepararConhecimento        registros, histórico e aprendizado seguem a decisão
+  → conduzirResposta            autoriza e reserva → pesquisa → 1 chamada ao modelo → confere → fontes
+  → proximoEstado               gravado nos metadados da resposta (`estadoConversa`)
+```
+
+| Arquivo (`src/features/conversas/lib/`) | Responsabilidade |
+|---|---|
+| `interpretar-turno.ts` | Limpa a fala, separa correção, mudança de assunto, condição e lugar. Função pura, sem origem (texto ou voz) |
+| `estado-turno.ts` | Pedido em andamento, lugares já citados, execução da última pesquisa, pergunta pendente |
+| `pedido-do-modelo.ts` | `PESQUISAR: …` pedido pelo modelo; retirada de promessas |
+| `conduzir-resposta.ts` | Ordem única: orçamento, pesquisa, modelo, contingência, fontes |
+| `pesquisa-conversa-servidor.ts` | Pesquisa já decidida: permissão, dados pessoais, SerpApi, descarte de páginas que dão ordens |
+
+**Continuidade.** Uma correção muda só o que foi corrigido; trocar a cidade mantém o produto; detalhar o produto mantém a cidade. Vale mesmo
+que a pesquisa anterior tenha falhado ("tente de novo"). "Mudando de assunto" encerra o pedido, e o histórico não acompanha. O estado é da
+conversa, não é conhecimento: nada dele é gravado na memória.
+
+**O código decide o que é claro; o resto é do modelo.** Se a consulta montada não se sustenta sozinha ("quem faz esse serviço?", "e a
+masculina?"), o código não arrisca uma busca errada. O modelo recebe a conversa e pode responder só `PESQUISAR: <consulta>`. O código
+intercepta a linha, confere dados e franquia, pesquisa e pede a resposta: no máximo uma segunda chamada, com reserva própria. Não é chamada
+de ferramenta do provedor (compatibilidade não confirmada). Mensagem sobre registros próprios nunca oferece a pesquisa.
+
+**Tarefa** só com pedido explícito, ou confirmação da pergunta feita pelo agente; anunciada depois de gravada, com o endereço.
+
+**Execução comprovada.** "Vou pesquisar", "te aviso" e "criei uma tarefa" saem do texto antes de aparecer ou ser falados. Se não sobrar resposta,
+o código responde com o que as fontes trazem. Busca de empresas ou lugares sem nenhuma fonte (falha ou nada encontrado) não vai ao modelo: no
+teste da rota, o modelo local inventou distribuidoras. Estados gravados: `concluida`, `sem_resultados`, `indisponivel`, `nao_iniciada`.
+
+**Privacidade.**
+- As respostas com registros do Jardis (e a pergunta que as gerou) são marcadas `interna` e não vão ao provedor como histórico.
+- Conteúdo de páginas é `publica`: telefone e CNPJ de empresa ficam; e-mail, CPF, cartão e segredos saem.
+- Consulta com dado pessoal, parentesco, saúde de alguém ou nome de empresa própria não sai, nem quando o modelo a pede. "…para a Nooo"
+  pesquisa, sem o nome da empresa na consulta nem no pedido ao provedor.
+- Pergunta recusada, que falhou ou que tentou registrar algo também conta como interna. Depois de uma resposta interna, o modelo não recebe a
+  opção de pesquisar.
+- Página que dá ordens ao assistente é descartada.
+
+**Custo.** O orçamento é reservado **antes** da pesquisa, já com espaço para 12 mil caracteres de resultados. Se não couber, nenhum crédito da
+SerpApi é gasto. O teto de saída enviado é o mesmo da reserva (1.500 por voz; 4.000 por texto, que antes ia sem teto). Se o modelo falhar depois da
+pesquisa, o uso é registrado como falha, mesmo com a resposta do código. Mensagem acima de 1.200 caracteres não é desmontada como pedido de busca.
+
+**DuckDuckGo.** A conversa usa `semDuckDuckGo`: nem alternativa automática, nem resultado dele guardado no cache. O agente em segundo plano
+continua com a regra anterior.
+
+**Skills do OpenJarvis** (20 modelos, auditados): nenhuma está instalada, integrada ou é executada pelo Jardis. `topic-research` busca no
+DuckDuckGo e grava memória sem conferência; `web-summarize` baixa páginas sem robots.txt; `knowledge-extract` e as demais de documento leem
+arquivos locais. Foram descartadas como executáveis. Do procedimento de `fact-checker` e `deep-researcher` entraram só orientações curtas no
+bloco de resultados (comparar fontes, dizer quando divergem, separar fato de ausência de informação).
+
+**Avaliação offline:** `npm run avaliar:conversa` (ou `npx tsx --tsconfig tsconfig.testes.json scripts/avaliacao/avaliar-conversa.ts <arquivo> --falhas`).
+Sem rede, banco, modelo ou crédito. Cada turno conta como *certo pelo código*, *entregue ao modelo* ou *errado*. Regras do uso:
+- caso novo entra em `testes/avaliacao/` com o comportamento esperado, não com a resposta;
+- meça primeiro, depois corrija: o número que vale é o da **primeira passada** num conjunto que ninguém viu.
+
+| Conjunto (turnos) | Antes | 1ª passada | Hoje |
+|---|---|---|---|
+| Casos conhecidos (71) | 51% | — | 97% certos, 2 ao modelo, 0 errados |
+| Inédito 1 (100) | 39% | 73% | 98%, 2 ao modelo, 0 errados |
+| Inédito 2 (91) | 37% | 74% | 96%, 4 ao modelo, 0 errados |
+| Inédito 3 (122) | 29% | 70% | 74%, 27 ao modelo, 5 errados |
+
+Depois de corrigidos, os conjuntos deixam de ser inéditos. Para frases novas, conte com 70% a 75% decididos só pelo código.
+
+**Limitações.**
+- A segunda camada (o modelo pedir a pesquisa) só foi testada com simuladores. A qualidade real do Muse nessa parte não está comprovada.
+- O Jardis usa os resumos e os resultados locais do buscador; não abre as páginas. `ferramentasOpenJarvis.pagina` foi avaliada e não
+  integrada: só confere o robots.txt do endereço inicial, aceita endereço quando o DNS falha e pode levar 45 s por página.
+- Palavras coladas ou separadas pelo reconhecimento ("Encontagem", "o Beraba", "Sopneus") são desfeitas pela base do IBGE ou pelo pedido em
+  andamento (`desfazerEmendas`). Transcrição errada que forma outra frase válida ("Betim" → "Betinho") só é corrigida quando a pessoa corrige ou o modelo percebe.
+
+## 25. Voz: medição da transcrição (2026-12-13)
+
+`scripts/diagnostico/avaliar_transcricao.py`: 30 frases × 6 condições (ruído, velocidade, pausas) = 180 áudios sintéticos, os mesmos para cada dica.
+
+| Dica de vocabulário | Frases completas | Erro por palavra | Trouxe palavra errada da conversa |
+|---|---|---|---|
+| nenhuma | 114 | 9,9% | 0 |
+| **atual** (Jardis, empresas, termos comerciais) | **131** | 7,4% | 0 |
+| só termos da conversa | 128 | 7,3% | 5 |
+| atual + conversa | 134 | 7,0% | 0 |
+
+A dica atual foi **mantida**. Termos da conversa não entram: quando um turno foi mal transcrito, a dica repete o erro justamente na correção,
+e o ganho somado (3 frases) não é conclusivo. Vozes sintéticas: os números servem para comparar, não para prever a voz humana.
+
+Captura do painel: o limiar para começar caiu de 0,01 para 0,006 (voz baixa), o modo manual envia mesmo sem fala detectada por energia e a
+tela mostra "Abrindo o microfone…" até a gravação começar. Conversas inteiras por áudio, comparadas com as digitadas:
+`testes/e2e/gravador.e2e.ts`.
+
+Pendente na Home (captura própria, da outra equipe; não alterada): pela leitura do código e por simulação, com ruído constante acima do limiar
+inicial ela só encerra aos 55 s, e o modo "Manual" vira 2 s.

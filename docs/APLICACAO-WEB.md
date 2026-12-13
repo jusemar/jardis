@@ -119,8 +119,15 @@ Microfone (VAD no navegador: calibra o ruído, detecta início e fim da fala; si
   síntese da resposta INTEIRA antes de tocar (≈ 0,56 s por segundo de áudio; 317 caracteres ≈ 9–15 s) e o aviso
   "Um instante" disputando a mesma fila de síntese. O modelo não era o gargalo (1º token em ~0,2 s).
 - **Correções:** aquecimento da voz e do modelo ao subir o executor e enquanto a seção está aberta; resposta em fluxo e
-  fala por segmentos; aviso "Um instante" removido; respostas faladas curtas (prompt + `max_tokens` 260); dica "Jardis"
+  fala por segmentos; aviso "Um instante" removido; respostas faladas curtas (prompt + `max_tokens` 1500 desde 2026-12-12; antes 260, insuficiente para modelos com raciocínio); dica "Jardis"
   na transcrição (12/12 acertos × 3/12 sem); VAD com fim automático e descarte do silêncio.
+- **Fim da fala com frase no meio** (2026-12-12; `lib/deteccao-fala.ts` e `hooks/use-gravador.ts`, só no painel):
+  - na pausa, a gravação **continua** enquanto o texto é transcrito. Se a pessoa retoma a fala, ou se a frase parou no meio ("…distribuidores
+    de"), nada é enviado e a escuta segue na mesma gravação. Cada fala gera um único envio;
+  - frase incompleta sem retomada: envia depois de 3× o silêncio escolhido (no máximo 8 s). "Rápido" (0,8 s) não tem conferência;
+  - o limiar de voz acompanha o ruído o tempo todo. Antes era medido só nos 300 ms após o clique, e quem já chegava falando o elevava
+    pela própria voz;
+  - teste com microfone simulado, Kokoro e Whisper locais: `testes/e2e/gravador.e2e.ts`. A Home usa outra captura, não alterada.
 - **Fim da fala configurável por usuário** (ajuste final, 2026-12-02), na seção Conversas ("Fim da fala"), salvo no banco
   (`preferencias_usuario`, RLS: só o próprio usuário): Rápido 0,8 s · Normal 1,5 s · **Pausado 2 s (padrão)** ·
   Muito pausado 3 s · Personalizado 0,5–5 s · Manual (o usuário clica para terminar). Segurar Espaço continua sendo

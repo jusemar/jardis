@@ -24,6 +24,7 @@ import { chavesConversas } from "../constants/chaves-query";
 import { useInterromperResposta, useMensagens } from "../hooks/use-conversas";
 import { useGravador } from "../hooks/use-gravador";
 import { useReprodutorFala } from "../hooks/use-reprodutor-fala";
+import { fraseIncompleta } from "../lib/deteccao-fala";
 import { lerNdjson } from "../lib/ler-ndjson";
 import type { EstadoInteracao } from "../types/interacao";
 import { Compositor } from "./compositor";
@@ -225,27 +226,46 @@ export function PainelConversas({
     }
   }
 
-  async function processarAudio(audio: Blob) {
-    definirEstado("processando", "Transcrevendo…");
+  /** Transcreve e devolve o que fazer com o resultado (nada é enviado aqui). */
+  async function transcrever(
+    audio: Blob,
+  ): Promise<{ texto: string; concluir: () => void }> {
     const dados = new FormData();
     dados.append("contexto", contexto);
     dados.append("audio", audio);
     try {
       const r = await transcreverAudio(dados);
-      if (!r.ok) {
-        // Silêncio ou ruído não é erro: só volta a ficar disponível.
-        if (r.motivo === "sem_fala")
-          return definirEstado("disponivel", "Nenhuma fala detectada.");
-        return definirEstado("erro", r.erro);
-      }
-      await responder(r.texto, "voz");
+      if (r.ok)
+        return {
+          texto: r.texto,
+          concluir: () => void responder(r.texto, "voz"),
+        };
+      return {
+        texto: "",
+        concluir: () =>
+          // Silêncio ou ruído não é erro: só volta a ficar disponível.
+          r.motivo === "sem_fala"
+            ? definirEstado("disponivel", "Nenhuma fala detectada.")
+            : definirEstado("erro", r.erro),
+      };
     } catch {
-      definirEstado("erro", "Falha ao enviar o áudio.");
+      return {
+        texto: "",
+        concluir: () => definirEstado("erro", "Falha ao enviar o áudio."),
+      };
     }
   }
 
   const gravador = useGravador({
-    aoFala: (audio) => void processarAudio(audio),
+    aoFala: async (audio) => {
+      definirEstado("processando", "Transcrevendo…");
+      (await transcrever(audio)).concluir();
+    },
+    // Pausa no modo automático: frase que parou no meio ("…distribuidores de") continua sendo ouvida.
+    aoPausa: async (audio, { esperaEsgotada }) => {
+      const { texto, concluir } = await transcrever(audio);
+      return !esperaEsgotada && fraseIncompleta(texto) ? null : concluir;
+    },
     aoSilencio: () => definirEstado("disponivel", "Nenhuma fala detectada."),
     aoErro: (m) => definirEstado("erro", m),
   });
@@ -431,11 +451,13 @@ export function PainelConversas({
               estado={gravador.gravando ? "escutando" : estado}
               detalhe={
                 gravador.gravando
-                  ? modoGravacao === "manual"
-                    ? "Ouvindo… clique no microfone (ou solte o Espaço) quando terminar"
-                    : gravador.estado === "captando"
-                      ? `Ouvindo sua fala… (encerro após ${formatarSegundos(silencioFinalMs ?? 2000)} de silêncio)`
-                      : "Pode falar"
+                  ? gravador.estado === "abrindo"
+                    ? "Abrindo o microfone…"
+                    : modoGravacao === "manual"
+                      ? "Ouvindo… clique no microfone (ou solte o Espaço) quando terminar"
+                      : gravador.estado === "captando"
+                        ? `Ouvindo sua fala… (encerro após ${formatarSegundos(silencioFinalMs ?? 2000)} de silêncio)`
+                        : "Pode falar"
                   : detalhe
               }
               nivel={gravador.nivel}

@@ -994,6 +994,37 @@ const orcamentoDe = (limitePorSolicitacaoUSD: number) =>
 describe("coordenação do turno (simulado), por texto e por voz", () => {
   for (const voz of [false, true]) {
     const modo = voz ? "voz" : "texto";
+    test(`${modo}: trocar a cidade com grafia errada mantém o produto; cidade incerta pergunta sem gastar`, async () => {
+      const c = await conversaPorVoz([PNEUS_LOCAL], voz);
+      await c.falar("Quero distribuidores de pneus em Contagem");
+      await c.falar("Na verdade, eu quero aí a cidade de Betin.");
+      await c.falar("Na verdade, em Ribeirão das Nevis.");
+      const esperadas = [
+        "distribuidores de pneus em Contagem (MG)",
+        "distribuidores de pneus em Betim (MG)",
+        "distribuidores de pneus em Ribeirão das Neves (MG)",
+      ];
+      assert.deepEqual(c.consultas, esperadas);
+      const chamadas = c.corpos.length;
+      const duvida = await c.falar("Na verdade, a cidade de Xaxirá.");
+      assert.match(duvida.resposta, /Qual é a cidade/);
+      assert.deepEqual(c.consultas, esperadas, "dúvida não gasta pesquisa");
+      assert.equal(c.corpos.length, chamadas, "dúvida não chama o modelo");
+      // O produto sobrevive à dúvida: a resposta é só a cidade.
+      await c.falar("Uberlândia");
+      assert.equal(
+        c.consultas.at(-1),
+        "distribuidores de pneus em Uberlândia (MG)",
+      );
+      const ultima = await c.falar("Eu queria os de Uberaba, falei errado.");
+      assert.equal(
+        c.consultas.at(-1),
+        "distribuidores de pneus em Uberaba (MG)",
+      );
+      assert.ok(ultima.resposta.length > 0, "há resposta");
+      assert.deepEqual(await tarefasDoProprietario(), []);
+    });
+
     test(`${modo}: o modelo só promete, com resultados em mãos → resposta pelas fontes`, async () => {
       const c = await conversaPorVoz([PNEUS_LOCAL], voz, {
         saidas: [PROMESSA],

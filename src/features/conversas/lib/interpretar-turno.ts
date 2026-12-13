@@ -8,7 +8,9 @@
 // Nenhuma regra por segmento. Sem "server-only": funções puras, testadas sem rede.
 import {
   distancia,
+  municipioParecido,
   municipiosChamados,
+  naoEhLugar,
 } from "@/features/agentes/lib/sourcing/geografia";
 import { normalizar } from "@/features/conhecimento/lib/texto";
 
@@ -463,16 +465,81 @@ const semVerbo = (t: string) =>
     lugaresCitados(t).resto,
   );
 
+function soMolduraDeLugar(texto: string) {
+  return normalizar(texto)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .every((p) => SO_LUGAR.test(p));
+}
+
 /** A mensagem só diz o lugar ("agora em Betim", "então em Santa Luzia"). */
 function soLugar(fala: string, uf?: string | null) {
   const { lugares, resto } = lugaresCitados(fala, uf);
-  return (
-    lugares.length > 0 &&
-    normalizar(resto)
-      .split(/[^a-z0-9]+/)
-      .filter(Boolean)
-      .every((p) => SO_LUGAR.test(p))
+  return lugares.length > 0 && soMolduraDeLugar(resto);
+}
+
+const NOME_FINAL = String.raw`\s+([\p{L}'’-]+(?:\s+[\p{L}'’-]+){0,4})[.!?]*$`;
+const CIDADE_DITA = new RegExp(
+  String.raw`\b(?:cidade|munic[ií]pio)\s+(?:de|da|do)${NOME_FINAL}`,
+  "iu",
+);
+const EM_LUGAR = new RegExp(String.raw`\bem${NOME_FINAL}`, "iu");
+const NOME_PROPRIO =
+  /^\p{Lu}[\p{L}'’-]+(?:\s+(?:d[aeo]s?|\p{Lu}[\p{L}'’-]+))*$/u;
+
+/** Na troca de cidade, uma grafia incerta não pode substituir o produto. */
+function corrigirLocalidade(
+  fala: string,
+  busca: Busca,
+  correcao: boolean,
+): DecisaoTurno | null {
+  const trecho = fala.replace(
+    /,?\s+(?:eu\s+)?(?:falei|disse)\s+errado[.!?]*$/iu,
+    "",
   );
+  const uf = busca.lugares[0]?.uf;
+  if (trecho !== fala && soLugar(trecho, uf)) {
+    const { lugares } = lugaresCitados(trecho, uf);
+    return pesquisaDe({ ...busca, lugares }, "correcao");
+  }
+
+  // Sem conteúdo novo além do lugar. Nomes exatos e listas seguem o fluxo habitual.
+  const alvo = CIDADE_DITA.exec(trecho) ?? EM_LUGAR.exec(trecho);
+  if (!alvo || !soMolduraDeLugar(trecho.slice(0, alvo.index))) return null;
+  const nome = alvo[1]!;
+  const cidadeExplicita = CIDADE_DITA.test(trecho);
+  if (!cidadeExplicita && !correcao && trecho === fala) return null;
+  if (municipiosChamados(nome).length || soLugar(trecho, uf)) return null;
+  // "Em breve", "em geral": expressão comum, não cidade mal grafada.
+  if (!cidadeExplicita && naoEhLugar(nome)) return null;
+
+  // Antes dos lugares citados: em "Ribeirão das Nevis" só "Ribeirão" (PE) é município.
+  const candidato = municipioParecido(nome);
+  if (candidato && municipiosChamados(candidato.nome).length === 1) {
+    const nova = { ...busca, lugares: [{ ...candidato, ampla: false }] };
+    if (
+      busca.lugares.length &&
+      busca.lugares.every((l) => l.uf === candidato.uf)
+    )
+      return pesquisaDe(nova, "correcao");
+    return {
+      acao: "esclarecer",
+      relacao: "correcao",
+      pergunta: `Você quis dizer ${descreverBusca(nova)}?`,
+      pendente: { tipo: "confirmar", busca: nova },
+    };
+  }
+  if (lugaresCitados(trecho, uf).lugares.length) return null;
+  const composto = /\s/.test(nome);
+  if (composto && !NOME_PROPRIO.test(nome)) return null;
+  // "em tabela" e outras instruções de formato continuam com o interpretador.
+  if (!cidadeExplicita && !/^\p{Lu}\p{Ll}/u.test(nome)) return null;
+  return {
+    acao: "esclarecer",
+    relacao: "correcao",
+    pergunta: "Qual é a cidade e o estado?",
+    pendente: { tipo: "cidade", busca },
+  };
 }
 
 const QUE_EU_QUIS =
@@ -1214,6 +1281,10 @@ function lerFrase(
   estado: BuscaAnterior | undefined,
   correcao: boolean,
 ): DecisaoTurno | null {
+  if (estado) {
+    const localidade = corrigirLocalidade(frase, estado.busca, correcao);
+    if (localidade) return localidade;
+  }
   const f = semMotivo(frase);
   const fn = normalizar(f);
   const c = conteudoDoPedido(f);

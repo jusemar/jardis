@@ -158,6 +158,9 @@ const PREPOSICAO_INICIAL =
 const NAO_LUGAR =
   /^(geral|promocao|oferta|ofertas|estoque|grande quantidade|grandes|pequena|pequenas|quantidade|atacado|varejo|especial|destaque|alta|falta|uso|bom|boa|conta|dia|tempo|casa|seguida|breve|qualquer|todo|toda|cada|meio|torno|frente|vez|caso|vista|cor|cores|tamanho|tamanhos|modelo|modelos|formato|versao|material|embalagem|caixa|caixas|unidade|unidades|lote|lotes|interior)\b/;
 
+/** Expressão comum que não é lugar ("em breve", "em geral"). */
+export const naoEhLugar = (s: string) => NAO_LUGAR.test(normalizar(s));
+
 export type TrechoClassificado = {
   bruto: string;
   tipo: TipoLugar;

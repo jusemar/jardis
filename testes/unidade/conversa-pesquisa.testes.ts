@@ -316,6 +316,75 @@ describe("busca em andamento: o pedido dito em partes (voz, 2026-12-12)", () => 
       lugares: [{ nome: "Contagem", uf: "MG", ampla: false }],
     });
   });
+  test("a troca de cidade por voz preserva o assunto mesmo com grafia aproximada", () => {
+    const busca = pesquisaDe(
+      "que eram distribuidores de pneus em contagem.",
+    )!.busca;
+    for (const frase of [
+      "Na verdade, eu quero aí a cidade de Betin.",
+      "Na verdade, em betin.",
+      "Eu queria os de Betim, falei errado.",
+    ]) {
+      const d = pesquisaDe(frase, { busca });
+      assert.equal(d?.consulta, "distribuidores de pneus em Betim (MG)", frase);
+      assert.equal(d?.relacao, "correcao");
+    }
+  });
+  test("trocar só o município mantém itens e finalidade em outro segmento", () => {
+    const busca = { ...inicial(), itens: ["HD"], finalidade: "para revenda" };
+    const d = pesquisaDe("Na verdade, a cidade de Contagen.", {
+      busca: { ...busca, lugares: [{ nome: "Betim", uf: "MG", ampla: false }] },
+    });
+    assert.deepEqual(d?.busca, busca);
+  });
+  test("cidade incerta pede esclarecimento e mantém o produto para a resposta", () => {
+    const busca = inicial();
+    const d = interpretarTurno("Na verdade, a cidade de Xaxirá.", { busca });
+    assert.equal(d.acao, "esclarecer");
+    if (d.acao !== "esclarecer") return;
+    assert.equal(d.pendente.tipo, "cidade");
+    assert.equal(
+      pesquisaDe("Betim", { busca, pendente: d.pendente })?.consulta,
+      "distribuidores de informática em Betim (MG)",
+    );
+  });
+  test("cidade de nome composto com grafia aproximada não perde o produto nem vira outra", () => {
+    const busca = {
+      ...inicial(),
+      lugares: [{ nome: "Contagem", uf: "MG", ampla: false }],
+    };
+    for (const [frase, cidade] of [
+      ["Na verdade, em Ribeirão das Nevis.", "Ribeirão das Neves"],
+      ["Na verdade, a cidade de Ouro Pretto.", "Ouro Preto"],
+    ] as const)
+      assert.equal(
+        pesquisaDe(frase, { busca })?.consulta,
+        `distribuidores de informática em ${cidade} (MG)`,
+      );
+    // Há várias "Santa Luzia": pergunta, em vez de escolher uma.
+    const d = interpretarTurno("Na verdade, a cidade de Santa Lusia.", {
+      busca,
+    });
+    assert.equal(d.acao, "esclarecer");
+  });
+  test("expressão comum com 'em' não vira cidade parecida", () => {
+    const d = interpretarTurno("Na verdade, em breve.", { busca: inicial() });
+    assert.notEqual(d.acao, "esclarecer");
+  });
+  test("grafia aproximada em outra UF requer confirmação", () => {
+    const busca = {
+      ...inicial(),
+      lugares: [{ nome: "Campinas", uf: "SP", ampla: false }],
+    };
+    const d = interpretarTurno("Na verdade, em Betin.", { busca });
+    assert.equal(d.acao, "esclarecer");
+    if (d.acao !== "esclarecer") return;
+    assert.equal(d.pendente.tipo, "confirmar");
+    assert.equal(
+      pesquisaDe("Sim", { busca, pendente: d.pendente })?.consulta,
+      "distribuidores de informática em Betim (MG)",
+    );
+  });
   test("produtos, finalidade e outra cidade completam o mesmo pedido", () => {
     for (const [texto, esperado] of [
       [

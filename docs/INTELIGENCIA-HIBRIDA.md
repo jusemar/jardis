@@ -685,6 +685,8 @@ Depois de corrigidos, os conjuntos deixam de ser inéditos. Para frases novas, c
 - A segunda camada (o modelo pedir a pesquisa) só foi testada com simuladores. A qualidade real do Muse nessa parte não está comprovada.
 - O Jardis usa os resumos e os resultados locais do buscador; não abre as páginas. `ferramentasOpenJarvis.pagina` foi avaliada e não
   integrada: só confere o robots.txt do endereço inicial, aceita endereço quando o DNS falha e pode levar 45 s por página.
+- Correção só de cidade com grafia aproximada ("a cidade de Betin", "em Ribeirão das Nevis") troca a cidade e mantém o produto (`corrigirLocalidade`,
+  2026-12-13): mesma UF pesquisa; outra UF pede confirmação; cidade incerta ou com homônimas pergunta, sem gastar pesquisa.
 - Palavras coladas ou separadas pelo reconhecimento ("Encontagem", "o Beraba", "Sopneus") são desfeitas pela base do IBGE ou pelo pedido em
   andamento (`desfazerEmendas`). Transcrição errada que forma outra frase válida ("Betim" → "Betinho") só é corrigida quando a pessoa corrige ou o modelo percebe.
 
